@@ -582,3 +582,27 @@ describe('어두운 색과 잔선', () => {
     expect(at(120, 49)).toBeLessThan(60);
   });
 });
+
+describe('흰 벽 앞의 흰 옷', () => {
+  it('옆에 회색 그림자가 져도 흰 물건은 벽과 합쳐지지 않고 따로 칸이 된다', async () => {
+    const w = 160;
+    const h = 120;
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let color = [222, 222, 220];
+        // 벽에 진 그림자 (흰 물건 오른쪽)
+        if (x >= 90 && x < 120 && y >= 30 && y < 95) color = [190, 190, 188];
+        // 흰 옷
+        if (x >= 50 && x < 92 && y >= 30 && y < 90) color = [250, 250, 248];
+        rgba.set([...color, 255], (y * w + x) * 4);
+      }
+    }
+    const options = { colors: 4, maxRegions: 50, outputSize: 320, workSize: 160, smoothing: 0, faceLines: false, thinLines: true, edgeMerge: 0.7, contours: 1, narrowStrip: 0, shadeMerge: 1, shortLineCut: 0 };
+    const p = await photoToPainting(rgba, w, h, options);
+    const id = (x: number, y: number) => p.seg.ids[y * 2 * p.width + x * 2];
+    // 옷 가운데와 벽은 다른 칸이다
+    expect(id(70, 60)).not.toBe(0);
+    expect(id(70, 60)).not.toBe(id(20, 20));
+  });
+});

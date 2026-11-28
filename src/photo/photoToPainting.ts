@@ -108,6 +108,10 @@ const SHADE_GREY_STEP = 22;
 const SHADE_MIN_CONTACT = 0.2;
 /** 어두운 무채색과 어두운 유채색: 작은 칸이 둘레의 절반 이상을 큰 칸에 둘러싸여 있어야(옷 안의 그늘) 합친다 */
 const SHADE_MIXED_CONTACT = 0.5;
+/** 경계 양쪽의 밝기(0~255) 차이가 이보다 크면 "또렷한" 경계 자리로 본다 */
+const SHARP_STEP = 34;
+/** 밝은 무채색 두 칸의 경계에서 또렷한 자리가 이 비율보다 많으면 음영으로 합치지 않는다 */
+const SHARP_FRACTION = 0.25;
 /** 음영을 합친 칸의 색을 고를 때 선명함을 쳐주는 정도 (평균 색과의 거리에서 채도 x 이 값을 뺀다) */
 const VIVID_PULL = 0.45;
 
@@ -499,7 +503,8 @@ export async function photoToPainting(
       softness,
     );
     // 얼굴 안과 가는 줄 자리는 뺀다: 거기는 따로 선을 그린다. 줄은 미리 지웠으므로 줄 자리만 피하면 된다.
-    const avoid = lineMask;
+    // 가는 줄은 미리 지웠으므로 줄 자리도 피하지 않는다: 피하면 줄무늬가 물건의 윤곽을 가로지르는 곳마다 윤곽이 끊긴다
+    const avoid: Uint8Array | null = null;
     const map = new Float32Array(edges.length);
     for (let i = 0; i < map.length; i++) {
       if (edges[i] && !(closed && closed[i]) && !(avoid && avoid[i])) map[i] = 1;
@@ -520,9 +525,28 @@ export async function photoToPainting(
       }
       return true;
     };
+    // 양쪽이 모두 밝은 무채색(흰 옷과 벽에 진 회색 그림자)이면 색 묶음이 달라도 윤곽선을 넣는다.
+    // 회색끼리는 아래의 음영 합치기가 합쳐 버리므로, 진짜 윤곽(흰 옷의 테두리)은 선으로 남겨야 한다.
+    // 그림자 가장자리처럼 흐린 선은 음영 합치기 전에 다시 지운다 (밝기 차이가 서서히 바뀌는 선).
+    const greyLabel = (l: number) => {
+      if (l === LINE) return true;
+      const k = centers[l * 4 + 3] || 1;
+      return Math.hypot(centers[l * 4 + 1] / k, centers[l * 4 + 2] / k) < SHADE_MIN_CHROMA && centers[l * 4] / k >= SHADE_DARK;
+    };
+    const greysAround = (i: number) => {
+      const x = i % out.width;
+      if (!greyLabel(labelsBefore[i])) return false;
+      for (const [dx, dy] of [[reachSide, 0], [-reachSide, 0], [0, reachSide], [0, -reachSide]]) {
+        const nx = x + dx;
+        const ny = (i - x) / out.width + dy;
+        if (nx < 0 || ny < 0 || nx >= out.width || ny >= out.height) continue;
+        if (!greyLabel(labelsBefore[ny * out.width + nx])) return false;
+      }
+      return true;
+    };
     let placed = 0;
     for (let i = 0; i < total; i++) {
-      if (bigMap[i] > 0.3 && sameAround(i)) {
+      if (bigMap[i] > 0.3 && (sameAround(i) || greysAround(i))) {
         big[i] = LINE;
         placed++;
       }
@@ -652,11 +676,27 @@ export async function photoToPainting(
     {
       const around = touchCount(comp);
       const inkedLine = new Uint32Array(comp.count + 1);
-      for (let i = 0; i < out.width * out.height; i++) if (comp.labelOf[comp.ids[i]] === LINE && lineAt(i)) inkedLine[comp.ids[i]]++;
+      const sharpLine = new Uint32Array(comp.count + 1);
+      const lumSrc = luminance(rgba);
+      const lumOut = (x: number, y: number) => {
+        const sx = Math.min(width - 1, Math.max(0, Math.floor(((x + 0.5) * width) / out.width)));
+        const sy = Math.min(height - 1, Math.max(0, Math.floor(((y + 0.5) * height) / out.height)));
+        return lumSrc[sy * width + sx];
+      };
+      const r = Math.max(4, Math.round(Math.max(out.width, out.height) / 200));
+      for (let i = 0; i < out.width * out.height; i++) {
+        const id = comp.ids[i];
+        if (comp.labelOf[id] !== LINE) continue;
+        if (lineAt(i)) inkedLine[id]++;
+        const x = i % out.width;
+        const y = (i - x) / out.width;
+        const step = Math.max(Math.abs(lumOut(x - r, y) - lumOut(x + r, y)), Math.abs(lumOut(x, y - r) - lumOut(x, y + r)));
+        if (step > SHARP_STEP) sharpLine[id]++;
+      }
       const shadeEdge = new Uint8Array(comp.count + 1);
       let count = 0;
       for (const [id, set] of around) {
-        if (set.size !== 2 || inkedLine[id] > comp.sizes[id] * 0.3) continue;
+        if (set.size !== 2 || inkedLine[id] > comp.sizes[id] * 0.3 || sharpLine[id] > comp.sizes[id] * SHARP_FRACTION) continue;
         const [p, q] = [...set];
         const la = comp.labelOf[p];
         const lb = comp.labelOf[q];
@@ -693,9 +733,53 @@ export async function photoToPainting(
     }
     /** 이보다 짧은(픽셀 수) 윤곽선 토막은 양쪽 색과 상관없이 잔선으로 본다 */
     const shortLine = Math.max(out.width, out.height) * 0.1;
+    // 원본 사진의 밝기 (작업 크기). 두 칸의 경계에서 밝기가 "뚝" 떨어지는지 본다.
+    const lumWork = luminance(rgba);
+    const lumAt = (x: number, y: number) => {
+      const sx = Math.min(width - 1, Math.max(0, Math.floor(((x + 0.5) * width) / out.width)));
+      const sy = Math.min(height - 1, Math.max(0, Math.floor(((y + 0.5) * height) / out.height)));
+      return lumWork[sy * width + sx];
+    };
+    /**
+     * 맞닿은 두 칸마다, 경계 가운데 밝기가 또렷하게 바뀌는 자리의 비율.
+     * 벽에 진 그림자의 가장자리는 밝기가 서서히 바뀌지만, 흰 옷과 그 옆 그림자 사이는 밝기가 뚝 바뀐다.
+     */
+    const sharpBorder = (c: typeof comp) => {
+      const stride = c.count + 1;
+      const stat = new Map<number, [number, number]>();
+      const reach = Math.max(2, Math.round(Math.max(out.width, out.height) / 400));
+      const n = out.width * out.height;
+      const visit = (i: number, j: number, dx: number, dy: number) => {
+        const a = c.ids[i];
+        const b = c.ids[j];
+        if (a === b || c.labelOf[a] === LINE || c.labelOf[b] === LINE) return;
+        const x = i % out.width;
+        const y = (i - x) / out.width;
+        const step = Math.abs(lumAt(x - dx * reach, y - dy * reach) - lumAt(x + dx * (reach + 1), y + dy * (reach + 1)));
+        const key = a < b ? a * stride + b : b * stride + a;
+        const e = stat.get(key) ?? [0, 0];
+        e[0]++;
+        if (step > SHARP_STEP) e[1]++;
+        stat.set(key, e);
+      };
+      for (let i = 0; i < n; i++) {
+        if (i % out.width < out.width - 1) visit(i, i + 1, 1, 0);
+        if (i < n - out.width) visit(i, i + out.width, 0, 1);
+      }
+      return (a: number, b: number) => {
+        const e = stat.get(a < b ? a * stride + b : b * stride + a);
+        return e ? e[1] / e[0] : 0;
+      };
+    };
     for (let round = 0; round < 3; round++) {
       const perimeter = perimeterOf(comp);
+      const sharp = sharpBorder(comp);
       const contactOk = (a: number, b: number, length: number) => {
+        // 밝은 무채색끼리(흰 벽과 그림자, 흰 옷과 그림자): 경계의 상당 부분에서 밝기가 뚝 바뀌면 다른 물건이다
+        const ma = meanOf(comp.labelOf[a]);
+        const mb = meanOf(comp.labelOf[b]);
+        const greys = Math.hypot(ma[1], ma[2]) < SHADE_MIN_CHROMA && Math.hypot(mb[1], mb[2]) < SHADE_MIN_CHROMA && (ma[0] >= SHADE_DARK || mb[0] >= SHADE_DARK);
+        if (greys && sharp(a, b) > SHARP_FRACTION) return false;
         if (darkMixed(comp.labelOf[a], comp.labelOf[b])) {
           // 무채색 쪽이 유채색 쪽 안에 들어 있는 그늘이어야 한다: 무채색 칸이 더 작고, 그 둘레의 절반 이상이 유채색 칸과 맞닿는다.
           // (넓은 짙은 회색 배경이 남색 옷 조각을 삼키지 않게)
