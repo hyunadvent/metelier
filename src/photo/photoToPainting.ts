@@ -9,6 +9,7 @@ import {
   components,
   contourEdges,
   edgeStrength,
+  fillMasked,
   mergeWeakBorders,
   modeFilter,
   quantize,
@@ -87,6 +88,16 @@ const SHADE_HUE_DEG = 16;
 const SHADE_MAX_LIGHTNESS = 42;
 /** 이보다 색이 옅으면(무채색에 가까우면) 색조를 믿지 않는다 (가중한 Lab 의 a, b 크기) */
 const SHADE_MIN_CHROMA = 14;
+/** 이보다 어두운(Lab L) 두 색은 색조 대신 밝기 차이(SHADE_DARK_STEP 이내)로 음영인지 본다 */
+const SHADE_DARK = 42;
+const SHADE_DARK_STEP = 16;
+/** 밝은 무채색 두 색은 밝기 차이가 이 안이면 음영으로 본다 */
+const SHADE_GREY_STEP = 22;
+/**
+ * 두 칸이 맞닿은 길이가 둘 가운데 작은 칸의 둘레의 이만큼은 되어야 음영으로 합친다.
+ * 그늘은 밝은 곳과 경계 전체로 맞닿지만, 윤곽선으로 둘러싸인 물건은 선이 끊긴 틈으로만 바탕과 맞닿는다.
+ */
+const SHADE_MIN_CONTACT = 0.2;
 
 /** 이보다 길쭉해야(넓이 / 폭의 절반² 이 이보다 커야) 띠로 본다. 동그라미는 약 3, 네모는 4 다. */
 const STRIP_ELONGATION = 14;
@@ -128,7 +139,7 @@ const toHex = (r: number, g: number, b: number) =>
 
 /**
  * 원본 사진에서 살색을 구한다.
- * 살색 면에 속한 픽셀 가운데 실제로 살색인 것만 보고, 밝기 순으로 가운데 구간(35% ~ 85%)만 평균 낸다.
+ * 살색 면에 속한 픽셀 가운데 실제로 살색인 것만 보고, 밝기 순으로 밝은 쪽 구간(50% ~ 92%)만 평균 낸 뒤, 밝은 살구빛 쪽으로 끌어올린다.
  * 어두운 쪽(그늘, 주름, 머리카락 그림자)과 가장 밝은 쪽(빛이 번들거리는 곳)을 빼야
  * 사람 눈이 "이 사람의 피부색" 으로 느끼는 색에 가깝다.
  */
@@ -140,8 +151,8 @@ function skinTone(rgba: Uint8ClampedArray, labels: Uint8Array, skin: Uint8Array,
   }
   if (brightness.length === 0) return null;
   const sorted = Float64Array.from(brightness).sort();
-  const low = sorted[Math.floor(sorted.length * 0.35)];
-  const high = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.85))];
+  const low = sorted[Math.floor(sorted.length * 0.5)];
+  const high = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.92))];
   let r = 0;
   let g = 0;
   let b = 0;
@@ -155,8 +166,15 @@ function skinTone(rgba: Uint8ClampedArray, labels: Uint8Array, skin: Uint8Array,
     b += rgba[i * 4 + 2];
     n++;
   }
-  return n > 0 ? [r / n, g / n, b / n] : null;
+  if (n === 0) return null;
+  // 사진의 피부는 조명과 그늘 때문에 실제 느낌보다 어둡고 탁하게 찍힌다. 밝은 살구빛 쪽으로 끌어올린다.
+  const lift = SKIN_LIFT;
+  return [r / n + (SKIN_LIGHT[0] - r / n) * lift, g / n + (SKIN_LIGHT[1] - g / n) * lift, b / n + (SKIN_LIGHT[2] - b / n) * lift];
 }
+
+/** 살색을 이 밝은 살구빛 쪽으로 이만큼 끌어올린다 (0 이면 사진 그대로) */
+const SKIN_LIGHT = [255, 236, 222] as const;
+const SKIN_LIFT = 0.35;
 
 /** 칸 경계를 따라 일정한 굵기의 선을 그린다. 경계에서 만들므로 모든 칸이 닫혀 있다. */
 function drawLines(ids: Int32Array | Uint16Array, width: number, height: number, halfWidth: number, isLine?: Uint8Array): Uint8Array {
@@ -366,8 +384,16 @@ export async function photoToPainting(
     // 다듬은 사진이 아니라 원본에서 찾는다: 다듬기는 색 차이가 작은 경계(흰 바닥과 흰 매트)를 지워 버린다.
     // 대신 넉넉히 흐려서 천의 결이나 누빔 줄 같은 잔무늬는 사라지게 한다. 물건의 테두리는 흐려도 "턱" 으로 남는다.
     // 흐릴수록 턱이 완만해지므로 기준도 그만큼 낮춘다.
+    // 가는 어두운 줄(벽의 줄무늬, 글씨)은 먼저 지운다: 줄 둘레의 색으로 메운 사진에서 윤곽을 찾는다
+    let lineMask: Uint8Array | null = null;
+    if (thin) {
+      const lines = new Uint8Array(thin.length);
+      for (let i = 0; i < lines.length; i++) lines[i] = thin[i] > 0.2 ? 1 : 0;
+      lineMask = dilate(lines, width, height, Math.ceil(softness * 0.6) + 1);
+    }
+    const source = lineMask ? fillMasked(rgba, width, height, lineMask) : rgba;
     const edges = contourEdges(
-      rgba,
+      source,
       width,
       height,
       1.0 / softness / options.contours,
@@ -375,22 +401,31 @@ export async function photoToPainting(
       Math.round(Math.max(width, height) * 0.06),
       softness,
     );
-    // 얼굴 안과 가는 줄 주변은 뺀다: 거기는 따로 선을 그린다
-    let avoid: Uint8Array | null = null;
-    if (thin) {
-      const lines = new Uint8Array(thin.length);
-      for (let i = 0; i < lines.length; i++) lines[i] = thin[i] > 0.2 ? 1 : 0;
-      // 흐린 뒤에는 가는 줄의 흔적이 줄 양옆으로 번지므로, 그 폭만큼 넉넉히 피한다
-      avoid = dilate(lines, width, height, Math.ceil(softness * 1.8) + 2);
-    }
+    // 얼굴 안과 가는 줄 자리는 뺀다: 거기는 따로 선을 그린다. 줄은 미리 지웠으므로 줄 자리만 피하면 된다.
+    const avoid = lineMask;
     const map = new Float32Array(edges.length);
     for (let i = 0; i < map.length; i++) {
       if (edges[i] && !(closed && closed[i]) && !(avoid && avoid[i])) map[i] = 1;
     }
     const bigMap = upscaleMap(map, width, height, out.width, out.height);
+    // 윤곽선은 색으로 나뉘지 않는 곳(양쪽이 같은 색 묶음)에만 넣는다. 양쪽 색이 이미 다르면 칸의 경계가 그 자리에
+    // 선을 그린다. 거기까지 윤곽선을 넣으면 그늘의 경계(밝은 노랑과 어두운 노랑)가 선으로 굳어 음영을 합칠 수 없다.
+    const labelsBefore = big.slice();
+    const reachSide = Math.max(3, Math.round(Math.max(out.width, out.height) / 300));
+    const sameAround = (i: number) => {
+      const own = labelsBefore[i];
+      const x = i % out.width;
+      for (const [dx, dy] of [[reachSide, 0], [-reachSide, 0], [0, reachSide], [0, -reachSide]]) {
+        const nx = x + dx;
+        const ny = (i - x) / out.width + dy;
+        if (nx < 0 || ny < 0 || nx >= out.width || ny >= out.height) continue;
+        if (labelsBefore[ny * out.width + nx] !== own) return false;
+      }
+      return true;
+    };
     let placed = 0;
     for (let i = 0; i < total; i++) {
-      if (bigMap[i] > 0.3) {
+      if (bigMap[i] > 0.3 && sameAround(i)) {
         big[i] = LINE;
         placed++;
       }
@@ -430,8 +465,11 @@ export async function photoToPainting(
       if (Math.abs(la - lb) > maxL) return 999;
       const ca = Math.hypot(aa, ba);
       const cb = Math.hypot(ab, bb);
-      // 무채색끼리 (흰 바탕과 옅은 회색 그늘): 밝기가 아주 가까울 때만
-      if (ca < SHADE_MIN_CHROMA && cb < SHADE_MIN_CHROMA) return Math.abs(la - lb) < 14 ? 0 : 999;
+      // 어두운 색끼리 (남색 바지와 그 주름의 밝은 쪽, 검은 머리와 그늘): 색조가 잘 안 드러나므로 밝기만 본다
+      if (la < SHADE_DARK && lb < SHADE_DARK) return Math.abs(la - lb) < SHADE_DARK_STEP * options.shadeMerge ? 0 : 999;
+      // 밝은 무채색끼리 (흰 벽과 벽에 진 회색 그림자): 밝기 차이가 크지 않을 때만.
+      // 흰 옷과 흰 벽은 그 사이에 잡아 넣은 윤곽선 때문에 거의 맞닿지 않아, 아래의 맞닿은 길이 기준에서 걸러진다.
+      if (ca < SHADE_MIN_CHROMA && cb < SHADE_MIN_CHROMA) return Math.abs(la - lb) < SHADE_GREY_STEP * options.shadeMerge ? 0 : 999;
       if (ca < SHADE_MIN_CHROMA || cb < SHADE_MIN_CHROMA) return 999;
       let dh = Math.abs(Math.atan2(ba, aa) - Math.atan2(bb, ab)) * (180 / Math.PI);
       if (dh > 180) dh = 360 - dh;
@@ -444,38 +482,111 @@ export async function photoToPainting(
       const chroma = Math.hypot(a, b);
       return area * (chroma + 5) * (chroma + 5);
     };
+    /** 칸마다 둘레(다른 칸과 맞닿은 픽셀 수) */
+    const perimeterOf = (c: typeof comp) => {
+      const per = new Uint32Array(c.count + 1);
+      const n = out.width * out.height;
+      for (let i = 0; i < n; i++) {
+        const a = c.ids[i];
+        const x = i % out.width;
+        if ((x > 0 && c.ids[i - 1] !== a) || (x < out.width - 1 && c.ids[i + 1] !== a) || (i >= out.width && c.ids[i - out.width] !== a) || (i < n - out.width && c.ids[i + out.width] !== a)) per[a]++;
+      }
+      return per;
+    };
+    /** 윤곽선 토막마다 맞닿은 칠하는 칸의 수 */
+    const touchCount = (c: typeof comp) => {
+      const touching = new Map<number, Set<number>>();
+      const n = out.width * out.height;
+      const note = (lineId: number, other: number) => {
+        if (c.labelOf[other] === LINE) return;
+        let set = touching.get(lineId);
+        if (!set) touching.set(lineId, (set = new Set()));
+        set.add(other);
+      };
+      for (let i = 0; i < n; i++) {
+        const a = c.ids[i];
+        if (c.labelOf[a] !== LINE) continue;
+        const x = i % out.width;
+        if (x > 0) note(a, c.ids[i - 1]);
+        if (x < out.width - 1) note(a, c.ids[i + 1]);
+        if (i >= out.width) note(a, c.ids[i - out.width]);
+        if (i < n - out.width) note(a, c.ids[i + out.width]);
+      }
+      return touching;
+    };
+    // 서로 다른 색이지만 음영 관계인 두 칸(흰 벽과 벽의 회색 그림자) 사이에만 잡힌 윤곽선은 그늘의 경계다: 지운다.
+    // 같은 색 두 칸 사이의 윤곽선(흰 벽 앞의 흰 옷)은 그 선이 아니면 나뉘지 않으므로 남긴다.
+    {
+      const around = touchCount(comp);
+      const inkedLine = new Uint32Array(comp.count + 1);
+      for (let i = 0; i < out.width * out.height; i++) if (comp.labelOf[comp.ids[i]] === LINE && lineAt(i)) inkedLine[comp.ids[i]]++;
+      const shadeEdge = new Uint8Array(comp.count + 1);
+      let count = 0;
+      for (const [id, set] of around) {
+        if (set.size !== 2 || inkedLine[id] > comp.sizes[id] * 0.3) continue;
+        const [p, q] = [...set];
+        const la = comp.labelOf[p];
+        const lb = comp.labelOf[q];
+        if (la === lb || shadeDistance(la, lb) > SHADE_HUE_DEG * options.shadeMerge) continue;
+        shadeEdge[id] = 1;
+        count++;
+      }
+      if (count > 0 && splitIntoNeighbours(big, out.width, out.height, comp, shadeEdge, LINE) > 0) comp = components(big, out.width, out.height);
+    }
+    // 합치기 전에 두 칸 이상을 가르던 윤곽선 픽셀. 합친 뒤 한 칸 안에 남은 토막 가운데 이런 것만 지운다.
+    // (처음부터 한 칸 안에 끊겨 있던 선, 예를 들어 흰 벽 앞 흰 옷의 덜 닫힌 윤곽은 그대로 둔다)
+    // 윤곽선 픽셀마다: 합치기 전에 그 선의 양쪽이 서로 다른 색 묶음이었는가 (그늘의 경계를 따라 잡힌 선)
+    const separating = new Uint8Array(out.width * out.height);
+    {
+      const n = out.width * out.height;
+      for (let i = 0; i < n; i++) {
+        if (big[i] !== LINE) continue;
+        const x = i % out.width;
+        let first = -1;
+        const look = (j: number) => {
+          const l = big[j];
+          if (l === LINE) return;
+          if (first === -1) first = l;
+          else if (l !== first) separating[i] = 1;
+        };
+        // 선은 몇 픽셀 굵기이므로 조금 떨어진 양옆까지 본다
+        for (const d of [1, 3, 5]) {
+          if (x >= d) look(i - d);
+          if (x < out.width - d) look(i + d);
+          if (i >= out.width * d) look(i - out.width * d);
+          if (i < n - out.width * d) look(i + out.width * d);
+        }
+      }
+    }
+    /** 이보다 짧은(픽셀 수) 윤곽선 토막은 양쪽 색과 상관없이 잔선으로 본다 */
+    const shortLine = Math.max(out.width, out.height) * 0.1;
     for (let round = 0; round < 3; round++) {
+      const perimeter = perimeterOf(comp);
+      const contactOk = (a: number, b: number, length: number) => length >= SHADE_MIN_CONTACT * Math.min(perimeter[a], perimeter[b]);
       // "윤곽선이 없는 자리" 가 경계의 대부분이면 합친다 (경계 세기 대신 선이 있는지를 본다)
-      if (mergeWeakBorders(big, out.width, out.height, comp, lineAt, 0.5, shadeDistance, SHADE_HUE_DEG * options.shadeMerge, vivid) === 0) break;
+      if (mergeWeakBorders(big, out.width, out.height, comp, lineAt, 0.5, shadeDistance, SHADE_HUE_DEG * options.shadeMerge, vivid, contactOk) === 0) break;
       comp = components(big, out.width, out.height);
     }
     // 그늘의 경계를 따라 잡혔던 윤곽선(LINE) 토막은, 그늘을 합친 뒤 한 칸 안에 덩그러니 남는다.
     // 한 칸에만 맞닿아 있고 검은 윤곽선(가는 줄)과 겹치지 않는 토막은 그 칸에 합친다.
     // (팔과 몸 사이처럼 진짜 윤곽은 가는 줄로 따로 그려지므로 사라지지 않는다)
-    const touching = new Map<number, Set<number>>();
+    const touching = touchCount(comp);
     const inked = new Uint32Array(comp.count + 1);
-    const n = out.width * out.height;
-    const note = (lineId: number, other: number) => {
-      if (comp.labelOf[other] === LINE) return;
-      let set = touching.get(lineId);
-      if (!set) touching.set(lineId, (set = new Set()));
-      set.add(other);
-    };
-    for (let i = 0; i < n; i++) {
+    const wasSeparating = new Uint32Array(comp.count + 1);
+    for (let i = 0; i < out.width * out.height; i++) {
       const a = comp.ids[i];
       if (comp.labelOf[a] !== LINE) continue;
       if (lineAt(i)) inked[a]++;
-      const x = i % out.width;
-      if (x > 0) note(a, comp.ids[i - 1]);
-      if (x < out.width - 1) note(a, comp.ids[i + 1]);
-      if (i >= out.width) note(a, comp.ids[i - out.width]);
-      if (i < n - out.width) note(a, comp.ids[i + out.width]);
+      if (separating[i]) wasSeparating[a]++;
     }
     const stray = new Uint8Array(comp.count + 1);
     let strays = 0;
     for (let id = 1; id <= comp.count; id++) {
       if (comp.labelOf[id] !== LINE) continue;
-      if ((touching.get(id)?.size ?? 0) <= 1 && inked[id] < comp.sizes[id] * 0.5) {
+      // 한 칸 안에 덩그러니 남았고 검은 잉크 선도 아닌 토막 가운데, 그늘의 경계였던 것과 아주 짧은 것만 지운다.
+      // 양쪽이 같은 색인 긴 토막(흰 벽 앞 흰 옷의 덜 닫힌 윤곽)은 남긴다.
+      const lonely = (touching.get(id)?.size ?? 0) <= 1 && inked[id] < comp.sizes[id] * 0.5;
+      if (lonely && (wasSeparating[id] > comp.sizes[id] * 0.3 || comp.sizes[id] < shortLine)) {
         stray[id] = 1;
         strays++;
       }

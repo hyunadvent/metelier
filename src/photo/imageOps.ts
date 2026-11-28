@@ -531,6 +531,8 @@ export function mergeWeakBorders(
   maxColorDistance: number,
   /** 합쳐진 무리의 색을 고를 때 색 묶음마다의 점수. 없으면 넓이가 가장 큰 색을 고른다. */
   labelScore?: (label: number, area: number) => number,
+  /** 두 칸(칸 번호)이 맞닿은 길이로 보아 합쳐도 되는가. 없으면 길이를 보지 않는다. */
+  contactOk?: (a: number, b: number, length: number) => boolean,
 ): number {
   const { ids, labelOf, sizes, count } = comp;
   const n = width * height;
@@ -560,7 +562,11 @@ export function mergeWeakBorders(
   const weak: [number, number, number][] = [];
   for (const [key, [length, weakCount]] of borders) {
     const fraction = weakCount / length;
-    if (fraction >= WEAK_BORDER_FRACTION) weak.push([-fraction, Math.floor(key / stride), key % stride]);
+    if (fraction < WEAK_BORDER_FRACTION) continue;
+    const a = Math.floor(key / stride);
+    const b = key % stride;
+    if (contactOk && !contactOk(a, b, length)) continue;
+    weak.push([-fraction, a, b]);
   }
   weak.sort((p, q) => p[0] - q[0]);
   const parent = new Int32Array(count + 1);
@@ -765,4 +771,41 @@ export function splitIntoNeighbours(
     frontier = next;
   }
   return filled;
+}
+
+/**
+ * 표시한 픽셀(mask)을 가장 가까운 표시 안 된 픽셀의 색으로 메운 새 사진을 돌려준다.
+ * 벽의 검은 줄무늬처럼 가는 줄을 지운 사진에서 물건의 윤곽을 찾을 때 쓴다:
+ * 줄을 그대로 두면 줄의 양쪽 가장자리마다 윤곽이 잡히고, 줄 주변을 넓게 피하면 그 근처의 진짜 윤곽까지 놓친다.
+ */
+export function fillMasked(rgba: Uint8ClampedArray, width: number, height: number, mask: Uint8Array): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(rgba);
+  const n = width * height;
+  const todo = new Uint8Array(mask);
+  let frontier: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (todo[i]) continue;
+    const x = i % width;
+    if ((x > 0 && todo[i - 1]) || (x < width - 1 && todo[i + 1]) || (i >= width && todo[i - width]) || (i < n - width && todo[i + width])) frontier.push(i);
+  }
+  while (frontier.length > 0) {
+    const next: number[] = [];
+    for (const i of frontier) {
+      const x = i % width;
+      const spread = (j: number) => {
+        if (!todo[j]) return;
+        todo[j] = 0;
+        out[j * 4] = out[i * 4];
+        out[j * 4 + 1] = out[i * 4 + 1];
+        out[j * 4 + 2] = out[i * 4 + 2];
+        next.push(j);
+      };
+      if (x > 0) spread(i - 1);
+      if (x < width - 1) spread(i + 1);
+      if (i >= width) spread(i - width);
+      if (i < n - width) spread(i + width);
+    }
+    frontier = next;
+  }
+  return out;
 }

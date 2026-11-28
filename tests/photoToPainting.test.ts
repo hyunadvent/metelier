@@ -372,8 +372,10 @@ describe('살색', () => {
     const face = p.seg.ids[62 * 2 * p.width + 90 * 2];
     const color = p.palette.find((e) => e.number === p.assignment[face - 1])!.color;
     const rgb = [1, 3, 5].map((o) => parseInt(color.slice(o, o + 2), 16));
-    // 빛을 받은 쪽의 살색에 가깝다
-    for (let c = 0; c < 3; c++) expect(Math.abs(rgb[c] - LIT[c])).toBeLessThan(10);
+    // 빛을 받은 쪽의 살색을, 밝은 살구빛 쪽으로 35% 끌어올린 색에 가깝다 (사진의 피부는 실제 느낌보다 어둡게 찍힌다)
+    const lifted = LIT.map((v, c) => v + ([255, 236, 222][c] - v) * 0.35);
+    for (let c = 0; c < 3; c++) expect(Math.abs(rgb[c] - lifted[c])).toBeLessThan(10);
+    expect(rgb.every((v, c) => v >= LIT[c])).toBe(true);
     // 그늘진 쪽도 같은 얼굴 칸이다
     expect(p.seg.ids[62 * 2 * p.width + 122 * 2]).toBe(face);
   });
