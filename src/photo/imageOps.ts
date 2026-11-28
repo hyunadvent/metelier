@@ -529,6 +529,8 @@ export function mergeWeakBorders(
   threshold: number,
   colorDistance: (a: number, b: number) => number,
   maxColorDistance: number,
+  /** 합쳐진 무리의 색을 고를 때 색 묶음마다의 점수. 없으면 넓이가 가장 큰 색을 고른다. */
+  labelScore?: (label: number, area: number) => number,
 ): number {
   const { ids, labelOf, sizes, count } = comp;
   const n = width * height;
@@ -607,8 +609,9 @@ export function mergeWeakBorders(
     let best = -1;
     let bestArea = -1;
     for (const [label, size] of byLabel) {
-      if (size > bestArea) {
-        bestArea = size;
+      const score = labelScore ? labelScore(label, size) : size;
+      if (score > bestArea) {
+        bestArea = score;
         best = label;
       }
     }

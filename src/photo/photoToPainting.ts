@@ -55,6 +55,12 @@ export interface PhotoOptions {
    * 클수록 더 넓은 띠까지 합쳐 선이 단순해진다. 눈·단추처럼 작고 동그란 칸은 합치지 않는다.
    */
   narrowStrip: number;
+  /**
+   * 음영 합치기 세기 (0 = 끔). 색조는 같고 밝기만 다른 이웃 칸(그늘, 하이라이트)을, 그 사이에
+   * 검은 윤곽선이 없으면 한 칸으로 합친다. 만화 그림의 그늘은 경계가 또렷해서 "흐릿한 경계 합치기" 로는
+   * 합쳐지지 않는다. 클수록 더 많이 다른 밝기와 색조까지 합친다.
+   */
+  shadeMerge: number;
 }
 
 /** 윤곽선이 지나가는 자리를 나타내는 색 묶음 번호. 물감 묶음(0..251)과 겹치지 않는다. */
@@ -73,7 +79,14 @@ export const DEFAULT_PHOTO_OPTIONS: PhotoOptions = {
   edgeMerge: 0.7,
   contours: 1,
   narrowStrip: 1 / 150,
+  shadeMerge: 1,
 };
+
+/** 음영으로 보는 기준 (shadeMerge 가 1 일 때): 색조 각도 차이(도)와 밝기 차이(Lab L) */
+const SHADE_HUE_DEG = 16;
+const SHADE_MAX_LIGHTNESS = 42;
+/** 이보다 색이 옅으면(무채색에 가까우면) 색조를 믿지 않는다 (가중한 Lab 의 a, b 크기) */
+const SHADE_MIN_CHROMA = 14;
 
 /** 이보다 길쭉해야(넓이 / 폭의 절반² 이 이보다 커야) 띠로 본다. 동그라미는 약 3, 네모는 4 다. */
 const STRIP_ELONGATION = 14;
@@ -383,6 +396,91 @@ export async function photoToPainting(
       }
     }
     if (placed > 0) comp = components(big, out.width, out.height);
+  }
+
+  // 음영 합치기: 같은 물건의 그늘과 밝은 곳(색조는 같고 밝기만 다름)을 한 칸으로 합친다.
+  // 두 칸 사이에 검은 윤곽선(가는 줄)이 지나가면 서로 다른 물건이므로 합치지 않는다.
+  // 윤곽을 잡아 넣은 선(LINE) 으로 나뉜 칸은 서로 맞닿지 않으므로 저절로 합쳐지지 않는다.
+  if (options.shadeMerge > 0) {
+    const lineNear = (() => {
+      if (!thin) return null;
+      const lines = new Uint8Array(thin.length);
+      for (let i = 0; i < lines.length; i++) lines[i] = thin[i] > 0.25 ? 1 : 0;
+      return dilate(lines, width, height, 2);
+    })();
+    const lineAt = (i: number) => {
+      if (!lineNear) return 0;
+      const x = i % out.width;
+      const y = (i - x) / out.width;
+      const sx = Math.min(width - 1, Math.floor(((x + 0.5) * width) / out.width));
+      const sy = Math.min(height - 1, Math.floor(((y + 0.5) * height) / out.height));
+      return lineNear[sy * width + sx];
+    };
+    const meanOf = (g: number) => {
+      const n = centers[g * 4 + 3] || 1;
+      return [centers[g * 4] / n, centers[g * 4 + 1] / n, centers[g * 4 + 2] / n];
+    };
+    const maxL = SHADE_MAX_LIGHTNESS * options.shadeMerge;
+    /** 음영 관계인 두 색 묶음의 거리: 색조 각도 차이. 음영이 아니면 아주 멀다. */
+    const shadeDistance = (a: number, b: number) => {
+      if (a === b) return 0;
+      if (a === LINE || b === LINE) return 999;
+      const [la, aa, ba] = meanOf(a);
+      const [lb, ab, bb] = meanOf(b);
+      if (Math.abs(la - lb) > maxL) return 999;
+      const ca = Math.hypot(aa, ba);
+      const cb = Math.hypot(ab, bb);
+      // 무채색끼리 (흰 바탕과 옅은 회색 그늘): 밝기가 아주 가까울 때만
+      if (ca < SHADE_MIN_CHROMA && cb < SHADE_MIN_CHROMA) return Math.abs(la - lb) < 14 ? 0 : 999;
+      if (ca < SHADE_MIN_CHROMA || cb < SHADE_MIN_CHROMA) return 999;
+      let dh = Math.abs(Math.atan2(ba, aa) - Math.atan2(bb, ab)) * (180 / Math.PI);
+      if (dh > 180) dh = 360 - dh;
+      return dh;
+    };
+    // 그늘과 합친 칸의 색은 가장 선명한 색(물건 본래의 색)으로: 그늘은 어둡고 탁하며, 넓이로만 고르면
+    // 그늘이 더 넓은 곳(볼, 옷의 아래쪽)이 그늘 색으로 칠해진다
+    const vivid = (label: number, area: number) => {
+      const [, a, b] = meanOf(label);
+      const chroma = Math.hypot(a, b);
+      return area * (chroma + 5) * (chroma + 5);
+    };
+    for (let round = 0; round < 3; round++) {
+      // "윤곽선이 없는 자리" 가 경계의 대부분이면 합친다 (경계 세기 대신 선이 있는지를 본다)
+      if (mergeWeakBorders(big, out.width, out.height, comp, lineAt, 0.5, shadeDistance, SHADE_HUE_DEG * options.shadeMerge, vivid) === 0) break;
+      comp = components(big, out.width, out.height);
+    }
+    // 그늘의 경계를 따라 잡혔던 윤곽선(LINE) 토막은, 그늘을 합친 뒤 한 칸 안에 덩그러니 남는다.
+    // 한 칸에만 맞닿아 있고 검은 윤곽선(가는 줄)과 겹치지 않는 토막은 그 칸에 합친다.
+    // (팔과 몸 사이처럼 진짜 윤곽은 가는 줄로 따로 그려지므로 사라지지 않는다)
+    const touching = new Map<number, Set<number>>();
+    const inked = new Uint32Array(comp.count + 1);
+    const n = out.width * out.height;
+    const note = (lineId: number, other: number) => {
+      if (comp.labelOf[other] === LINE) return;
+      let set = touching.get(lineId);
+      if (!set) touching.set(lineId, (set = new Set()));
+      set.add(other);
+    };
+    for (let i = 0; i < n; i++) {
+      const a = comp.ids[i];
+      if (comp.labelOf[a] !== LINE) continue;
+      if (lineAt(i)) inked[a]++;
+      const x = i % out.width;
+      if (x > 0) note(a, comp.ids[i - 1]);
+      if (x < out.width - 1) note(a, comp.ids[i + 1]);
+      if (i >= out.width) note(a, comp.ids[i - out.width]);
+      if (i < n - out.width) note(a, comp.ids[i + out.width]);
+    }
+    const stray = new Uint8Array(comp.count + 1);
+    let strays = 0;
+    for (let id = 1; id <= comp.count; id++) {
+      if (comp.labelOf[id] !== LINE) continue;
+      if ((touching.get(id)?.size ?? 0) <= 1 && inked[id] < comp.sizes[id] * 0.5) {
+        stray[id] = 1;
+        strays++;
+      }
+    }
+    if (strays > 0 && splitIntoNeighbours(big, out.width, out.height, comp, stray, LINE) > 0) comp = components(big, out.width, out.height);
   }
 
   // 윤곽선은 칠하는 칸이 아니므로 가늘어도 그대로 둔다. 먼지처럼 아주 작은 토막만 이웃에 합친다.

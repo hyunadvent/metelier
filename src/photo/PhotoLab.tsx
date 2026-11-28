@@ -62,6 +62,8 @@ export function PhotoLab() {
   const [thinLines, setThinLines] = useState(DEFAULT_PHOTO_OPTIONS.thinLines);
   const [edgeMerge, setEdgeMerge] = useState(DEFAULT_PHOTO_OPTIONS.edgeMerge);
   const [contours, setContours] = useState(DEFAULT_PHOTO_OPTIONS.contours);
+  const [shadeMerge, setShadeMerge] = useState(DEFAULT_PHOTO_OPTIONS.shadeMerge);
+  const [narrowStrip, setNarrowStrip] = useState(DEFAULT_PHOTO_OPTIONS.narrowStrip);
   const [painting, setPainting] = useState<PhotoPainting | null>(null);
   const [stage, setStage] = useState<PhotoStage | null>(null);
   const [seconds, setSeconds] = useState<number | null>(null);
@@ -88,7 +90,7 @@ export function PhotoLab() {
           photo.rgba,
           photo.width,
           photo.height,
-          { ...DEFAULT_PHOTO_OPTIONS, colors, maxRegions, smoothing, faceLines, thinLines, edgeMerge, contours },
+          { ...DEFAULT_PHOTO_OPTIONS, colors, maxRegions, smoothing, faceLines, thinLines, edgeMerge, contours, shadeMerge, narrowStrip },
           async (next) => {
             if (cancelled) throw new Error('cancelled');
             setStage(next);
@@ -110,7 +112,7 @@ export function PhotoLab() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [photo, colors, maxRegions, smoothing, faceLines, thinLines, edgeMerge, contours]);
+  }, [photo, colors, maxRegions, smoothing, faceLines, thinLines, edgeMerge, contours, shadeMerge, narrowStrip]);
 
   useEffect(() => {
     if (photo) drawPixels(originalRef.current, photo.width, photo.height, photo.rgba);
@@ -201,6 +203,22 @@ export function PhotoLab() {
           <label className="field">
             <span>같은 색 사이의 윤곽 잡기 {contours === 0 ? '끔' : contours.toFixed(1)}</span>
             <input type="range" min={0} max={2.5} step={0.1} value={contours} data-testid="contours" onChange={(e) => setContours(Number(e.target.value))} />
+          </label>
+          <label className="field">
+            <span>음영 합치기 {shadeMerge.toFixed(1)}</span>
+            <input type="range" min={0} max={2} step={0.1} value={shadeMerge} data-testid="shade-merge" onChange={(e) => setShadeMerge(Number(e.target.value))} />
+          </label>
+          <label className="field">
+            <span>좁은 띠를 선 한 줄로 1/{narrowStrip > 0 ? Math.round(1 / narrowStrip) : '끔'}</span>
+            <input
+              type="range"
+              min={0}
+              max={300}
+              step={10}
+              value={narrowStrip > 0 ? Math.round(1 / narrowStrip) : 0}
+              data-testid="narrow-strip"
+              onChange={(e) => setNarrowStrip(Number(e.target.value) > 0 ? 1 / Number(e.target.value) : 0)}
+            />
           </label>
           <label className="field field--check">
             <input type="checkbox" checked={thinLines} data-testid="thin-lines" onChange={(e) => setThinLines(e.target.checked)} />
