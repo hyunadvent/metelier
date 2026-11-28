@@ -32,7 +32,7 @@ export const PLANT_INFO: Record<PlantKind, { icon: string; label: string }> = {
 
 /** 고를 수 있는 액자. 새로 걸면 첫 번째(나무 액자)로 걸린다. */
 // 뒤의 여섯은 요즘 많이 쓰는 액자: 얇은 무광 검정, 밝은 원목(오크), 짙은 원목(월넛), 띄워 거는 플로팅, 장식 많은 앤티크 금, 물결 모양
-export const FRAME_KINDS = ['wood', 'white', 'gold', 'pink', 'black', 'oak', 'walnut', 'floating', 'ornate', 'wavy'] as const;
+export const FRAME_KINDS = ['wood', 'white', 'gold', 'pink', 'black', 'oak', 'walnut', 'floating', 'ornate', 'wavy', 'acrylic'] as const;
 export type FrameKind = (typeof FRAME_KINDS)[number];
 
 /** 액자 이름과, 고르는 버튼에 칠할 색 */
@@ -47,6 +47,7 @@ export const FRAME_INFO: Record<FrameKind, { label: string; swatch: string }> = 
   floating: { label: '플로팅 액자', swatch: '#3a3330' },
   ornate: { label: '앤티크 금 액자', swatch: '#c99a3c' },
   wavy: { label: '물결 액자', swatch: '#c9b6f2' },
+  acrylic: { label: '아크릴 액자', swatch: '#dff1f7' },
 };
 
 /**

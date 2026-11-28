@@ -989,7 +989,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
    */
   const FRAME_LOOKS: Record<
     FrameKind,
-    { color: number; roughness: number; metalness?: number; radius: number; bead?: number; outerBead?: number; border?: number; float?: boolean; wavy?: boolean }
+    { color: number; roughness: number; metalness?: number; radius: number; bead?: number; outerBead?: number; border?: number; float?: boolean; wavy?: boolean; acrylic?: boolean }
   > = {
     // 따뜻한 원목
     wood: { color: WOOD, roughness: 0.75, radius: 0.02 },
@@ -1011,6 +1011,8 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     ornate: { color: 0xd4a548, roughness: 0.3, metalness: 0.65, radius: 0.02, border: 0.22, bead: 0x9c6f22, outerBead: 0xb8862b },
     // 둘레가 물결치는 파스텔 액자
     wavy: { color: 0xc9b6f2, roughness: 0.55, radius: 0, border: 0.16, wavy: true },
+    // 투명한 아크릴 판 안에 그림이 들어 있고, 네 귀퉁이를 은색 나사로 벽에 띄워 고정한다
+    acrylic: { color: 0xe6f4f8, roughness: 0.05, radius: 0.012, border: 0.1, acrylic: true },
   };
   /** 바깥 둘레가 물결치는 액자 테두리 (가운데에 그림 자리 구멍) */
   const wavyFrame = (outerW: number, outerH: number, holeW: number, holeH: number, depth: number) => {
@@ -1047,6 +1049,12 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     return geometry;
   };
   const floatGapMaterial = mat(0x2a2422);
+  /** 아크릴 판: 살짝 푸른 기가 도는 투명하고 반들거리는 판 */
+  const acrylicMaterial = keep(
+    new THREE.MeshStandardMaterial({ color: 0xe6f4f8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.32, depthWrite: false }),
+  );
+  /** 아크릴 판을 고정하는 은색 나사 머리 */
+  const screwMaterial = keep(new THREE.MeshStandardMaterial({ color: 0xd8dde2, roughness: 0.25, metalness: 0.85 }));
   const frameMaterials = new Map<number, THREE.Material>();
   const frameMaterial = (color: number, roughness: number, metalness = 0): THREE.Material => {
     const key = color * 1000 + Math.round(roughness * 100) * 10 + Math.round(metalness * 9);
@@ -1085,10 +1093,24 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     const look = FRAME_LOOKS[picture.frame] ?? FRAME_LOOKS.wood;
     const border = look.border ?? FRAME_BORDER;
     const frameMat = frameMaterial(look.color, look.roughness, look.metalness);
-    if (look.wavy) part(wavyFrame(w + border, h + border, w + 0.02, h + 0.02, 0.05), frameMat, 0.025);
-    else part(roundedBox(w + border, h + border, 0.05, look.radius), frameMat, 0.025);
-    // 그림 둘레의 흰 여백. 플로팅 액자는 그림이 떠 보이도록 어두운 틈
-    part(roundedBox(w + 0.04, h + 0.04, 0.052, 0.004), look.float ? floatGapMaterial : matMaterial, look.float ? 0.022 : 0.027);
+    if (look.acrylic) {
+      // 그림 뒤의 흰 받침, 그 앞을 덮는 투명한 아크릴 판(그림보다 나중에 그려 그림이 비쳐 보이게), 네 귀퉁이의 나사
+      part(roundedBox(w + 0.02, h + 0.02, 0.01, 0.003), matMaterial, 0.045);
+      const sheet = part(roundedBox(w + border, h + border, 0.022, look.radius), acrylicMaterial, 0.062, false);
+      sheet.renderOrder = 2;
+      const cx = (w + border) / 2 - 0.028;
+      const cy = (h + border) / 2 - 0.028;
+      for (const [sx, sy] of [[-cx, -cy], [cx, -cy], [-cx, cy], [cx, cy]]) {
+        const screw = part(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 16), screwMaterial, 0.078);
+        screw.rotation.x = Math.PI / 2;
+        screw.position.set(sx, sy, 0.078);
+      }
+    } else {
+      if (look.wavy) part(wavyFrame(w + border, h + border, w + 0.02, h + 0.02, 0.05), frameMat, 0.025);
+      else part(roundedBox(w + border, h + border, 0.05, look.radius), frameMat, 0.025);
+      // 그림 둘레의 흰 여백. 플로팅 액자는 그림이 떠 보이도록 어두운 틈
+      part(roundedBox(w + 0.04, h + 0.04, 0.052, 0.004), look.float ? floatGapMaterial : matMaterial, look.float ? 0.022 : 0.027);
+    }
     if (look.outerBead !== undefined) {
       // 바깥 둘레를 따라 도드라진 띠
       const ob = frameMaterial(look.outerBead, 0.3, 0.6);
