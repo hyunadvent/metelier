@@ -64,6 +64,7 @@ export function PhotoLab() {
   const [contours, setContours] = useState(DEFAULT_PHOTO_OPTIONS.contours);
   const [shadeMerge, setShadeMerge] = useState(DEFAULT_PHOTO_OPTIONS.shadeMerge);
   const [narrowStrip, setNarrowStrip] = useState(DEFAULT_PHOTO_OPTIONS.narrowStrip);
+  const [shortLineCut, setShortLineCut] = useState(DEFAULT_PHOTO_OPTIONS.shortLineCut);
   const [painting, setPainting] = useState<PhotoPainting | null>(null);
   const [stage, setStage] = useState<PhotoStage | null>(null);
   const [seconds, setSeconds] = useState<number | null>(null);
@@ -90,7 +91,7 @@ export function PhotoLab() {
           photo.rgba,
           photo.width,
           photo.height,
-          { ...DEFAULT_PHOTO_OPTIONS, colors, maxRegions, smoothing, faceLines, thinLines, edgeMerge, contours, shadeMerge, narrowStrip },
+          { ...DEFAULT_PHOTO_OPTIONS, colors, maxRegions, smoothing, faceLines, thinLines, edgeMerge, contours, shadeMerge, narrowStrip, shortLineCut },
           async (next) => {
             if (cancelled) throw new Error('cancelled');
             setStage(next);
@@ -112,7 +113,7 @@ export function PhotoLab() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [photo, colors, maxRegions, smoothing, faceLines, thinLines, edgeMerge, contours, shadeMerge, narrowStrip]);
+  }, [photo, colors, maxRegions, smoothing, faceLines, thinLines, edgeMerge, contours, shadeMerge, narrowStrip, shortLineCut]);
 
   useEffect(() => {
     if (photo) drawPixels(originalRef.current, photo.width, photo.height, photo.rgba);
@@ -203,6 +204,10 @@ export function PhotoLab() {
           <label className="field">
             <span>같은 색 사이의 윤곽 잡기 {contours === 0 ? '끔' : contours.toFixed(1)}</span>
             <input type="range" min={0} max={2.5} step={0.1} value={contours} data-testid="contours" onChange={(e) => setContours(Number(e.target.value))} />
+          </label>
+          <label className="field">
+            <span>짧은 잔선 지우기 {(shortLineCut * 100).toFixed(0)}%</span>
+            <input type="range" min={0} max={0.15} step={0.01} value={shortLineCut} data-testid="short-line" onChange={(e) => setShortLineCut(Number(e.target.value))} />
           </label>
           <label className="field">
             <span>음영 합치기 {shadeMerge.toFixed(1)}</span>

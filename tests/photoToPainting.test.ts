@@ -97,7 +97,7 @@ describe('이미지 연산', () => {
 });
 
 describe('사진을 색칠 그림으로', () => {
-  const options = { colors: 3, maxRegions: 50, outputSize: 240, workSize: 120, smoothing: 2, faceLines: false, thinLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0, shadeMerge: 0 };
+  const options = { colors: 3, maxRegions: 50, outputSize: 240, workSize: 120, smoothing: 2, faceLines: false, thinLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0, shadeMerge: 0, shortLineCut: 0 };
 
   it('면마다 칸이 되고, 칸의 번호는 원본 색을 가리킨다', async () => {
     const painting = await photoToPainting(testPhoto(), W, H, options);
@@ -225,7 +225,7 @@ describe('얼굴의 눈·코·입을 선으로 남기기', () => {
   });
 
   it('눈과 입은 칸이 되지 않고 얼굴 칸 위의 선으로 남는다', async () => {
-    const options = { colors: 4, maxRegions: 50, outputSize: 400, workSize: 200, smoothing: 1, faceLines: true, thinLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0, shadeMerge: 0 };
+    const options = { colors: 4, maxRegions: 50, outputSize: 400, workSize: 200, smoothing: 1, faceLines: true, thinLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0, shadeMerge: 0, shortLineCut: 0 };
     const painting = await photoToPainting(facePhoto(), FW, FH, options);
     const at = (x: number, y: number) => y * 2 * painting.width + x * 2; // 결과는 원본의 두 배 크기
     const face = painting.seg.ids[at(70, 85)];
@@ -249,7 +249,7 @@ describe('얼굴의 눈·코·입을 선으로 남기기', () => {
     for (let i = 0; i < photo.length; i += 4) {
       for (let c = 0; c < 3; c++) photo[i + c] = photo[i + c] + (random() - 0.5) * 24;
     }
-    const options = { colors: 4, maxRegions: 50, outputSize: 400, workSize: 200, smoothing: 2, faceLines: true, thinLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0, shadeMerge: 0 };
+    const options = { colors: 4, maxRegions: 50, outputSize: 400, workSize: 200, smoothing: 2, faceLines: true, thinLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0, shadeMerge: 0, shortLineCut: 0 };
     const kept = (await photoToPainting(photo, FW, FH, options)).smoothed.rgba;
     const blurred = (await photoToPainting(photo, FW, FH, { ...options, faceLines: false, thinLines: false, edgeMerge: 0, contours: 0 })).smoothed.rgba;
     const same = (data: Uint8ClampedArray, x: number, y: number) => {
@@ -269,7 +269,7 @@ describe('얼굴의 눈·코·입을 선으로 남기기', () => {
   });
 
   it('옵션을 끄면 눈과 입 자리에 선을 따로 그리지 않는다', async () => {
-    const options = { colors: 4, maxRegions: 50, outputSize: 400, workSize: 200, smoothing: 1, faceLines: false, thinLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0, shadeMerge: 0 };
+    const options = { colors: 4, maxRegions: 50, outputSize: 400, workSize: 200, smoothing: 1, faceLines: false, thinLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0, shadeMerge: 0, shortLineCut: 0 };
     const off = await photoToPainting(facePhoto(), FW, FH, options);
     const on = await photoToPainting(facePhoto(), FW, FH, { ...options, faceLines: true, thinLines: false, edgeMerge: 0, contours: 0 });
     const inked = (d: Uint8Array) => d.reduce((n, v) => n + (v > 128 ? 1 : 0), 0);
@@ -282,7 +282,7 @@ describe('얼굴의 눈·코·입을 선으로 남기기', () => {
 describe('색칠 그림다운 선화로 다듬기', () => {
   const GW = 200;
   const GH = 120;
-  const base = { colors: 5, maxRegions: 80, outputSize: 400, workSize: 200, smoothing: 0, faceLines: false, thinLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0, shadeMerge: 0 };
+  const base = { colors: 5, maxRegions: 80, outputSize: 400, workSize: 200, smoothing: 0, faceLines: false, thinLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0, shadeMerge: 0, shortLineCut: 0 };
 
   /** 왼쪽에서 오른쪽으로 서서히 어두워지는 회색 벽(조명 차이)에, 뚜렷한 빨간 동그라미 하나 */
   function gradientWall(): Uint8ClampedArray {
@@ -367,7 +367,7 @@ describe('살색', () => {
       }
     }
     // 색을 적게 써서 얼굴, 그늘, 가구가 한 묶음으로 뭉치기 쉽게 한다
-    const options = { colors: 3, maxRegions: 50, outputSize: 400, workSize: 200, smoothing: 1, faceLines: true, thinLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0, shadeMerge: 0 };
+    const options = { colors: 3, maxRegions: 50, outputSize: 400, workSize: 200, smoothing: 1, faceLines: true, thinLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0, shadeMerge: 0, shortLineCut: 0 };
     const p = await photoToPainting(rgba, w, h, options);
     const face = p.seg.ids[62 * 2 * p.width + 90 * 2];
     const color = p.palette.find((e) => e.number === p.assignment[face - 1])!.color;
@@ -417,7 +417,7 @@ describe('같은 색 사이의 윤곽', () => {
       rgba.set([...color, 255], (y * w + x) * 4);
     }
   }
-  const base = { colors: 2, maxRegions: 50, outputSize: 600, workSize: 300, smoothing: 1, faceLines: false, thinLines: false, edgeMerge: 0.7, narrowStrip: 0, shadeMerge: 0 };
+  const base = { colors: 2, maxRegions: 50, outputSize: 600, workSize: 300, smoothing: 1, faceLines: false, thinLines: false, edgeMerge: 0.7, narrowStrip: 0, shadeMerge: 0, shortLineCut: 0 };
   const at = (p: { seg: { ids: Uint16Array | Uint32Array | Int32Array }; width: number }, x: number, y: number) => p.seg.ids[y * 2 * p.width + x * 2];
 
   it('끄면 흰 바닥 위의 흰 원반은 바닥과 한 칸이 된다', async () => {
@@ -443,7 +443,7 @@ describe('물감 색은 원본 그림의 색을 지킨다', () => {
     expect(id).toBeGreaterThan(0);
     return hex(p.palette.find((e) => e.number === p.assignment[id - 1])!.color);
   };
-  const options = { colors: 8, maxRegions: 60, outputSize: 600, workSize: 300, smoothing: 3, faceLines: false, thinLines: true, edgeMerge: 0.7, contours: 1, narrowStrip: 0, shadeMerge: 0 };
+  const options = { colors: 8, maxRegions: 60, outputSize: 600, workSize: 300, smoothing: 3, faceLines: false, thinLines: true, edgeMerge: 0.7, contours: 1, narrowStrip: 0, shadeMerge: 0, shortLineCut: 0 };
 
   it('굵은 검은 테두리 안의 연노랑은 테두리 색에 섞여 탁해지지 않는다', async () => {
     const w = 300;
@@ -508,7 +508,7 @@ describe('좁은 띠를 선 한 줄로', () => {
         rgba.set([...color, 255], (y * w + x) * 4);
       }
     }
-    const base = { colors: 3, maxRegions: 50, outputSize: 240, workSize: 120, smoothing: 0, faceLines: false, thinLines: false, edgeMerge: 0, contours: 0, shadeMerge: 0 };
+    const base = { colors: 3, maxRegions: 50, outputSize: 240, workSize: 120, smoothing: 0, faceLines: false, thinLines: false, edgeMerge: 0, contours: 0, shadeMerge: 0, shortLineCut: 0 };
     const greenRegions = (p: Awaited<ReturnType<typeof photoToPainting>>) =>
       p.assignment.filter((n) => near(hexToRgb(p.palette.find((e) => e.number === n)!.color), GREEN, 30)).length;
     const off = await photoToPainting(rgba, w, h, { ...base, narrowStrip: 0 });
@@ -536,7 +536,7 @@ describe('음영 합치기', () => {
     }
     return rgba;
   };
-  const base = { colors: 4, maxRegions: 50, outputSize: 240, workSize: 120, smoothing: 0, faceLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0 };
+  const base = { colors: 4, maxRegions: 50, outputSize: 240, workSize: 120, smoothing: 0, faceLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0, shortLineCut: 0 };
 
   it('색조가 같고 밝기만 다른 그늘은 한 칸이 되고, 그 칸은 본래(선명한) 색으로 칠한다', async () => {
     const off = await photoToPainting(picture(false), w, h, { ...base, thinLines: false, shadeMerge: 0 });
@@ -551,5 +551,34 @@ describe('음영 합치기', () => {
   it('그늘과의 사이에 검은 윤곽선이 있으면 다른 물건으로 보고 합치지 않는다', async () => {
     const on = await photoToPainting(picture(true), w, h, { ...base, thinLines: true, shadeMerge: 1 });
     expect(on.regions.length).toBe(3);
+  });
+});
+
+describe('어두운 색과 잔선', () => {
+  const w = 160;
+  const h = 100;
+  const base = { colors: 4, maxRegions: 50, outputSize: 320, workSize: 160, smoothing: 0, faceLines: false, edgeMerge: 0, contours: 0, narrowStrip: 0 };
+
+  it('남색 옷과 짙은 회색 배경은 밝기가 비슷해도 합치지 않는다', async () => {
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) rgba.set([...(i % w < 80 ? [75, 76, 74] : [73, 84, 110]), 255], i * 4);
+    const p = await photoToPainting(rgba, w, h, { ...base, thinLines: false, shadeMerge: 1, shortLineCut: 0 });
+    expect(p.regions.length).toBe(2);
+  });
+
+  it('어두운 천 위의 짧은 주름은 지우고, 밝은 바탕 위의 짧은 글씨 획은 남긴다', async () => {
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let color = x < 80 ? [232, 232, 228] : [70, 82, 120];
+        // 길이 12 픽셀의 짧은 획: 왼쪽은 밝은 벽 위의 검은 글씨, 오른쪽은 남색 천의 짙은 주름
+        if (y >= 49 && y <= 50 && ((x >= 34 && x < 46) || (x >= 114 && x < 126))) color = x < 80 ? [20, 20, 20] : [25, 28, 45];
+        rgba.set([...color, 255], (y * w + x) * 4);
+      }
+    }
+    const p = await photoToPainting(rgba, w, h, { ...base, thinLines: true, shadeMerge: 0, shortLineCut: 0.15 });
+    const at = (x: number, y: number) => p.darkness[y * 2 * p.width + x * 2];
+    expect(at(40, 49)).toBeGreaterThan(100);
+    expect(at(120, 49)).toBeLessThan(60);
   });
 });

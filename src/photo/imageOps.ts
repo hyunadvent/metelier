@@ -529,10 +529,15 @@ export function mergeWeakBorders(
   threshold: number,
   colorDistance: (a: number, b: number) => number,
   maxColorDistance: number,
-  /** 합쳐진 무리의 색을 고를 때 색 묶음마다의 점수. 없으면 넓이가 가장 큰 색을 고른다. */
-  labelScore?: (label: number, area: number) => number,
+  /** 합쳐진 무리의 색을 고른다 (색 묶음 → 넓이). 없으면 넓이가 가장 큰 색을 고른다. */
+  pickLabel?: (byLabel: Map<number, number>) => number,
   /** 두 칸(칸 번호)이 맞닿은 길이로 보아 합쳐도 되는가. 없으면 길이를 보지 않는다. */
   contactOk?: (a: number, b: number, length: number) => boolean,
+  /**
+   * 두 무리를 합칠 때 양쪽의 모든 색이 서로 가까운지 볼 때 쓰는 거리. 없으면 colorDistance.
+   * 지금 맞닿아 합치는 두 색 사이에는 쓰지 않는다 (그 둘은 colorDistance 로 이미 보았다).
+   */
+  linkDistance?: (a: number, b: number) => number,
 ): number {
   const { ids, labelOf, sizes, count } = comp;
   const n = width * height;
@@ -584,14 +589,18 @@ export function mergeWeakBorders(
   const groupLabels = new Map<number, number[]>();
   const labelsOf = (root: number) => groupLabels.get(root) ?? [labelOf[root]];
   let merged = 0;
+  const link = linkDistance ?? colorDistance;
   for (const [, a, b] of weak) {
-    if (colorDistance(labelOf[a], labelOf[b]) > maxColorDistance) continue;
+    const A = labelOf[a];
+    const B = labelOf[b];
+    if (colorDistance(A, B) > maxColorDistance) continue;
     const ra = find(a);
     const rb = find(b);
     if (ra === rb) continue;
     const la = labelsOf(ra);
     const lb = labelsOf(rb);
-    if (la.some((x) => lb.some((y) => x !== y && colorDistance(x, y) > maxColorDistance))) continue;
+    const direct = (x: number, y: number) => (x === A && y === B) || (x === B && y === A);
+    if (la.some((x) => lb.some((y) => x !== y && !direct(x, y) && link(x, y) > maxColorDistance))) continue;
     parent[rb] = ra;
     groupLabels.set(ra, [...new Set([...la, ...lb])]);
     groupLabels.delete(rb);
@@ -612,12 +621,15 @@ export function mergeWeakBorders(
   }
   const labelOfRoot = new Int16Array(count + 1).fill(-1);
   for (const [root, byLabel] of area) {
+    if (pickLabel && byLabel.size > 1) {
+      labelOfRoot[root] = pickLabel(byLabel);
+      continue;
+    }
     let best = -1;
     let bestArea = -1;
     for (const [label, size] of byLabel) {
-      const score = labelScore ? labelScore(label, size) : size;
-      if (score > bestArea) {
-        bestArea = score;
+      if (size > bestArea) {
+        bestArea = size;
         best = label;
       }
     }

@@ -62,6 +62,11 @@ export interface PhotoOptions {
    * 합쳐지지 않는다. 클수록 더 많이 다른 밝기와 색조까지 합친다.
    */
   shadeMerge: number;
+  /**
+   * 가는 줄 가운데 이보다 짧은 토막은 지운다 (긴 변에 대한 비율, 0 = 끔).
+   * 옷의 잔주름이나 머리카락 끝이 잔선으로 남아 그림이 지저분해지는 것을 막는다.
+   */
+  shortLineCut: number;
 }
 
 /** 윤곽선이 지나가는 자리를 나타내는 색 묶음 번호. 물감 묶음(0..251)과 겹치지 않는다. */
@@ -81,6 +86,7 @@ export const DEFAULT_PHOTO_OPTIONS: PhotoOptions = {
   contours: 1,
   narrowStrip: 1 / 150,
   shadeMerge: 1,
+  shortLineCut: 0.03,
 };
 
 /** 음영으로 보는 기준 (shadeMerge 가 1 일 때): 색조 각도 차이(도)와 밝기 차이(Lab L) */
@@ -91,6 +97,8 @@ const SHADE_MIN_CHROMA = 14;
 /** 이보다 어두운(Lab L) 두 색은 색조 대신 밝기 차이(SHADE_DARK_STEP 이내)로 음영인지 본다 */
 const SHADE_DARK = 42;
 const SHADE_DARK_STEP = 16;
+/** 어두운 색에서 이보다 색기가 적으면(가중한 Lab 의 a, b 크기) 무채색으로 본다 */
+const SHADE_DARK_TINT = 7;
 /** 밝은 무채색 두 색은 밝기 차이가 이 안이면 음영으로 본다 */
 const SHADE_GREY_STEP = 22;
 /**
@@ -98,6 +106,10 @@ const SHADE_GREY_STEP = 22;
  * 그늘은 밝은 곳과 경계 전체로 맞닿지만, 윤곽선으로 둘러싸인 물건은 선이 끊긴 틈으로만 바탕과 맞닿는다.
  */
 const SHADE_MIN_CONTACT = 0.2;
+/** 어두운 무채색과 어두운 유채색: 작은 칸이 둘레의 절반 이상을 큰 칸에 둘러싸여 있어야(옷 안의 그늘) 합친다 */
+const SHADE_MIXED_CONTACT = 0.5;
+/** 음영을 합친 칸의 색을 고를 때 선명함을 쳐주는 정도 (평균 색과의 거리에서 채도 x 이 값을 뺀다) */
+const VIVID_PULL = 0.45;
 
 /** 이보다 길쭉해야(넓이 / 폭의 절반² 이 이보다 커야) 띠로 본다. 동그라미는 약 3, 네모는 4 다. */
 const STRIP_ELONGATION = 14;
@@ -175,6 +187,87 @@ function skinTone(rgba: Uint8ClampedArray, labels: Uint8Array, skin: Uint8Array,
 /** 살색을 이 밝은 살구빛 쪽으로 이만큼 끌어올린다 (0 이면 사진 그대로) */
 const SKIN_LIGHT = [255, 236, 222] as const;
 const SKIN_LIFT = 0.35;
+
+/**
+ * 가는 줄 지도에서 짧고 흐린 토막을 지운다. 줄로 보이는 곳(0.3 이상)이 이어진 덩어리의 길이(가로세로 중 긴 쪽)가
+ * minLength 보다 짧으면 그 덩어리를 통째로 0 으로 만든다.
+ * 다만 밝은 바탕 위의 또렷한 줄(벽의 숫자, 간판의 글씨)은 짧아도 남긴다. 옷의 잔주름은 어두운 천 위에 있다.
+ */
+function removeShortLines(map: Float32Array, width: number, height: number, minLength: number, lum: Float32Array): void {
+  const n = width * height;
+  const seen = new Uint8Array(n);
+  const stack: number[] = [];
+  const members: number[] = [];
+  /** 토막 둘레(조금 떨어진 곳)의 평균 밝기: 토막의 픽셀마다 가로세로로 몇 픽셀 떨어진 줄이 아닌 곳 */
+  const backgroundOf = (pixels: number[]) => {
+    let sum = 0;
+    let count = 0;
+    const d = 4;
+    for (let k = 0; k < pixels.length; k += 3) {
+      const i = pixels[k];
+      const x = i % width;
+      for (const j of [x >= d ? i - d : -1, x < width - d ? i + d : -1, i - width * d, i + width * d]) {
+        if (j < 0 || j >= n || map[j] >= 0.3) continue;
+        sum += lum[j];
+        count++;
+      }
+    }
+    return count ? sum / count : 0;
+  };
+  for (let start = 0; start < n; start++) {
+    if (seen[start] || map[start] < 0.3) continue;
+    seen[start] = 1;
+    stack.push(start);
+    members.length = 0;
+    let minX = width;
+    let maxX = 0;
+    let minY = height;
+    let maxY = 0;
+    let peak = 0;
+    while (stack.length > 0) {
+      const i = stack.pop()!;
+      members.push(i);
+      if (map[i] > peak) peak = map[i];
+      const x = i % width;
+      const y = (i - x) / width;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const j = ny * width + nx;
+          if (!seen[j] && map[j] >= 0.3) {
+            seen[j] = 1;
+            stack.push(j);
+          }
+        }
+      }
+    }
+    if (Math.max(maxX - minX, maxY - minY) + 1 < minLength && !(peak >= SHORT_LINE_KEEP && backgroundOf(members) > SHORT_LINE_LIGHT_BG)) {
+      // 덩어리와 그 흐린 가장자리까지 지운다
+      for (const i of members) map[i] = 0;
+    }
+  }
+  // 지운 토막 둘레에 남은 흐린 가장자리(0.3 미만)도 정리한다
+  for (let i = 0; i < n; i++) {
+    if (map[i] >= 0.3 || map[i] === 0) continue;
+    const x = i % width;
+    let near = false;
+    for (const j of [i - 1, i + 1, i - width, i + width]) {
+      if (j >= 0 && j < n && Math.abs((j % width) - x) <= 1 && map[j] >= 0.3) near = true;
+    }
+    if (!near) map[i] = 0;
+  }
+}
+
+/** 밝은 바탕 위에서 이보다 진한 곳이 있는 줄 토막은 짧아도 지우지 않는다 (글씨, 숫자) */
+const SHORT_LINE_KEEP = 0.97;
+/** 짧아도 남기는 줄의 바탕 밝기 (0~255) */
+const SHORT_LINE_LIGHT_BG = 140;
 
 /** 칸 경계를 따라 일정한 굵기의 선을 그린다. 경계에서 만들므로 모든 칸이 닫혀 있다. */
 function drawLines(ids: Int32Array | Uint16Array, width: number, height: number, halfWidth: number, isLine?: Uint8Array): Uint8Array {
@@ -301,7 +394,11 @@ export async function photoToPainting(
     const outside = new Uint8Array(width * height);
     for (let i = 0; i < outside.length; i++) outside[i] = closed && closed[i] ? 0 : 1;
     const sigma = Math.max(0.9, Math.max(width, height) / 700);
-    thin = featureLines(luminance(rgba), width, height, outside, sigma, { start: 0.075, range: 0.05, blob: 0 });
+    const lum = luminance(rgba);
+    thin = featureLines(lum, width, height, outside, sigma, { start: 0.075, range: 0.05, blob: 0 });
+    // 짧은 토막(옷의 잔주름, 머리카락 끝, 사진의 잡티)은 지운다: 색칠할 그림에서는 잔선이 되어 지저분하다.
+    // 벽의 줄무늬나 물건의 윤곽처럼 길게 이어진 줄만 남긴다.
+    if (options.shortLineCut > 0) removeShortLines(thin, width, height, Math.round(Math.max(width, height) * options.shortLineCut), lum);
     // 줄이 있던 자리는 칸을 나눌 때 없는 것으로 친다: 줄 양옆의 색 묶음으로 메운다
     const keep = new Uint8Array(width * height);
     const everywhere = new Uint8Array(width * height).fill(1);
@@ -456,6 +553,19 @@ export async function photoToPainting(
       return [centers[g * 4] / n, centers[g * 4 + 1] / n, centers[g * 4 + 2] / n];
     };
     const maxL = SHADE_MAX_LIGHTNESS * options.shadeMerge;
+    /** 어두운 두 색 가운데 한쪽만 무채색인가 (남색 옷과 그 검은 그늘, 또는 남색 옷과 짙은 회색 배경) */
+    const darkMixed = (a: number, b: number) => {
+      if (a === LINE || b === LINE) return false;
+      const [la, aa, ba] = meanOf(a);
+      const [lb, ab, bb] = meanOf(b);
+      if (la >= SHADE_DARK || lb >= SHADE_DARK) return false;
+      return Math.hypot(aa, ba) < SHADE_DARK_TINT !== Math.hypot(ab, bb) < SHADE_DARK_TINT;
+    };
+    /** 두 색의 색조 각도 차이 (도) */
+    const hueGap = (a1: number, b1: number, a2: number, b2: number) => {
+      const d = Math.abs(Math.atan2(b1, a1) - Math.atan2(b2, a2)) * (180 / Math.PI);
+      return d > 180 ? 360 - d : d;
+    };
     /** 음영 관계인 두 색 묶음의 거리: 색조 각도 차이. 음영이 아니면 아주 멀다. */
     const shadeDistance = (a: number, b: number) => {
       if (a === b) return 0;
@@ -465,22 +575,45 @@ export async function photoToPainting(
       if (Math.abs(la - lb) > maxL) return 999;
       const ca = Math.hypot(aa, ba);
       const cb = Math.hypot(ab, bb);
-      // 어두운 색끼리 (남색 바지와 그 주름의 밝은 쪽, 검은 머리와 그늘): 색조가 잘 안 드러나므로 밝기만 본다
-      if (la < SHADE_DARK && lb < SHADE_DARK) return Math.abs(la - lb) < SHADE_DARK_STEP * options.shadeMerge ? 0 : 999;
+      // 어두운 무채색끼리 (검은 머리와 그 그늘, 검은 옷의 주름): 색조가 없으므로 밝기만 본다.
+      // 남색처럼 어두워도 색이 있는 것은 아래의 색조 비교를 따른다: 남색 옷과 짙은 회색 배경이 합쳐지면 안 된다.
+      if (la < SHADE_DARK && lb < SHADE_DARK) {
+        const step = Math.abs(la - lb);
+        if (ca < SHADE_DARK_TINT && cb < SHADE_DARK_TINT) return step < SHADE_DARK_STEP * options.shadeMerge ? 0 : 999;
+        // 한쪽만 무채색: 남색 옷의 짙은 그늘(거의 검정)일 수도, 남색 옷 뒤의 짙은 회색 배경일 수도 있다.
+        // 밝기가 가까우면 일단 후보로 두고, 맞닿은 길이로 가른다 (그늘은 옷에 둘러싸여 있다: darkMixed 참고)
+        if (ca < SHADE_DARK_TINT || cb < SHADE_DARK_TINT) return step < SHADE_DARK_STEP * 1.5 * options.shadeMerge ? 1 : 999;
+      }
       // 밝은 무채색끼리 (흰 벽과 벽에 진 회색 그림자): 밝기 차이가 크지 않을 때만.
       // 흰 옷과 흰 벽은 그 사이에 잡아 넣은 윤곽선 때문에 거의 맞닿지 않아, 아래의 맞닿은 길이 기준에서 걸러진다.
       if (ca < SHADE_MIN_CHROMA && cb < SHADE_MIN_CHROMA) return Math.abs(la - lb) < SHADE_GREY_STEP * options.shadeMerge ? 0 : 999;
       if (ca < SHADE_MIN_CHROMA || cb < SHADE_MIN_CHROMA) return 999;
-      let dh = Math.abs(Math.atan2(ba, aa) - Math.atan2(bb, ab)) * (180 / Math.PI);
-      if (dh > 180) dh = 360 - dh;
-      return dh;
+      return hueGap(aa, ba, ab, bb);
     };
-    // 그늘과 합친 칸의 색은 가장 선명한 색(물건 본래의 색)으로: 그늘은 어둡고 탁하며, 넓이로만 고르면
-    // 그늘이 더 넓은 곳(볼, 옷의 아래쪽)이 그늘 색으로 칠해진다
-    const vivid = (label: number, area: number) => {
-      const [, a, b] = meanOf(label);
-      const chroma = Math.hypot(a, b);
-      return area * (chroma + 5) * (chroma + 5);
+    // 그늘과 합친 칸의 색은 선명한 색(물건 본래의 색) 쪽으로: 그늘은 어둡고 탁하며, 넓이로만 고르면
+    // 그늘이 더 넓은 곳(볼, 옷의 아래쪽)이 그늘 색으로 칠해진다. 다만 넓이도 함께 본다.
+    // 무리 전체의 평균 색(넓이로 가중)에 가장 가까운 색 묶음을 고르되, 선명한 쪽을 조금 더 쳐준다.
+    // 빨간 볼과 그 어두운 그늘은 평균이 빨강 쪽이고, 남색 바지와 좁은 파란 반사광은 평균이 남색 쪽이다.
+    const vivid = (byLabel: Map<number, number>) => {
+      let total = 0;
+      const mean = [0, 0, 0];
+      for (const [label, area] of byLabel) {
+        const c = meanOf(label);
+        for (let k = 0; k < 3; k++) mean[k] += c[k] * area;
+        total += area;
+      }
+      for (let k = 0; k < 3; k++) mean[k] /= total || 1;
+      let best = -1;
+      let bestScore = Infinity;
+      for (const [label] of byLabel) {
+        const c = meanOf(label);
+        const score = Math.hypot(c[0] - mean[0], c[1] - mean[1], c[2] - mean[2]) - Math.hypot(c[1], c[2]) * VIVID_PULL;
+        if (score < bestScore) {
+          bestScore = score;
+          best = label;
+        }
+      }
+      return best;
     };
     /** 칸마다 둘레(다른 칸과 맞닿은 픽셀 수) */
     const perimeterOf = (c: typeof comp) => {
@@ -562,9 +695,21 @@ export async function photoToPainting(
     const shortLine = Math.max(out.width, out.height) * 0.1;
     for (let round = 0; round < 3; round++) {
       const perimeter = perimeterOf(comp);
-      const contactOk = (a: number, b: number, length: number) => length >= SHADE_MIN_CONTACT * Math.min(perimeter[a], perimeter[b]);
+      const contactOk = (a: number, b: number, length: number) => {
+        if (darkMixed(comp.labelOf[a], comp.labelOf[b])) {
+          // 무채색 쪽이 유채색 쪽 안에 들어 있는 그늘이어야 한다: 무채색 칸이 더 작고, 그 둘레의 절반 이상이 유채색 칸과 맞닿는다.
+          // (넓은 짙은 회색 배경이 남색 옷 조각을 삼키지 않게)
+          const neutral = Math.hypot(...meanOf(comp.labelOf[a]).slice(1)) < SHADE_DARK_TINT ? a : b;
+          const tinted = neutral === a ? b : a;
+          return comp.sizes[neutral] < comp.sizes[tinted] && length >= SHADE_MIXED_CONTACT * perimeter[neutral];
+        }
+        return length >= SHADE_MIN_CONTACT * Math.min(perimeter[a], perimeter[b]);
+      };
       // "윤곽선이 없는 자리" 가 경계의 대부분이면 합친다 (경계 세기 대신 선이 있는지를 본다)
-      if (mergeWeakBorders(big, out.width, out.height, comp, lineAt, 0.5, shadeDistance, SHADE_HUE_DEG * options.shadeMerge, vivid, contactOk) === 0) break;
+      // 남색 옷과 그 검은 그늘처럼 한쪽만 무채색인 짝은, 바로 맞닿아 합칠 때만 가깝다고 본다.
+      // 그늘을 사이에 두고 남색 옷과 짙은 회색 배경이 한 무리로 이어지지 않게 한다.
+      const linkDistance = (x: number, y: number) => (darkMixed(x, y) ? 999 : shadeDistance(x, y));
+      if (mergeWeakBorders(big, out.width, out.height, comp, lineAt, 0.5, shadeDistance, SHADE_HUE_DEG * options.shadeMerge, vivid, contactOk, linkDistance) === 0) break;
       comp = components(big, out.width, out.height);
     }
     // 그늘의 경계를 따라 잡혔던 윤곽선(LINE) 토막은, 그늘을 합친 뒤 한 칸 안에 덩그러니 남는다.
