@@ -26,6 +26,14 @@
   pointer-events: auto;
 }
 
+/* 고른 물건 위의 돌리기 버튼 */
+.atelier3d__turn {
+  display: grid;
+  place-items: center;
+  border-color: #ff8fb8;
+  color: #e0608f;
+}
+
 .atelier3d__spot--soon {
   opacity: 0.65;
 }

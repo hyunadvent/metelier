@@ -76,6 +76,8 @@ const ACTIVITY_CAMERA: Partial<Record<Activity, CameraPose>> = {
   // 창을 정면으로 두고 가까이 본다: 책 읽는 옆모습과 창, 책장이 함께 보인다
   read: { azimuth: 0.05, polar: 1.25, distance: 2.7 },
 };
+/** 물건 위에 뜨는 활동 표시: 그 물건을 고른 동안에는 숨겨 돌리기 버튼과 겹치지 않게 한다 */
+const SPOT_PROP: Partial<Record<Hotspot3DId, PropId>> = { easel: 'easel', stool: 'stool', window: 'tea-table', plant: 'plant-stand', bookshelf: 'bookshelf', palette: 'desk' };
 /** 활동하는 동안 쓰고 있어 옮기지 않는 물건 */
 const IN_USE: Record<Activity, PropId[]> = { paint: ['stool', 'easel'], tea: ['tea-cushion', 'tea-table'], read: ['pouf', 'bookshelf'] };
 const ACTIVITY_SPOT: Record<Activity, Hotspot3DId> = { paint: 'stool', tea: 'window', read: 'bookshelf' };
@@ -121,7 +123,7 @@ export interface Atelier3DEvents {
   canMoveProps?(): boolean;
   /** 물건을 옮겼을 때: 옮긴 물건들의 자리. 저장은 받는 쪽이 한다. */
   onPropsChange?(props: Partial<Record<PropId, PropPlace>>): void;
-  /** 고른 물건을 한 번 더 톡 눌렀을 때 (물건은 조금 돌아간다) */
+  /** 고른 물건을 한 번 더 톡 눌렀을 때 (고르기가 풀린다) */
   onPropTap?(id: PropId): void;
   /** 물건을 고르거나(톡 눌렀을 때) 고른 것을 풀었을 때 */
   onPropSelect?(id: PropId | null): void;
@@ -163,6 +165,11 @@ export class Atelier3DView {
   private readonly character = new Character3D();
   private readonly spots: { hotspot: Hotspot3D; el: HTMLButtonElement }[] = [];
   private readonly spotLayer = document.createElement('div');
+  /** 고른 물건 위에 뜨는 돌리기 버튼 */
+  private readonly turnButton = document.createElement('button');
+  /** 고른 물건의 꼭대기 높이 (돌리기 버튼을 그 위에 띄운다) */
+  private selectedTop = 0;
+  private turnStyle = '';
   private readonly resizeObserver: ResizeObserver;
   private readonly keys = new Set<string>();
   private readonly lookAt = new THREE.Vector3();
@@ -277,6 +284,15 @@ export class Atelier3DView {
       this.spotLayer.appendChild(el);
       this.spots.push({ hotspot, el });
     }
+    this.turnButton.className = 'atelier3d__spot atelier3d__turn';
+    this.turnButton.type = 'button';
+    this.turnButton.setAttribute('aria-label', '45도 돌리기');
+    this.turnButton.dataset.testid = 'prop-turn';
+    this.turnButton.innerHTML =
+      '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
+    this.turnButton.style.display = 'none';
+    this.turnButton.addEventListener('click', () => this.turnSelectedProp());
+    this.spotLayer.appendChild(this.turnButton);
 
     if (options.startSeated) {
       this.position = { ...this.room.seats.paint.approach };
@@ -521,16 +537,38 @@ export class Atelier3DView {
     this.propDrag = null;
     this.shadowDirty = true;
     if (!p.moved) {
-      // 톡 누르면 조금 돌린다
-      const now = this.room.propPosition(p.id);
-      this.room.moveProp(p.id, now.x, now.z, normalizeTurn(now.r + PROP_TURN));
+      // 고른 물건을 다시 톡 누르면 고르기를 푼다
       this.events.onPropTap?.(p.id);
+      this.selectProp(null);
+      return;
     }
-    const at = this.room.propPosition(p.id);
+    this.saveProp(p.id);
+  }
+
+  /** 고른 물건을 45도 돌린다 (돌리기 버튼) */
+  private turnSelectedProp(): void {
+    const id = this.selectedProp;
+    if (!id) return;
+    const now = this.room.propPosition(id);
+    this.room.moveProp(id, now.x, now.z, normalizeTurn(now.r + PROP_TURN));
+    this.shadowDirty = true;
+    this.selectedTop = this.propTop(id);
+    this.saveProp(id);
+  }
+
+  /** 물건의 지금 자리와 각도를 알린다 (저장은 받는 쪽이 한다) */
+  private saveProp(id: PropId): void {
+    const at = this.room.propPosition(id);
     const round = (v: number) => Math.round(v * 1000) / 1000;
     const turn = round(at.r);
-    this.props = { ...this.props, [p.id]: { x: round(at.x), z: round(at.z), ...(turn ? { r: turn } : {}) } };
+    this.props = { ...this.props, [id]: { x: round(at.x), z: round(at.z), ...(turn ? { r: turn } : {}) } };
     this.events.onPropsChange?.(this.props);
+  }
+
+  /** 물건의 꼭대기 높이 */
+  private propTop(id: PropId): number {
+    const g = this.room.propObjects.find((o) => o.userData.propId === id);
+    return g ? new THREE.Box3().setFromObject(g).max.y : 0;
   }
 
   private wallPictureUnder(clientX: number, clientY: number): string | null {
@@ -922,6 +960,7 @@ export class Atelier3DView {
     if (this.selectedProp === id) return;
     this.selectedProp = id;
     this.room.highlightProp(id);
+    if (id) this.selectedTop = this.propTop(id);
     this.shadowDirty = true;
     this.events.onPropSelect?.(id);
   }
@@ -1169,10 +1208,34 @@ export class Atelier3DView {
     this.placeSpots();
   };
 
+  /** 고른 물건 위에 돌리기 버튼을 띄운다 (화면 밖으로 나가지 않게) */
+  private placeTurnButton(width: number, height: number): void {
+    let transform = 'none';
+    const id = this.selectedProp;
+    const g = id ? this.room.propObjects.find((o) => o.userData.propId === id) : undefined;
+    if (g && !this.propDrag?.moved) {
+      const p = new THREE.Vector3(g.position.x, this.selectedTop + 0.3, g.position.z).project(this.camera);
+      if (p.z <= 1) {
+        const x = Math.min(width - 32, Math.max(32, (p.x * 0.5 + 0.5) * width));
+        const y = Math.min(height - 32, Math.max(72, (-p.y * 0.5 + 0.5) * height));
+        transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
+      }
+    }
+    if (transform === this.turnStyle) return;
+    this.turnStyle = transform;
+    if (transform === 'none') {
+      this.turnButton.style.display = 'none';
+      return;
+    }
+    this.turnButton.style.display = '';
+    this.turnButton.style.transform = transform;
+  }
+
   /** 활동 표시 버튼을 3D 위치에 맞춰 화면에 놓는다. */
   private placeSpots(): void {
     const width = this.host.clientWidth;
     const height = this.host.clientHeight;
+    this.placeTurnButton(width, height);
     const pulse = 1 + 0.1 * Math.sin(this.time * 4);
     for (const { hotspot, el } of this.spots) {
       const p = hotspot.position.clone().project(this.camera);
@@ -1180,7 +1243,8 @@ export class Atelier3DView {
       const hidden =
         p.z > 1 ||
         (this.activity !== null && hotspot.id === ACTIVITY_SPOT[this.activity]) ||
-        (hotspot.id === 'gallery-wall' && this.wallSelection !== null);
+        (hotspot.id === 'gallery-wall' && this.wallSelection !== null) ||
+        (this.selectedProp !== null && SPOT_PROP[hotspot.id] === this.selectedProp);
       if (hidden) {
         if (this.spotStyle.get(el) !== 'none') {
           el.style.display = 'none';

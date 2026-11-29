@@ -123,7 +123,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
             // 처음 고를 때 한 번만 알려 준다
             if (!id || propTipShown.current) return;
             propTipShown.current = true;
-            setToast('한 번 더 누르면 돌아가고, 누른 채 끌면 옮겨져요');
+            setToast('누른 채 끌면 옮기고, 위의 ⟳ 를 누르면 돌아가요');
           },
           onPaletteSpot: () => setPaletteOpen(true),
           onGalleryWall: () => setWallPickerOpen(true),
