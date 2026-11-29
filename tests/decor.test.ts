@@ -274,6 +274,26 @@ describe('옮길 수 있는 물건', () => {
     expect(PROP_INFO.stool.removable).toBeFalsy();
   });
 
+  it('가구끼리 겹치지 않는다: 처음 화실 배치는 겹치지 않고, 상자 둘은 겹쳐 놓을 수 없다', async () => {
+    const { PROP_IDS, PROP_INFO, propLocalToRoom, propOverlaps } = await import('../src/atelier3d/decor');
+    const circles = PROP_IDS.flatMap((id) =>
+      PROP_INFO[id].circles.map((c) => ({ ...propLocalToRoom(PROP_INFO[id].home.x, PROP_INFO[id].home.z, 0, c.x, c.z), r: c.r, propId: id as string })),
+    );
+    for (const id of PROP_IDS) expect([id, propOverlaps(id, id, PROP_INFO[id].home.x, PROP_INFO[id].home.z, 0, circles)]).toEqual([id, false]);
+    const crate = [{ x: 0, z: 2, r: 0.5, propId: 'crate' }];
+    expect(propOverlaps('crate', 'crate--b', 0.3, 2, 0, crate)).toBe(true);
+    // 나란히 붙여 놓을 수는 있다
+    expect(propOverlaps('crate', 'crate--b', 0.75, 2, 0, crate)).toBe(false);
+    // 깔개는 가구 밑에 깔 수 있다
+    expect(propOverlaps('round-rug', 'round-rug--a', 0, 2, 0, crate)).toBe(false);
+  });
+
+  it('스탠드 조명은 꺼 둔 것을 기억한다 (다른 가구는 받지 않는다)', () => {
+    const props = normalizeDecor({ props: { 'floor-lamp--a1': { x: 0, z: 2, off: true }, 'crate--a2': { x: 1, z: 2, off: true } } }).props ?? {};
+    expect(props['floor-lamp--a1']?.off).toBe(true);
+    expect(props['crate--a2']?.off).toBeUndefined();
+  });
+
   it('돌린 각도를 읽는다', async () => {
     const { normalizeTurn } = await import('../src/atelier3d/decor');
     const decor = normalizeDecor({ props: { stool: { x: 0, z: 0, r: Math.PI * 2 + 0.5 }, pouf: { x: 2, z: 0, r: 'a' }, basket: { x: -2, z: -1, r: 0 } } });

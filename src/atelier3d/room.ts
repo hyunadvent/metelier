@@ -108,6 +108,10 @@ export interface AtelierRoom extends WalkArea {
   setPropGone(id: string, gone: boolean): void;
   /** 가구 추가로 늘린 복사본을 놓는다 ("crate--abc123"). 이미 있거나 만들 수 없으면 false. */
   addPropCopy(key: string): boolean;
+  /** 조명 가구를 켜거나 끈다 (조명이 아니면 아무 일도 하지 않는다) */
+  setPropLight(key: string, on: boolean): void;
+  /** 조명 가구가 켜져 있는가 */
+  isPropLightOn(key: string): boolean;
   /** 복사본을 치운다 (처음부터 있던 물건은 setPropGone 으로 치운다) */
   removePropCopy(key: string): void;
   /** 지금 화실에 있는 물건들의 열쇠 (복사본 포함) */
@@ -1334,8 +1338,22 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       'floor-lamp': (g) => {
         cylinder(0.17, 0.19, 0.04, WOOD_DARK, 0, 0.02, 0, g);
         cylinder(0.016, 0.016, 1.42, 0xcfa575, 0, 0.73, 0, g);
-        turned([[0.21, 1.38], [0.13, 1.68], [0.125, 1.68], [0.2, 1.38]], mat(0xfff1d6, { side: THREE.DoubleSide, emissive: 0xffd9a0, emissiveIntensity: 0.55 }), 0, 0, 0, g);
-        ball(0.05, 0xfff3c4, 0, 1.45, 0, g).material = mat(0xfff3c4, { emissive: 0xffd98a, emissiveIntensity: 1.4 });
+        // 갓과 전구는 조명마다 따로 켜고 끄므로 재질을 함께 쓰지 않는다
+        const shadeLit = keep(new THREE.MeshStandardMaterial({ color: 0xfff1d6, roughness: 0.82, side: THREE.DoubleSide, emissive: 0xffd9a0, emissiveIntensity: 0.55 }));
+        const bulbLit = keep(new THREE.MeshStandardMaterial({ color: 0xfff3c4, roughness: 0.82, emissive: 0xffd98a, emissiveIntensity: 1.4 }));
+        turned([[0.21, 1.38], [0.13, 1.68], [0.125, 1.68], [0.2, 1.38]], shadeLit, 0, 0, 0, g);
+        ball(0.05, 0xfff3c4, 0, 1.45, 0, g).material = bulbLit;
+        // 둘레를 따뜻하게 비추는 빛 (그림자는 만들지 않는다)
+        const light = new THREE.PointLight(0xffd59a, 2.6, 4.2, 1.4);
+        light.position.set(0, 1.42, 0);
+        g.add(light);
+        g.userData.setLight = (on: boolean) => {
+          shadeLit.emissiveIntensity = on ? 0.55 : 0;
+          bulbLit.emissiveIntensity = on ? 1.4 : 0;
+          light.visible = on;
+          g.userData.lightOn = on;
+        };
+        g.userData.setLight(true);
         propContact(g, 0.6, 0.6);
       },
       // 안락의자: 분홍 천 의자
@@ -1603,6 +1621,8 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     if (!make || propGroups.has(key)) return null;
     const g = propGroup(key);
     make(g);
+    // 조명은 저장된 대로 켜거나 끈다
+    if (typeof g.userData.setLight === 'function') g.userData.setLight(propPlace(decor, key).off !== true);
     return g;
   };
   for (const key of propCopyKeys(decor)) buildCopy(key);
@@ -1709,6 +1729,13 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       propObstacles.push(...circlesOf(key));
       placeTied();
       return true;
+    },
+    setPropLight(key: string, on: boolean) {
+      const g = propGroups.get(key);
+      if (typeof g?.userData.setLight === 'function') g.userData.setLight(on);
+    },
+    isPropLightOn(key: string) {
+      return propGroups.get(key)?.userData.lightOn === true;
     },
     removePropCopy(key: string) {
       const g = propGroups.get(key);

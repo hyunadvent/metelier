@@ -4,7 +4,9 @@ import { Character3D, type Pose3D } from './Character3D';
 import {
   findFreeSpot,
   loadDecor,
+  clampProp,
   findPropSpot,
+  propOverlaps,
   propLocalToRoom,
   MAX_WALL_PICTURES,
   normalizeTurn,
@@ -94,6 +96,10 @@ const IN_USE: Record<Activity, PropId[]> = { paint: ['stool', 'easel'], tea: ['t
 const ACTIVITY_SPOT: Partial<Record<Activity, Hotspot3DId>> = { paint: 'stool', tea: 'window', read: 'bookshelf' };
 /** 앉을 수 있는 가구 위에 뜨는 표시 */
 const SEAT_ICON: Partial<Record<PropKind, string>> = { stool: '🪑', pouf: '🪑', 'tea-cushion': '🪑', armchair: '🛋️', sofa: '🛋️', 'bean-bag': '😌' };
+/** 켜고 끄기 표시를 보여 줄 물건: 조명 가구 */
+function isLampProp(id: string): boolean {
+  return PROP_INFO[propKind(id)!].light === true;
+}
 /** 앉기 표시를 보여 줄 물건: 가구 추가로 놓은 앉을 수 있는 가구 (원래 의자·방석은 활동 표시로 앉는다) */
 function canSitOnProp(id: string): boolean {
   return isPropCopy(id) && PROP_INFO[propKind(id)!].seat !== undefined;
@@ -142,6 +148,8 @@ export interface Atelier3DEvents {
   onPropsChange?(props: Partial<Record<string, PropPlace>>): void;
   /** 고른 물건을 한 번 더 톡 눌렀을 때 (고르기가 풀린다) */
   onPropTap?(id: string): void;
+  /** 가구끼리 겹쳐서 하려던 것을 못 했을 때 (알릴 말) */
+  onPropBlocked?(message: string): void;
   /** 물건을 치웠을 때 */
   onPropRemoved?(id: string): void;
   /** 물건을 고르거나(톡 눌렀을 때) 고른 것을 풀었을 때 */
@@ -248,6 +256,7 @@ export class Atelier3DView {
   private readonly furnitureImages = new Map<PropKind, string>();
   /** 고른 물건: 한 번 더 누르면 돌아가고, 누른 채 끌면 옮겨진다 */
   private selectedProp: string | null = null;
+  /** offset: 누른 곳에서 물건 밑동까지의 화면 위 거리 (x, z 에 화면의 가로·세로를 담는다) */
   private propDrag: { pointer: number; id: string; x: number; y: number; moved: boolean; offset: { x: number; z: number } } | null = null;
   private readonly wallImages = new WallImageCache();
   private readonly raycaster = new THREE.Raycaster();
@@ -384,6 +393,12 @@ export class Atelier3DView {
       const at = propPlace(decor, id);
       this.room.moveProp(id, at.x, at.z, at.r ?? 0);
       this.room.setPropGone(id, at.gone === true);
+      if (isLampProp(id)) this.room.setPropLight(id, at.off !== true);
+    }
+    for (const [key, spot] of this.seatSpots) {
+      if (!isLampProp(key)) continue;
+      const on = this.room.isPropLightOn(key);
+      spot.el.classList.toggle('atelier3d__spot--off', !on);
     }
     for (const slot of Object.keys(decor.plants) as PlantSlot[]) this.room.setPlant(slot, decor.plants[slot]);
     this.shadowDirty = true;
@@ -610,13 +625,38 @@ export class Atelier3DView {
     this.saveProp(p.id);
   }
 
+  /**
+   * 물건을 (x, z) 로 옮기려 할 때 다른 가구와 겹치지 않는 자리. 겹치면 벽을 따라 미끄러지듯
+   * x 나 z 한쪽만 옮겨 보고, 그래도 겹치면 null (지금 자리에 둔다).
+   * 지금 자리가 이미 겹쳐 있으면 (예전에 놓은 배치) 어디로든 옮길 수 있다.
+   */
+  private freePropPlace(id: string, x: number, z: number): { x: number; z: number } | null {
+    const kind = propKind(id)!;
+    const now = this.room.propPosition(id);
+    const others = this.room.obstacles;
+    const free = (px: number, pz: number) => {
+      const fit = clampProp(kind, px, pz, now.r);
+      return propOverlaps(kind, id, fit.x, fit.z, now.r, others) ? null : fit;
+    };
+    if (propOverlaps(kind, id, now.x, now.z, now.r, others)) return clampProp(kind, x, z, now.r);
+    return free(x, z) ?? free(x, now.z) ?? free(now.x, z);
+  }
+
   /** 고른 물건을 45도 돌린다 (돌리기 버튼) */
   private turnSelectedProp(): void {
     const id = this.selectedProp;
     if (!id) return;
     this.setRemoveArmed(false);
     const now = this.room.propPosition(id);
-    this.room.moveProp(id, now.x, now.z, normalizeTurn(now.r + PROP_TURN));
+    const turn = normalizeTurn(now.r + PROP_TURN);
+    const kind = propKind(id)!;
+    // 돌리면 벽에 닿아 자리가 밀릴 수 있다: 밀린 자리에서도 다른 가구와 겹치면 돌리지 않는다
+    const fit = clampProp(kind, now.x, now.z, turn);
+    if (!propOverlaps(kind, id, now.x, now.z, now.r, this.room.obstacles) && propOverlaps(kind, id, fit.x, fit.z, turn, this.room.obstacles)) {
+      this.events.onPropBlocked?.('옆 가구와 겹쳐서 돌릴 수 없어요. 조금 옮긴 뒤에 돌려 보세요');
+      return;
+    }
+    this.room.moveProp(id, now.x, now.z, turn);
     this.shadowDirty = true;
     this.selectedTop = this.propTop(id);
     this.saveProp(id);
@@ -788,7 +828,8 @@ export class Atelier3DView {
     const at = this.room.propPosition(id);
     const round = (v: number) => Math.round(v * 1000) / 1000;
     const turn = round(at.r);
-    this.props = { ...this.props, [id]: { x: round(at.x), z: round(at.z), ...(turn ? { r: turn } : {}) } };
+    const off = isLampProp(id) && !this.room.isPropLightOn(id);
+    this.props = { ...this.props, [id]: { x: round(at.x), z: round(at.z), ...(turn ? { r: turn } : {}), ...(off ? { off: true as const } : {}) } };
     this.events.onPropsChange?.(this.props);
   }
 
@@ -965,6 +1006,15 @@ export class Atelier3DView {
     return isOnCharacter({ x: clientX - rect.left, y: clientY - rect.top }, feet, head, 0.3 * pixelsPerMeter);
   }
 
+  /** 물건 밑동(바닥 위 가운데)의 화면 위치. 화면 뒤에 있으면 null. */
+  private propBaseOnScreen(id: string): { x: number; y: number } | null {
+    const at = this.room.propPosition(id);
+    const p = new THREE.Vector3(at.x, 0, at.z).project(this.camera);
+    if (p.z > 1) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return { x: rect.left + (p.x * 0.5 + 0.5) * rect.width, y: rect.top + (-p.y * 0.5 + 0.5) * rect.height };
+  }
+
   /** 화면의 한 점 아래에 있는 바닥 위치. 바닥을 가리키지 않으면 null. */
   private groundAt(clientX: number, clientY: number): Ground | null {
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -990,10 +1040,11 @@ export class Atelier3DView {
     if (this.drag || this.pictureDrag || this.propDrag || (e.pointerType === 'mouse' && e.button !== 0)) return;
     // 고른 물건을 누르면 둘러보기 대신 물건을 바닥 위로 끈다 (고르지 않은 물건은 톡 눌러 먼저 고른다)
     const prop = this.movablePropAt(e.clientX, e.clientY, true);
-    const ground = prop && prop === this.selectedProp ? this.groundAt(e.clientX, e.clientY) : null;
-    if (prop && ground) {
-      const at = this.room.propPosition(prop);
-      this.propDrag = { pointer: e.pointerId, id: prop, x: e.clientX, y: e.clientY, moved: false, offset: { x: ground.x - at.x, z: ground.z - at.z } };
+    // 누른 곳과 물건 밑동(바닥)의 화면 위 차이를 기억해 두고, 밑동이 손가락을 그만큼 떨어져 따라오게 한다.
+    // 누른 곳을 바로 바닥에 비추면 키 큰 가구(스탠드 조명)는 높은 곳을 잡았을 때 조금만 움직여도 멀리 날아간다.
+    const base = prop && prop === this.selectedProp ? this.propBaseOnScreen(prop) : null;
+    if (prop && base) {
+      this.propDrag = { pointer: e.pointerId, id: prop, x: e.clientX, y: e.clientY, moved: false, offset: { x: e.clientX - base.x, z: e.clientY - base.y } };
       try {
         this.renderer.domElement.setPointerCapture(e.pointerId);
       } catch {
@@ -1126,10 +1177,13 @@ export class Atelier3DView {
     if (prop && e.pointerId === prop.pointer) {
       if (!prop.moved && Math.hypot(e.clientX - prop.x, e.clientY - prop.y) < DRAG_THRESHOLD) return;
       prop.moved = true;
-      const ground = this.groundAt(e.clientX, e.clientY);
+      const ground = this.groundAt(e.clientX - prop.offset.x, e.clientY - prop.offset.z);
       if (ground) {
-        this.room.moveProp(prop.id, ground.x - prop.offset.x, ground.z - prop.offset.z);
-        this.shadowDirty = true;
+        const to = this.freePropPlace(prop.id, ground.x, ground.z);
+        if (to) {
+          this.room.moveProp(prop.id, to.x, to.z);
+          this.shadowDirty = true;
+        }
       }
       return;
     }
@@ -1514,7 +1568,7 @@ export class Atelier3DView {
 
   /** 앉을 수 있는 가구의 앉기 표시를 지금 화실의 가구에 맞춘다 (늘거나 줄었을 때 부른다) */
   private syncSeatSpots(): void {
-    const keys = new Set(this.room.propKeys().filter(canSitOnProp));
+    const keys = new Set(this.room.propKeys().filter((key) => canSitOnProp(key) || isLampProp(key)));
     for (const [key, spot] of this.seatSpots) {
       if (keys.has(key)) continue;
       spot.el.remove();
@@ -1526,11 +1580,29 @@ export class Atelier3DView {
       const el = document.createElement('button');
       el.className = 'atelier3d__spot';
       el.type = 'button';
-      el.textContent = SEAT_ICON[kind] ?? '🪑';
-      el.setAttribute('aria-label', `${PROP_INFO[kind].label}에 앉기`);
-      el.dataset.seatSpot = key;
       el.style.display = 'none';
-      el.addEventListener('click', () => this.sitOnProp(key));
+      if (isLampProp(key)) {
+        // 조명: 누를 때마다 켜고 끈다. 꺼져 있으면 표시도 흐리게
+        el.textContent = '💡';
+        el.dataset.lampSpot = key;
+        const show = () => {
+          const on = this.room.isPropLightOn(key);
+          el.classList.toggle('atelier3d__spot--off', !on);
+          el.setAttribute('aria-label', on ? `${PROP_INFO[kind].label} 끄기` : `${PROP_INFO[kind].label} 켜기`);
+        };
+        show();
+        el.addEventListener('click', () => {
+          if (this.events.canMoveProps?.() === false) return;
+          this.room.setPropLight(key, !this.room.isPropLightOn(key));
+          show();
+          this.saveProp(key);
+        });
+      } else {
+        el.textContent = SEAT_ICON[kind] ?? '🪑';
+        el.setAttribute('aria-label', `${PROP_INFO[kind].label}에 앉기`);
+        el.dataset.seatSpot = key;
+        el.addEventListener('click', () => this.sitOnProp(key));
+      }
       this.spotLayer.appendChild(el);
       this.seatSpots.set(key, { el, top: this.propTop(key), style: 'none' });
     }

@@ -214,6 +214,8 @@ export interface PropPlace {
   z: number;
   r?: number;
   gone?: true;
+  /** 조명을 꺼 두었다 (조명 가구만. 없으면 켜져 있다) */
+  off?: true;
 }
 /** 물건 둘레의 원 하나 (물건 안쪽 좌표: 돌리지 않았을 때 x 오른쪽, z 앞) */
 export interface PropCircle {
@@ -238,6 +240,8 @@ export interface PropInfo {
   group?: 'furniture' | 'plant' | 'small';
   /** 앉을 수 있는 가구 (가구 추가로 놓은 것): 물건 안쪽 좌표의 앉는 자리와 높이, 자세 */
   seat?: PropSeat;
+  /** 켜고 끌 수 있는 조명 */
+  light?: boolean;
 }
 /** 앉는 자리: 물건 안쪽 좌표 (x, z), 엉덩이 높이 y. lounge 면 살짝 누워 기댄다. 앞(+z)을 보고 앉는다. */
 export interface PropSeat {
@@ -290,7 +294,7 @@ export const PROP_INFO: Record<PropKind, PropInfo> = {
   'flower-pot': extra('꽃 화분', 'plant', [0.22, 0.22], ROUND(0.3)),
   'tulip-box': extra('튤립 화단', 'plant', [0.4, 0.17], ROUND(0.4)),
   'mini-tree': extra('작은 나무', 'plant', [0.32, 0.32], ROUND(0.4)),
-  'floor-lamp': extra('스탠드 조명', 'furniture', [0.24, 0.24], ROUND(0.3)),
+  'floor-lamp': { ...extra('스탠드 조명', 'furniture', [0.24, 0.24], ROUND(0.3)), light: true },
   armchair: { ...extra('안락의자', 'furniture', [0.46, 0.42], ROUND(0.55)), seat: { x: 0, z: 0.04, y: 0.45, pose: 'rest' } },
   sofa: {
     ...extra('소파', 'furniture', [0.95, 0.42], [
@@ -368,6 +372,36 @@ export function clampProp(id: PropKind, x: number, z: number, turn = 0): PropPla
     cz = pushes[0].z;
   }
   return { x: cx, z: cz };
+}
+
+/**
+ * 가구끼리 겹치는지 볼 때 원을 줄이는 비율. 부딪히는 원은 캐릭터가 비켜 걸을 여유까지 넣어 크므로,
+ * 가구끼리는 실제 모양에 가깝게 줄여서 본다 (나란히 붙여 놓을 수 있게).
+ */
+export const PROP_OVERLAP_SCALE = 0.65;
+
+/**
+ * 물건을 (x, z, turn) 에 두면 다른 가구와 겹치는가.
+ * 부딪히는 원이 없는 납작한 것(깔개, 방석)은 무엇과도 겹치지 않는다 (가구 밑에 깔 수 있다).
+ * @param self 자기 자신의 열쇠 (자기 원은 뺀다)
+ * @param others 화실의 부딪히는 원들 (치운 물건은 아주 멀리 있다)
+ */
+export function propOverlaps(
+  kind: PropKind,
+  self: string,
+  x: number,
+  z: number,
+  turn: number,
+  others: readonly { x: number; z: number; r: number; propId?: string }[],
+): boolean {
+  for (const c of PROP_INFO[kind].circles) {
+    const at = propLocalToRoom(x, z, turn, c.x, c.z);
+    for (const o of others) {
+      if (o.propId === self) continue;
+      if (Math.hypot(o.x - at.x, o.z - at.z) < (c.r + o.r) * PROP_OVERLAP_SCALE) return true;
+    }
+  }
+  return false;
 }
 
 /** 물건이 부딪히는 원들을 모두 감싸는 반지름 (물건 가운데 기준) */
@@ -462,7 +496,8 @@ function parseProps(raw: unknown): Partial<Record<string, PropPlace>> {
     const turn = typeof r === 'number' && Number.isFinite(r) ? normalizeTurn(r) : 0;
     // 치운 표시는 처음부터 있던, 치울 수 있는 물건만 받는다 (복사본은 치우면 지운다)
     const gone = !copy && (v as { gone?: unknown }).gone === true && PROP_INFO[kind].removable === true;
-    out[key] = { ...clampProp(kind, x, z, turn), ...(turn ? { r: turn } : {}), ...(gone ? { gone: true as const } : {}) };
+    const off = PROP_INFO[kind].light === true && (v as { off?: unknown }).off === true;
+    out[key] = { ...clampProp(kind, x, z, turn), ...(turn ? { r: turn } : {}), ...(gone ? { gone: true as const } : {}), ...(off ? { off: true as const } : {}) };
     if (copy) copies++;
   }
   return out;

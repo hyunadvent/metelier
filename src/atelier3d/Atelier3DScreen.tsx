@@ -123,6 +123,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
               saveDecor(next);
               return next;
             }),
+          onPropBlocked: (message) => setToast(message),
           onPropRemoved: () => setToast("치웠어요. 메뉴의 '방 배치 초기화'로 되돌릴 수 있어요"),
           onPropSelect: (id) => {
             // 처음 고를 때 한 번만 알려 준다
