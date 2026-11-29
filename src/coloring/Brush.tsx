@@ -310,11 +310,10 @@ export function Brush({ view, palette, tool, onDip, onEmptyStroke, onPaint, cue 
     const d = drag.current;
     if (phase === 'down') {
       if (d.mode !== 'idle') return false;
-      // 이미 다 칠한 칸(지우개는 아직 칠하지 않은 칸)이나 선 위를 누르면 붓은 그대로 두고 그림을 옮긴다
-      if (tool !== null && !view.canPaintAt(clientX, clientY, tool === 'eraser')) return false;
+      // 붓은 칠할 때만 따라온다. 깨끗한 붓이거나, 이미 다 칠한 칸(지우개는 아직 칠하지 않은 칸)·선 위를 누르면
+      // 붓은 그 자리에 그대로 두고 그 손가락으로 그림을 옮긴다.
+      if (tool === null || !view.canPaintAt(clientX, clientY, tool === 'eraser')) return false;
       moveTo(clientX, clientY);
-      // 깨끗한 붓이면 붓만 옮기고, 그 손가락으로는 화면을 옮길 수 있게 둔다
-      if (tool === null) return false;
       drag.current = { mode: 'paint', pointerId: CANVAS_POINTER, dx: 0, dy: 0, stroking: false };
       rootRef.current?.setAttribute('data-dragging', 'true');
       rootRef.current?.setAttribute('data-painting', 'true');
