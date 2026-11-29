@@ -444,6 +444,8 @@ export class Atelier3DView {
    * 고른 그림을 풀고, 화면에도 알려 그림 고르는 창과 꾸미기 막대를 닫게 한다.
    */
   private finishWallEditing(): void {
+    // 고른 물건도 푼다 (방향키·조이스틱으로 걸을 때)
+    this.selectProp(null);
     if (this.wallSelection !== null) {
       this.selectWallPicture(null);
       this.events.onWallPictureSelect(null);
