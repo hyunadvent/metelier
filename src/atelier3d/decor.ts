@@ -146,8 +146,11 @@ export interface AtelierDecor {
   wall: WallPicture[];
   /** 나만의 물감 (화실 책상의 팔레트에서 만든다. 색칠할 때 "내 물감" 에서 고른다). 없으면 비어 있다. */
   colors?: string[];
-  /** 옮긴 물건의 바닥 위 자리. 옮기지 않은 물건은 적지 않는다 (처음 자리에 있다). */
-  props?: Partial<Record<PropId, PropPlace>>;
+  /**
+   * 옮긴 물건의 바닥 위 자리. 옮기지 않은 물건은 적지 않는다 (처음 자리에 있다).
+   * 가구 추가로 늘린 복사본은 "crate--k3f9a" 처럼 종류 뒤에 이름표를 붙인 열쇠로 적는다.
+   */
+  props?: Partial<Record<string, PropPlace>>;
 }
 
 /**
@@ -323,24 +326,62 @@ export function findPropSpot(
   return null;
 }
 
-/** 물건의 지금 자리 (옮기지 않았으면 처음 자리) */
-export function propPlace(decor: AtelierDecor, id: PropId): PropPlace {
-  return decor.props?.[id] ?? PROP_INFO[id].home;
+/** 가구 추가로 늘린 복사본은 모두 이만큼까지 */
+export const MAX_PROP_COPIES = 24;
+const COPY_KEY = /^([a-z-]+?)--([a-z0-9]{1,12})$/;
+
+/** 물건 열쇠의 종류: 처음부터 있던 물건은 그대로, 복사본("crate--k3f9a")은 앞의 종류. 모르는 열쇠면 null. */
+export function propKind(key: string): PropId | null {
+  if ((PROP_IDS as readonly string[]).includes(key)) return key as PropId;
+  const m = COPY_KEY.exec(key);
+  if (!m) return null;
+  const kind = m[1] as PropId;
+  return (PROP_IDS as readonly string[]).includes(kind) && PROP_INFO[kind].removable ? kind : null;
 }
 
-function parseProps(raw: unknown): Partial<Record<PropId, PropPlace>> {
-  const out: Partial<Record<PropId, PropPlace>> = {};
+/** 가구 추가로 늘린 복사본인가 */
+export function isPropCopy(key: string): boolean {
+  return !(PROP_IDS as readonly string[]).includes(key) && propKind(key) !== null;
+}
+
+/** 꾸밈에 적힌 복사본들 */
+export function propCopyKeys(decor: AtelierDecor): string[] {
+  return Object.keys(decor.props ?? {}).filter(isPropCopy);
+}
+
+/** 새 복사본의 열쇠 (겹치지 않게) */
+export function newPropCopyKey(kind: PropId, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  for (;;) {
+    const key = `${kind}--${Math.random().toString(36).slice(2, 8)}`;
+    if (!used.has(key) && propKind(key) === kind) return key;
+  }
+}
+
+/** 물건의 지금 자리 (옮기지 않았으면 처음 자리) */
+export function propPlace(decor: AtelierDecor, id: string): PropPlace {
+  return decor.props?.[id] ?? PROP_INFO[propKind(id) ?? 'boxes'].home;
+}
+
+function parseProps(raw: unknown): Partial<Record<string, PropPlace>> {
+  const out: Partial<Record<string, PropPlace>> = {};
   if (typeof raw !== 'object' || raw === null) return out;
-  for (const id of PROP_IDS) {
-    const v = (raw as Record<string, unknown>)[id];
+  let copies = 0;
+  for (const key of Object.keys(raw)) {
+    const kind = propKind(key);
+    if (!kind) continue;
+    const copy = isPropCopy(key);
+    if (copy && copies >= MAX_PROP_COPIES) continue;
+    const v = (raw as Record<string, unknown>)[key];
     if (typeof v !== 'object' || v === null) continue;
     const { x, z } = v as { x?: unknown; z?: unknown };
     if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) continue;
     const { r } = v as { r?: unknown };
     const turn = typeof r === 'number' && Number.isFinite(r) ? normalizeTurn(r) : 0;
-    // 치운 표시는 치울 수 있는 물건만 받는다
-    const gone = (v as { gone?: unknown }).gone === true && PROP_INFO[id].removable === true;
-    out[id] = { ...clampProp(id, x, z, turn), ...(turn ? { r: turn } : {}), ...(gone ? { gone: true as const } : {}) };
+    // 치운 표시는 처음부터 있던, 치울 수 있는 물건만 받는다 (복사본은 치우면 지운다)
+    const gone = !copy && (v as { gone?: unknown }).gone === true && PROP_INFO[kind].removable === true;
+    out[key] = { ...clampProp(kind, x, z, turn), ...(turn ? { r: turn } : {}), ...(gone ? { gone: true as const } : {}) };
+    if (copy) copies++;
   }
   return out;
 }

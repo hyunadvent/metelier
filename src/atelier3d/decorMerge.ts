@@ -1,4 +1,9 @@
-import { MAX_WALL_PICTURES, PICTURE_SLOTS, PLANT_SLOTS, PROP_IDS, type AtelierDecor, type PropId, type PropPlace, type WallPicture } from './decor';
+import { isPropCopy, MAX_PROP_COPIES, MAX_WALL_PICTURES, PICTURE_SLOTS, PLANT_SLOTS, PROP_IDS, type AtelierDecor, type PropPlace, type WallPicture } from './decor';
+
+/** 두 꾸밈에 나오는 물건 열쇠 모두 (처음부터 있던 물건 + 양쪽의 복사본) */
+function propKeysOf(a: AtelierDecor, b: AtelierDecor): string[] {
+  return [...new Set<string>([...PROP_IDS, ...Object.keys(a.props ?? {}), ...Object.keys(b.props ?? {})])];
+}
 
 /**
  * 꾸밈을 조각마다 언제 바꿨는지의 기록.
@@ -45,7 +50,7 @@ export function stampChanges(prev: AtelierDecor, next: AtelierDecor, stamps: Dec
     if (JSON.stringify(prev.pictures[slot]) !== JSON.stringify(next.pictures[slot])) changed[`picture:${slot}`] = now;
   }
   if (JSON.stringify(prev.colors ?? []) !== JSON.stringify(next.colors ?? [])) changed['palette:colors'] = now;
-  for (const id of PROP_IDS) {
+  for (const id of propKeysOf(prev, next)) {
     if (JSON.stringify(prev.props?.[id] ?? null) !== JSON.stringify(next.props?.[id] ?? null)) changed[`prop:${id}`] = now;
   }
   const before = new Map(prev.wall.map((p) => [p.id, p]));
@@ -115,10 +120,14 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
   for (const p of wall) delete removed[`wall:${p.id}`];
 
   const colors = pick('palette:colors', first.decor.colors ?? [], second.decor.colors ?? []);
-  const props: Partial<Record<PropId, PropPlace>> = {};
-  for (const id of PROP_IDS) {
+  // 물건마다 나중에 바꾼 쪽을 따른다 (복사본은 지운 쪽이 나중이면 지운다)
+  const props: Partial<Record<string, PropPlace>> = {};
+  let copies = 0;
+  for (const id of propKeysOf(first.decor, second.decor)) {
     const place = pick(`prop:${id}`, first.decor.props?.[id], second.decor.props?.[id]);
-    if (place) props[id] = place;
+    if (!place) continue;
+    if (isPropCopy(id) && ++copies > MAX_PROP_COPIES) continue;
+    props[id] = place;
   }
 
   return {

@@ -1,5 +1,5 @@
 import { Dialog } from '../coloring/dialogs';
-import { PROP_IDS, PROP_INFO, type AtelierDecor, type PropId } from './decor';
+import { PROP_IDS, PROP_INFO, propCopyKeys, propKind, type AtelierDecor, type PropId } from './decor';
 
 /** 가구 추가 창에 보이는 그림 */
 const ICONS: Partial<Record<PropId, string>> = {
@@ -21,14 +21,21 @@ interface FurnitureDialogProps {
   onClose(): void;
 }
 
-/** 가구 추가: 쓰임이 없는 물건을 골라 캐릭터 옆에 놓는다 (치운 것은 다시 꺼내고, 있는 것은 옆으로 가져온다) */
+/** 화실에 그 가구가 몇 개 있는가 (처음부터 있던 것 + 복사본) */
+export function furnitureCount(decor: AtelierDecor, kind: PropId): number {
+  const base = decor.props?.[kind]?.gone === true ? 0 : 1;
+  return base + propCopyKeys(decor).filter((key) => propKind(key) === kind).length;
+}
+
+/** 가구 추가: 쓰임이 없는 물건을 골라 캐릭터 옆에 하나 더 놓는다 */
 export function FurnitureDialog({ decor, onPick, onClose }: FurnitureDialogProps) {
   return (
     <Dialog title="가구 추가" onClose={onClose}>
-      <p className="dialog__text">고른 가구를 캐릭터 옆에 놓아요.</p>
+      <p className="dialog__text">고른 가구를 캐릭터 옆에 하나 더 놓아요.</p>
       <div className="furniture__list" data-testid="furniture-list">
         {FURNITURE_IDS.map((id) => {
-          const gone = decor.props?.[id]?.gone === true;
+          const count = furnitureCount(decor, id);
+          const gone = count === 0;
           return (
             <button
               key={id}
@@ -41,7 +48,7 @@ export function FurnitureDialog({ decor, onPick, onClose }: FurnitureDialogProps
                 {ICONS[id] ?? '🪑'}
               </span>
               {PROP_INFO[id].label}
-              <span className="furniture__state">{gone ? '치워 둠' : '화실에 있음'}</span>
+              <span className="furniture__state">{gone ? '화실에 없음' : `화실에 ${count}개`}</span>
             </button>
           );
         })}

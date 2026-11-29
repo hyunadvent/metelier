@@ -164,8 +164,10 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
   const [furnitureOpen, setFurnitureOpen] = useState(false);
   const addFurniture = (id: PropId) => {
     setFurnitureOpen(false);
-    if (viewRef.current?.placePropNearCharacter(id)) setToast('옆에 놓았어요. 끌어서 옮기거나 ⟳ 로 돌려 보세요');
-    else setToast('가까이에 놓을 자리가 없어요. 조금 넓은 곳으로 가서 다시 해 보세요');
+    const result = viewRef.current?.addFurnitureNearCharacter(id);
+    if (result === 'placed') setToast('옆에 놓았어요. 끌어서 옮기거나 ⟳ 로 돌려 보세요');
+    else if (result === 'full') setToast('가구가 너무 많아요. 몇 개 치운 뒤에 다시 해 보세요');
+    else if (result === 'no-room') setToast('가까이에 놓을 자리가 없어요. 조금 넓은 곳으로 가서 다시 해 보세요');
   };
   /** 방 배치 초기화를 물어보는 중 */
   const [askResetLayout, setAskResetLayout] = useState(false);

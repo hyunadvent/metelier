@@ -7,7 +7,11 @@ import {
   findPropSpot,
   MAX_WALL_PICTURES,
   normalizeTurn,
-  PROP_IDS,
+  isPropCopy,
+  MAX_PROP_COPIES,
+  newPropCopyKey,
+  propCopyKeys,
+  propKind,
   PROP_INFO,
   PROP_TURN,
   propPlace,
@@ -123,13 +127,13 @@ export interface Atelier3DEvents {
   /** 물건을 옮겨도 되는가 (로그인해야 화실 배치를 저장한다). false 면 옮기지 않는다. */
   canMoveProps?(): boolean;
   /** 물건을 옮겼을 때: 옮긴 물건들의 자리. 저장은 받는 쪽이 한다. */
-  onPropsChange?(props: Partial<Record<PropId, PropPlace>>): void;
+  onPropsChange?(props: Partial<Record<string, PropPlace>>): void;
   /** 고른 물건을 한 번 더 톡 눌렀을 때 (고르기가 풀린다) */
-  onPropTap?(id: PropId): void;
+  onPropTap?(id: string): void;
   /** 물건을 치웠을 때 */
-  onPropRemoved?(id: PropId): void;
+  onPropRemoved?(id: string): void;
   /** 물건을 고르거나(톡 눌렀을 때) 고른 것을 풀었을 때 */
-  onPropSelect?(id: PropId | null): void;
+  onPropSelect?(id: string | null): void;
   /** 벽에 건 그림을 고르거나(눌렀거나 옮겼을 때) 고른 것을 풀었을 때 */
   onWallPictureSelect(id: string | null): void;
   /** 벽 그림이 바뀌었을 때 (걸기, 옮기기, 치우기). 저장은 받는 쪽이 한다. */
@@ -221,11 +225,12 @@ export class Atelier3DView {
   private pictureDrag: { pointer: number; id: string; x: number; y: number; moved: boolean; offset: { z: number; y: number } } | null = null;
   private wall: WallPicture[];
   /** 옮긴 물건들의 자리 (decor.props) */
-  private props: Partial<Record<PropId, PropPlace>> = {};
+  /** 옮긴 물건들의 자리 (열쇠는 물건 이름이나 복사본 "crate--k3f9a") */
+  private props: Partial<Record<string, PropPlace>> = {};
   /** 물건을 끌고 있는 중. offset 은 누른 바닥 점과 물건 가운데의 차이 */
   /** 고른 물건: 한 번 더 누르면 돌아가고, 누른 채 끌면 옮겨진다 */
-  private selectedProp: PropId | null = null;
-  private propDrag: { pointer: number; id: PropId; x: number; y: number; moved: boolean; offset: { x: number; z: number } } | null = null;
+  private selectedProp: string | null = null;
+  private propDrag: { pointer: number; id: string; x: number; y: number; moved: boolean; offset: { x: number; z: number } } | null = null;
   private readonly wallImages = new WallImageCache();
   private readonly raycaster = new THREE.Raycaster();
   private destroyed = false;
@@ -351,7 +356,10 @@ export class Atelier3DView {
   applyDecor(decor: AtelierDecor): void {
     this.selectProp(null);
     this.props = { ...(decor.props ?? {}) };
-    for (const id of PROP_IDS) {
+    // 복사본: 없어진 것은 치우고 새로 생긴 것은 놓는다
+    for (const key of this.room.propKeys()) if (isPropCopy(key) && !decor.props?.[key]) this.room.removePropCopy(key);
+    for (const key of propCopyKeys(decor)) this.room.addPropCopy(key);
+    for (const id of this.room.propKeys()) {
       const at = propPlace(decor, id);
       this.room.moveProp(id, at.x, at.z, at.r ?? 0);
       this.room.setPropGone(id, at.gone === true);
@@ -549,7 +557,7 @@ export class Atelier3DView {
 
   /** 화면의 한 점 아래에 있는 벽 그림 */
   /** 화면의 한 점 아래에 있는 옮길 수 있는 물건 (캐릭터에 가려진 것은 빼고) */
-  private propUnder(clientX: number, clientY: number): PropId | null {
+  private propUnder(clientX: number, clientY: number): string | null {
     const ndc = this.toNdc(clientX, clientY);
     this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), this.camera);
     // 치운 물건은 고를 수 없다
@@ -562,7 +570,7 @@ export class Atelier3DView {
     if (body && body.distance < hit.distance) return null;
     let o: THREE.Object3D | null = hit.object;
     while (o && !o.userData.propId) o = o.parent;
-    return (o?.userData.propId as PropId | undefined) ?? null;
+    return (o?.userData.propId as string | undefined) ?? null;
   }
 
   /** 끌던 물건을 놓는다: 옮겼으면 자리를 알린다 */
@@ -596,12 +604,23 @@ export class Atelier3DView {
   /** 치우기 버튼: 처음 누르면 색이 바뀌고, 한 번 더 누르면 고른 물건을 치운다 */
   private pressRemove(): void {
     const id = this.selectedProp;
-    if (!id || !PROP_INFO[id].removable) return;
+    if (!id || !PROP_INFO[propKind(id)!].removable) return;
     if (!this.removeArmed) {
       this.setRemoveArmed(true);
       return;
     }
     this.selectProp(null);
+    if (isPropCopy(id)) {
+      // 복사본은 아예 지운다
+      this.room.removePropCopy(id);
+      this.shadowDirty = true;
+      const rest = { ...this.props };
+      delete rest[id];
+      this.props = rest;
+      this.events.onPropsChange?.(this.props);
+      this.events.onPropRemoved?.(id);
+      return;
+    }
     this.room.setPropGone(id, true);
     this.shadowDirty = true;
     const at = this.room.propPosition(id);
@@ -637,23 +656,29 @@ export class Atelier3DView {
   }
 
   /**
-   * 물건을 캐릭터 가까이의 비어 있는 가장 가까운 자리에 놓는다 (치운 물건이면 다시 꺼낸다).
-   * 놓은 물건은 골라 둔다. 놓을 자리가 없으면 false.
+   * 가구를 하나 더 캐릭터 가까이의 비어 있는 가장 가까운 자리에 놓는다.
+   * 처음부터 있던 것을 치워 두었으면 그것을 꺼내고, 아니면 복사본을 새로 만든다. 놓은 가구는 골라 둔다.
+   * @returns 'placed' 놓았다, 'no-room' 가까이에 자리가 없다, 'full' 복사본을 더 만들 수 없다
    */
-  placePropNearCharacter(id: PropId): boolean {
-    const turn = this.room.propPosition(id).r;
-    const spot = findPropSpot(id, this.position, this.heading, this.room.obstacles, turn);
-    if (!spot) return false;
-    this.room.setPropGone(id, false);
+  addFurnitureNearCharacter(kind: PropId): 'placed' | 'no-room' | 'full' {
+    const keys = this.room.propKeys();
+    const revive = keys.includes(kind) && this.props[kind]?.gone === true;
+    if (!revive && keys.filter(isPropCopy).length >= MAX_PROP_COPIES) return 'full';
+    const turn = revive ? this.room.propPosition(kind).r : 0;
+    const spot = findPropSpot(kind, this.position, this.heading, this.room.obstacles, turn);
+    if (!spot) return 'no-room';
+    const id = revive ? kind : newPropCopyKey(kind, keys);
+    if (revive) this.room.setPropGone(id, false);
+    else this.room.addPropCopy(id);
     this.room.moveProp(id, spot.x, spot.z, turn);
     this.shadowDirty = true;
     this.saveProp(id);
     this.selectProp(id);
-    return true;
+    return 'placed';
   }
 
   /** 물건의 지금 자리와 각도를 알린다 (저장은 받는 쪽이 한다) */
-  private saveProp(id: PropId): void {
+  private saveProp(id: string): void {
     const at = this.room.propPosition(id);
     const round = (v: number) => Math.round(v * 1000) / 1000;
     const turn = round(at.r);
@@ -662,7 +687,7 @@ export class Atelier3DView {
   }
 
   /** 물건의 꼭대기 높이 */
-  private propTop(id: PropId): number {
+  private propTop(id: string): number {
     const g = this.room.propObjects.find((o) => o.userData.propId === id);
     return g ? new THREE.Box3().setFromObject(g).max.y : 0;
   }
@@ -1044,18 +1069,18 @@ export class Atelier3DView {
   };
 
   /** 옮길 수 있는 물건 (앉아 있는 의자·방석은 빼고) */
-  private movablePropAt(clientX: number, clientY: number, held = false): PropId | null {
+  private movablePropAt(clientX: number, clientY: number, held = false): string | null {
     const prop = this.propUnder(clientX, clientY);
     if (!prop) return null;
     // 깔개처럼 넓은 물건은 꾹 눌러야 고른다 (톡 누르면 그 위로 걷는다). 이미 고른 것은 바로 끈다.
-    if (PROP_INFO[prop].holdToSelect && !held && prop !== this.selectedProp) return null;
+    if (PROP_INFO[propKind(prop)!].holdToSelect && !held && prop !== this.selectedProp) return null;
     // 앉아서 쓰고 있는 물건은 옮기지 않는다
-    if (this.activity && IN_USE[this.activity].includes(prop)) return null;
+    if (this.activity && (IN_USE[this.activity] as string[]).includes(prop)) return null;
     return prop;
   }
 
   /** 물건을 고른다 (null 이면 푼다) */
-  private selectProp(id: PropId | null): void {
+  private selectProp(id: string | null): void {
     if (this.selectedProp === id) return;
     this.selectedProp = id;
     this.setRemoveArmed(false);
@@ -1317,7 +1342,7 @@ export class Atelier3DView {
     if (id && g && !this.propDrag?.moved) {
       const p = new THREE.Vector3(g.position.x, this.selectedTop + 0.3, g.position.z).project(this.camera);
       if (p.z <= 1) {
-        const removable = PROP_INFO[id].removable === true;
+        const removable = PROP_INFO[propKind(id)!].removable === true;
         const gap = removable ? 30 : 0;
         const x = Math.min(width - 32 - gap, Math.max(32 + gap, (p.x * 0.5 + 0.5) * width));
         const y = Math.min(height - 32, Math.max(72, (-p.y * 0.5 + 0.5) * height));

@@ -3,9 +3,11 @@ import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 import {
   clampOnWall,
   clampProp,
+  isPropCopy,
+  propCopyKeys,
+  propKind,
   propLocalToRoom,
   DEFAULT_DECOR,
-  PROP_IDS,
   PROP_INFO,
   propPlace,
   type PropId,
@@ -98,15 +100,21 @@ export interface AtelierRoom extends WalkArea {
   /** 그림 벽에 건 그림들을 새로 건다. 그림의 텍스처는 부르는 쪽이 갖고 있다가 정리한다. */
   setWallPictures(items: WallPictureView[]): void;
   /** 옮길 수 있는 물건을 바닥의 (x, z) 로 옮긴다. 바닥 밖으로는 나가지 않게 고친 자리를 돌려준다. */
-  moveProp(id: PropId, x: number, z: number, turn?: number): { x: number; z: number };
+  moveProp(id: string, x: number, z: number, turn?: number): { x: number; z: number };
   /** 물건의 지금 자리 */
-  propPosition(id: PropId): { x: number; z: number; r: number };
+  propPosition(id: string): { x: number; z: number; r: number };
   /** 물건을 치우거나(보이지 않고 부딪히지 않는다) 다시 놓는다 */
-  setPropGone(id: PropId, gone: boolean): void;
+  setPropGone(id: string, gone: boolean): void;
+  /** 가구 추가로 늘린 복사본을 놓는다 ("crate--abc123"). 이미 있거나 만들 수 없으면 false. */
+  addPropCopy(key: string): boolean;
+  /** 복사본을 치운다 (처음부터 있던 물건은 setPropGone 으로 치운다) */
+  removePropCopy(key: string): void;
+  /** 지금 화실에 있는 물건들의 열쇠 (복사본 포함) */
+  propKeys(): string[];
   /** 옮길 수 있는 물건들 (누른 곳 찾기에 쓴다). 물건마다 userData.propId 가 있다. */
   propObjects: THREE.Object3D[];
   /** 고른 물건을 살짝 들어 올리고 바닥에 고리를 둘러 보여 준다. null 이면 내려놓는다. */
-  highlightProp(id: PropId | null): void;
+  highlightProp(id: string | null): void;
   /** 벽에 건 그림을 옮긴다. 벽 밖으로 나가지 않게 고친 자리를 돌려준다. */
   moveWallPicture(id: string, z: number, y: number): { z: number; y: number } | null;
   /** 벽에 건 그림의 크기 (액자 테두리 빼고) */
@@ -519,7 +527,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   hang('back-small-bottom', -1.2, 1.36, back, 0.4, 0.52);
 
   // ── 옮길 수 있는 물건: 바닥에 놓인 것은 모두 (decor.props 의 자리와 각도, 바닥 음영도 함께) ──
-  const propGroups = new Map<PropId, THREE.Group>();
+  const propGroups = new Map<string, THREE.Group>();
   const propContact = (parent: THREE.Object3D, w: number, d: number) => {
     const plane = new THREE.Mesh(keep(new THREE.PlaneGeometry(w, d)), shadeMat);
     plane.rotation.x = -Math.PI / 2;
@@ -527,7 +535,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     plane.renderOrder = 1;
     parent.add(plane);
   };
-  const propGroup = (id: PropId) => {
+  const propGroup = (id: string) => {
     const at = propPlace(decor, id);
     const g = addGroup(at.x, 0, at.z, group);
     g.rotation.y = at.r ?? 0;
@@ -636,45 +644,53 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   });
 
   // ── 책상 앞 바닥: 종이 바구니, 상자, 화분, 나무 상자 ──
-  const basket = propGroup('basket');
-  turned([[0, 0], [0.23, 0], [0.25, 0.03], [0.3, 0.4], [0.32, 0.44], [0.29, 0.44], [0.27, 0.05], [0, 0.05]], mat(0xcfa26b, { map: linen }), 0, 0, 0, basket);
-  for (const y of [0.1, 0.2, 0.3, 0.4]) {
-    const hoop = add(new THREE.TorusGeometry(0.255 + y * 0.14, 0.012, 6, 28), mat(0xb9874c), basket);
-    hoop.rotation.x = Math.PI / 2;
-    hoop.position.y = y;
-  }
-  [
-    [-0.1, 0.05, 0.2],
-    [0.08, -0.06, -0.18],
-    [0.02, 0.12, 0.05],
-    [-0.02, -0.1, -0.3],
-    [0.12, 0.06, 0.25],
-  ].forEach(([rx, rz, lean]) => {
-    const roll = cylinder(0.05, 0.05, 0.66, 0xfdfbf5, rx, 0.5, rz, basket);
-    roll.rotation.set(lean * 0.6, 0, lean);
-  });
-  propContact(basket, 0.95, 0.95);
-  const boxes = propGroup('boxes');
-  box(0.62, 0.3, 0.46, 0x7f9fc6, 0, 0.15, 0, boxes, 0.02).rotation.y = 0.12;
-  box(0.64, 0.05, 0.48, 0x94b2d6, 0, 0.3, 0, boxes, 0.015).rotation.y = 0.12;
-  box(0.56, 0.24, 0.42, 0x9fbde0, 0.02, 0.45, 0, boxes, 0.02).rotation.y = -0.1;
-  box(0.58, 0.05, 0.44, 0xe9f0f8, 0.02, 0.58, 0, boxes, 0.015).rotation.y = -0.1;
-  propContact(boxes, 1.0, 0.85);
-  const bigPlant = propGroup('plant-big');
-  plant(0, 0, 0, 1.15, bigPlant, 22);
-  propContact(bigPlant, 1.2, 1.2);
-  const crateHolder = propGroup('crate');
-  const crate = addGroup(0, 0, 0, crateHolder);
-  crate.rotation.y = 0.08;
-  for (const y of [0.07, 0.2, 0.33]) {
-    box(0.7, 0.1, 0.03, WOOD_LIGHT, 0, y, 0.24, crate);
-    box(0.7, 0.1, 0.03, WOOD_LIGHT, 0, y, -0.24, crate);
-    box(0.03, 0.1, 0.48, WOOD_LIGHT, 0.335, y, 0, crate);
-    box(0.03, 0.1, 0.48, WOOD_LIGHT, -0.335, y, 0, crate);
-  }
-  for (const [px, pz] of [[-0.32, -0.23], [0.32, -0.23], [-0.32, 0.23], [0.32, 0.23]]) box(0.05, 0.4, 0.05, WOOD, px, 0.2, pz, crate);
-  box(0.64, 0.02, 0.44, WOOD, 0, 0.02, 0, crate);
-  propContact(crateHolder, 1.05, 0.85);
+  const makeBasket = (basket: THREE.Group) => {
+    turned([[0, 0], [0.23, 0], [0.25, 0.03], [0.3, 0.4], [0.32, 0.44], [0.29, 0.44], [0.27, 0.05], [0, 0.05]], mat(0xcfa26b, { map: linen }), 0, 0, 0, basket);
+    for (const y of [0.1, 0.2, 0.3, 0.4]) {
+      const hoop = add(new THREE.TorusGeometry(0.255 + y * 0.14, 0.012, 6, 28), mat(0xb9874c), basket);
+      hoop.rotation.x = Math.PI / 2;
+      hoop.position.y = y;
+    }
+    [
+      [-0.1, 0.05, 0.2],
+      [0.08, -0.06, -0.18],
+      [0.02, 0.12, 0.05],
+      [-0.02, -0.1, -0.3],
+      [0.12, 0.06, 0.25],
+    ].forEach(([rx, rz, lean]) => {
+      const roll = cylinder(0.05, 0.05, 0.66, 0xfdfbf5, rx, 0.5, rz, basket);
+      roll.rotation.set(lean * 0.6, 0, lean);
+    });
+    propContact(basket, 0.95, 0.95);
+  };
+  makeBasket(propGroup('basket'));
+  const makeBoxes = (boxes: THREE.Group) => {
+    box(0.62, 0.3, 0.46, 0x7f9fc6, 0, 0.15, 0, boxes, 0.02).rotation.y = 0.12;
+    box(0.64, 0.05, 0.48, 0x94b2d6, 0, 0.3, 0, boxes, 0.015).rotation.y = 0.12;
+    box(0.56, 0.24, 0.42, 0x9fbde0, 0.02, 0.45, 0, boxes, 0.02).rotation.y = -0.1;
+    box(0.58, 0.05, 0.44, 0xe9f0f8, 0.02, 0.58, 0, boxes, 0.015).rotation.y = -0.1;
+    propContact(boxes, 1.0, 0.85);
+  };
+  makeBoxes(propGroup('boxes'));
+  const makeBigPlant = (bigPlant: THREE.Group) => {
+    plant(0, 0, 0, 1.15, bigPlant, 22);
+    propContact(bigPlant, 1.2, 1.2);
+  };
+  makeBigPlant(propGroup('plant-big'));
+  const makeCrate = (crateHolder: THREE.Group) => {
+    const crate = addGroup(0, 0, 0, crateHolder);
+    crate.rotation.y = 0.08;
+    for (const y of [0.07, 0.2, 0.33]) {
+      box(0.7, 0.1, 0.03, WOOD_LIGHT, 0, y, 0.24, crate);
+      box(0.7, 0.1, 0.03, WOOD_LIGHT, 0, y, -0.24, crate);
+      box(0.03, 0.1, 0.48, WOOD_LIGHT, 0.335, y, 0, crate);
+      box(0.03, 0.1, 0.48, WOOD_LIGHT, -0.335, y, 0, crate);
+    }
+    for (const [px, pz] of [[-0.32, -0.23], [0.32, -0.23], [-0.32, 0.23], [0.32, 0.23]]) box(0.05, 0.4, 0.05, WOOD, px, 0.2, pz, crate);
+    box(0.64, 0.02, 0.44, WOOD, 0, 0.02, 0, crate);
+    propContact(crateHolder, 1.05, 0.85);
+  };
+  makeCrate(propGroup('crate'));
 
   // ── 이젤 ───────────────────────────────────────
   /** 젖혀진 부분 안에서 캔버스 판의 앞뒤 자리와 아래 끝 (선반 턱 위) */
@@ -743,38 +759,57 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   // ── 깔개 ───────────────────────────────────────
   // 윗면에만 무늬를 입힌다 (상자의 면 순서: +x, -x, +y, -y, +z, -z)
   const rugSide = mat(0xf3dde6);
-  const rug = new THREE.Mesh(keep(new THREE.BoxGeometry(4.0, 0.016, 2.8)), [
-    rugSide,
-    rugSide,
-    mat(0xffffff, { map: keep(rugTexture()), roughness: 1 }),
-    rugSide,
-    rugSide,
-    rugSide,
-  ]);
-  rug.position.set(0, 0.008, 0);
-  rug.receiveShadow = true;
-  propGroup('rug').add(rug);
+  const rugTop = mat(0xffffff, { map: keep(rugTexture()), roughness: 1 });
+  const rugGeometry = keep(new THREE.BoxGeometry(4.0, 0.016, 2.8));
+  const makeRug = (holder: THREE.Group) => {
+    const rug = new THREE.Mesh(rugGeometry, [rugSide, rugSide, rugTop, rugSide, rugSide, rugSide]);
+    rug.position.set(0, 0.008, 0);
+    rug.receiveShadow = true;
+    holder.add(rug);
+  };
+  makeRug(propGroup('rug'));
 
   // ── 물감 수레, 창가 화분 ───────────────────────
-  const cart = propGroup('cart');
-  for (const [cx, cz] of [[-0.3, -0.19], [0.3, -0.19], [-0.3, 0.19], [0.3, 0.19]]) {
-    cylinder(0.014, 0.014, 0.92, 0xe9e6e0, cx, 0.5, cz, cart);
-    ball(0.035, 0x8d8a85, cx, 0.035, cz, cart);
-  }
-  [0.16, 0.5, 0.86].forEach((y, tier) => {
-    box(0.66, 0.03, 0.44, 0xfaf8f4, 0, y, 0, cart);
-    for (const z of [0.21, -0.21]) box(0.66, 0.07, 0.02, 0xfaf8f4, 0, y + 0.04, z, cart, 0.008);
-    for (const x of [0.32, -0.32]) box(0.02, 0.07, 0.44, 0xfaf8f4, x, y + 0.04, 0, cart, 0.008);
-    for (let k = 0; k < 6; k++) {
-      const h = 0.13 + ((k + tier) % 3) * 0.03;
-      const px = -0.25 + (k % 3) * 0.25 + (k > 2 ? 0.1 : 0);
-      const pz = k > 2 ? 0.09 : -0.09;
-      // 물감 병: 몸통, 어깨, 뚜껑
-      turned([[0, 0], [0.036, 0], [0.04, 0.01], [0.04, h * 0.72], [0.022, h * 0.9], [0.022, h], [0, h]], mat(PASTELS[(k * 2 + tier * 3) % 7], { roughness: 0.45 }), px, y + 0.015, pz, cart);
-      cylinder(0.024, 0.024, 0.03, 0xffffff, px, y + 0.03 + h, pz, cart);
+  const makeCart = (cart: THREE.Group) => {
+    for (const [cx, cz] of [[-0.3, -0.19], [0.3, -0.19], [-0.3, 0.19], [0.3, 0.19]]) {
+      cylinder(0.014, 0.014, 0.92, 0xe9e6e0, cx, 0.5, cz, cart);
+      ball(0.035, 0x8d8a85, cx, 0.035, cz, cart);
     }
-  });
-  propContact(cart, 1.0, 0.8);
+    [0.16, 0.5, 0.86].forEach((y, tier) => {
+      box(0.66, 0.03, 0.44, 0xfaf8f4, 0, y, 0, cart);
+      for (const z of [0.21, -0.21]) box(0.66, 0.07, 0.02, 0xfaf8f4, 0, y + 0.04, z, cart, 0.008);
+      for (const x of [0.32, -0.32]) box(0.02, 0.07, 0.44, 0xfaf8f4, x, y + 0.04, 0, cart, 0.008);
+      for (let k = 0; k < 6; k++) {
+        const h = 0.13 + ((k + tier) % 3) * 0.03;
+        const px = -0.25 + (k % 3) * 0.25 + (k > 2 ? 0.1 : 0);
+        const pz = k > 2 ? 0.09 : -0.09;
+        // 물감 병: 몸통, 어깨, 뚜껑
+        turned([[0, 0], [0.036, 0], [0.04, 0.01], [0.04, h * 0.72], [0.022, h * 0.9], [0.022, h], [0, h]], mat(PASTELS[(k * 2 + tier * 3) % 7], { roughness: 0.45 }), px, y + 0.015, pz, cart);
+        cylinder(0.024, 0.024, 0.03, 0xffffff, px, y + 0.03 + h, pz, cart);
+      }
+    });
+    propContact(cart, 1.0, 0.8);
+  };
+  makeCart(propGroup('cart'));
+  /** 여러 개 놓을 수 있는 가구를 만드는 함수 (가구 추가로 늘린 복사본도 이걸로 만든다) */
+  const PROP_MAKERS: Partial<Record<PropId, (g: THREE.Group) => void>> = {
+    boxes: makeBoxes,
+    'plant-big': makeBigPlant,
+    crate: makeCrate,
+    basket: makeBasket,
+    cart: makeCart,
+    rug: makeRug,
+  };
+  /** 복사본을 하나 만든다 (부딪히는 원은 propObstacles 쪽에서 붙인다) */
+  const buildCopy = (key: string): THREE.Group | null => {
+    const kind = propKind(key);
+    const make = kind ? PROP_MAKERS[kind] : undefined;
+    if (!make || propGroups.has(key)) return null;
+    const g = propGroup(key);
+    make(g);
+    return g;
+  };
+  for (const key of propCopyKeys(decor)) buildCopy(key);
   const stand = propGroup('plant-stand');
   turned([[0, 0.78], [0.22, 0.78], [0.25, 0.8], [0.22, 0.82], [0, 0.82]], mat(WOOD), 0, 0, 0, stand);
   turned([[0.2, 0], [0.2, 0.025], [0.05, 0.06], [0.03, 0.4], [0.045, 0.74], [0.09, 0.78], [0, 0.78]], mat(WOOD_DARK), 0, 0, 0, stand);
@@ -1213,8 +1248,11 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   group.add(sun, sun.target);
 
   /** 옮길 수 있는 물건의 장애물 (물건을 옮기면 같이 옮긴다) */
-  const propObstacles = PROP_IDS.flatMap((id) => PROP_INFO[id].circles.map((local) => ({ x: 0, z: 0, r: local.r, propId: id, local })));
-  let liftedProp: PropId | null = null;
+  const circlesOf = (key: string) => PROP_INFO[propKind(key)!].circles.map((local) => ({ x: 0, z: 0, r: local.r, propId: key, local }));
+  const propObstacles = [...propGroups.keys()].flatMap(circlesOf);
+  /** 고를 수 있는 물건들 (복사본을 놓거나 치우면 늘고 준다) */
+  const propObjects: THREE.Object3D[] = [...propGroups.values()];
+  let liftedProp: string | null = null;
   // 고른 물건 아래에 깔리는 고리 (숨 쉬듯 커졌다 작아진다)
   const ringMat = noOutline(keep(new THREE.MeshBasicMaterial({ color: 0xff8fb8, transparent: true, opacity: 0.85, depthWrite: false })));
   const selectRing = new THREE.Mesh(keep(new THREE.RingGeometry(0.86, 1, 48)), ringMat);
@@ -1239,11 +1277,11 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   ];
   const spotOf = (id: PropId) => tiedSpots.find((t) => t.id === id)!.spot;
   /** 물건의 지금 자리와 각도 */
-  const placeOf = (id: PropId) => {
+  const placeOf = (id: string) => {
     const g = propGroups.get(id)!;
     return { x: g.position.x, z: g.position.z, r: g.rotation.y };
   };
-  const roomPoint = (id: PropId, dx: number, dz: number) => {
+  const roomPoint = (id: string, dx: number, dz: number) => {
     const at = placeOf(id);
     return propLocalToRoom(at.x, at.z, at.r, dx, dz);
   };
@@ -1286,27 +1324,50 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   let time = 0;
   return {
     group,
-    propObjects: [...propGroups.values()],
-    moveProp(id: PropId, x: number, z: number, turn?: number) {
-      const g = propGroups.get(id)!;
+    propObjects,
+    moveProp(id: string, x: number, z: number, turn?: number) {
+      const g = propGroups.get(id);
+      if (!g) return { x, z };
       if (turn !== undefined) g.rotation.y = turn;
-      const p = clampProp(id, x, z, g.rotation.y);
+      const p = clampProp(propKind(id)!, x, z, g.rotation.y);
       g.position.x = p.x;
       g.position.z = p.z;
       placeTied();
       return p;
     },
-    setPropGone(id: PropId, gone: boolean) {
-      propGroups.get(id)!.visible = !gone;
+    setPropGone(id: string, gone: boolean) {
+      const g = propGroups.get(id);
+      if (!g) return;
+      g.visible = !gone;
       placeTied();
     },
-    propPosition(id: PropId) {
+    addPropCopy(key: string) {
+      const g = buildCopy(key);
+      if (!g) return false;
+      propObjects.push(g);
+      propObstacles.push(...circlesOf(key));
+      placeTied();
+      return true;
+    },
+    removePropCopy(key: string) {
+      const g = propGroups.get(key);
+      if (!g || !isPropCopy(key)) return;
+      if (liftedProp === key) liftedProp = null;
+      g.removeFromParent();
+      propGroups.delete(key);
+      propObjects.splice(propObjects.indexOf(g), 1);
+      for (let i = propObstacles.length - 1; i >= 0; i--) if (propObstacles[i].propId === key) propObstacles.splice(i, 1);
+    },
+    propKeys() {
+      return [...propGroups.keys()];
+    },
+    propPosition(id: string) {
       const g = propGroups.get(id);
       if (g) return { x: g.position.x, z: g.position.z, r: g.rotation.y };
       const at = propPlace(decor, id);
       return { x: at.x, z: at.z, r: at.r ?? 0 };
     },
-    highlightProp(id: PropId | null) {
+    highlightProp(id: string | null) {
       if (liftedProp) {
         const g = propGroups.get(liftedProp);
         if (g) g.position.y = 0;
@@ -1320,7 +1381,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
           g.position.y = 0.06;
           // 들어 올린 만큼 내려서 바닥에 붙인다
           selectRing.position.set(0, 0.03 - 0.06, 0);
-          ringSize = Math.max(...PROP_INFO[id].half) * 1.25 + 0.2;
+          ringSize = Math.max(...PROP_INFO[propKind(id)!].half) * 1.25 + 0.2;
           selectRing.scale.setScalar(ringSize);
           selectRing.visible = true;
           g.add(selectRing);

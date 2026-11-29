@@ -94,6 +94,18 @@ describe('꾸밈 합치기', () => {
     expect(stampChanges(DEFAULT_DECOR, { ...DEFAULT_DECOR, props: { crate: { x: 1, z: 1 } } }, EMPTY_STAMPS, 5).changed).toEqual({ 'prop:crate': 5 });
   });
 
+  it('가구 복사본도 기기마다 합치고, 나중에 지운 쪽이면 지운다', () => {
+    // 휴대폰에서 상자를 하나 더 놓았다
+    const placed = device({ ...DEFAULT_DECOR, props: { 'crate--aaa111': { x: 1, z: 2 } } }, 100);
+    // PC 는 그것을 받은 뒤 지웠다
+    const removedOnPc = device(DEFAULT_DECOR, 200, placed);
+    expect(mergeDecor(placed, removedOnPc, 'a').decor.props?.['crate--aaa111']).toBeUndefined();
+    // 각자 다른 복사본을 놓았으면 둘 다 남는다
+    const pc = device({ ...DEFAULT_DECOR, props: { 'rug--bbb222': { x: 0, z: 3 } } }, 150);
+    const both = mergeDecor(placed, pc, 'a').decor.props ?? {};
+    expect(Object.keys(both).sort()).toEqual(['crate--aaa111', 'rug--bbb222']);
+  });
+
   it('저장된 기록 가운데 이상한 값은 버린다', () => {
     expect(normalizeStamps({ changed: { 'wall:w1': 5, 'wall:../x': 9, 'plant:window-stand': 'a' }, removed: null })).toEqual({
       changed: { 'wall:w1': 5 },

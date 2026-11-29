@@ -240,6 +240,23 @@ describe('옮길 수 있는 물건', () => {
     expect(wall.x).toBeLessThanOrEqual(4 - 0.36 + 1e-9);
   });
 
+  it('가구 복사본은 치울 수 있는 종류만, 정해진 수까지 읽는다', async () => {
+    const { propKind, isPropCopy, newPropCopyKey, MAX_PROP_COPIES } = await import('../src/atelier3d/decor');
+    expect(propKind('plant-big--k3f9a')).toBe('plant-big');
+    expect(propKind('easel--k3f9a')).toBeNull();
+    expect(propKind('sofa--k3f9a')).toBeNull();
+    expect(isPropCopy('crate')).toBe(false);
+    const key = newPropCopyKey('rug', ['rug--aaaaaa']);
+    expect(propKind(key)).toBe('rug');
+    const raw: Record<string, unknown> = { 'easel--x1': { x: 0, z: 0 }, 'crate--x2': { x: 0, z: 0, gone: true } };
+    for (let i = 0; i < MAX_PROP_COPIES + 5; i++) raw['boxes--n' + i] = { x: 0, z: 0 };
+    const props = normalizeDecor({ props: raw }).props ?? {};
+    expect(props['easel--x1']).toBeUndefined();
+    // 복사본은 치운 표시 없이 읽는다 (치우면 지운다)
+    expect(props['crate--x2']?.gone).toBeUndefined();
+    expect(Object.keys(props).filter(isPropCopy).length).toBe(MAX_PROP_COPIES);
+  });
+
   it('돌린 각도를 읽는다', async () => {
     const { normalizeTurn } = await import('../src/atelier3d/decor');
     const decor = normalizeDecor({ props: { stool: { x: 0, z: 0, r: Math.PI * 2 + 0.5 }, pouf: { x: 2, z: 0, r: 'a' }, basket: { x: -2, z: -1, r: 0 } } });
