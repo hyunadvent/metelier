@@ -194,6 +194,27 @@ describe('옮길 수 있는 물건', () => {
     expect(p.x <= PROP_DOOR.minX - r + 1e-9 || p.x >= PROP_DOOR.maxX + r - 1e-9 || p.z <= PROP_DOOR.minZ - r + 1e-9).toBe(true);
   });
 
+  it('모든 물건의 처음 자리는 방 안에 그대로 들어간다', async () => {
+    const { clampProp, PROP_IDS, PROP_INFO } = await import('../src/atelier3d/decor');
+    for (const id of PROP_IDS) {
+      const home = PROP_INFO[id].home;
+      const p = clampProp(id, home.x, home.z);
+      expect([id, p.x, p.z]).toEqual([id, expect.closeTo(home.x, 6), expect.closeTo(home.z, 6)]);
+    }
+  });
+
+  it('돌린 물건은 돌아간 모양대로 벽에 닿는다', async () => {
+    const { clampProp, propExtent, propLocalToRoom, PROP_FLOOR } = await import('../src/atelier3d/decor');
+    // 책상(가로 2.5)을 90도 돌리면 세로로 길어진다
+    const turned = propExtent('desk', Math.PI / 2);
+    expect(turned.hz).toBeCloseTo(1.25);
+    expect(clampProp('desk', 0, -9, Math.PI / 2).z).toBeCloseTo(PROP_FLOOR.minZ + 1.25);
+    // 90도 돌리면 물건의 오른쪽(+x)이 방의 뒤쪽(-z)으로 간다 (three.js 의 y 축 회전과 같다)
+    const p = propLocalToRoom(0, 0, Math.PI / 2, 1, 0);
+    expect(p.x).toBeCloseTo(0);
+    expect(p.z).toBeCloseTo(-1);
+  });
+
   it('돌린 각도를 읽는다', async () => {
     const { normalizeTurn } = await import('../src/atelier3d/decor');
     const decor = normalizeDecor({ props: { stool: { x: 0, z: 0, r: Math.PI * 2 + 0.5 }, pouf: { x: 2, z: 0, r: 'a' }, basket: { x: -2, z: -1, r: 0 } } });

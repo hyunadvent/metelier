@@ -7,6 +7,7 @@ import {
   MAX_WALL_PICTURES,
   normalizeTurn,
   PROP_IDS,
+  PROP_INFO,
   PROP_TURN,
   propPlace,
   wallPictureSize,
@@ -54,6 +55,8 @@ import {
 const WALK_SPEED = 2.6;
 /** 이만큼(픽셀) 넘게 끌면 누르기가 아니라 둘러보기로 본다. */
 const DRAG_THRESHOLD = 6;
+/** 이만큼 누르고 있으면 꾹 누른 것 (깔개처럼 넓은 물건은 꾹 눌러 고른다) */
+const HOLD_MS = 450;
 /** 터치: 이만큼(픽셀) 끌면 가상 조이스틱이 끝까지 기운다 */
 const STICK_RADIUS = 56;
 /** 터치로 둘러볼 때의 빠르기 (마우스보다 조금 빠르게: 손가락은 짧게 움직인다) */
@@ -73,6 +76,8 @@ const ACTIVITY_CAMERA: Partial<Record<Activity, CameraPose>> = {
   // 창을 정면으로 두고 가까이 본다: 책 읽는 옆모습과 창, 책장이 함께 보인다
   read: { azimuth: 0.05, polar: 1.25, distance: 2.7 },
 };
+/** 활동하는 동안 쓰고 있어 옮기지 않는 물건 */
+const IN_USE: Record<Activity, PropId[]> = { paint: ['stool', 'easel'], tea: ['tea-cushion', 'tea-table'], read: ['pouf', 'bookshelf'] };
 const ACTIVITY_SPOT: Record<Activity, Hotspot3DId> = { paint: 'stool', tea: 'window', read: 'bookshelf' };
 const CAMERA = {
   minPolar: 0.95,
@@ -177,7 +182,7 @@ export class Atelier3DView {
   private azimuth = 0.22;
   private polar = 1.2;
   private distance = CAMERA.startDistance;
-  private drag: { id: number; x: number; y: number; moved: boolean } | null = null;
+  private drag: { id: number; x: number; y: number; moved: boolean; at: number } | null = null;
   /**
    * 터치: 손가락마다 하는 일. 화면 왼쪽을 누르면 걷기(조이스틱), 오른쪽을 누르면 둘러보기.
    * 왼손으로 걸으면서 오른손으로 둘러볼 수 있다.
@@ -698,7 +703,7 @@ export class Atelier3DView {
     }
     if (this.drag || this.pictureDrag || this.propDrag || (e.pointerType === 'mouse' && e.button !== 0)) return;
     // 고른 물건을 누르면 둘러보기 대신 물건을 바닥 위로 끈다 (고르지 않은 물건은 톡 눌러 먼저 고른다)
-    const prop = this.movablePropAt(e.clientX, e.clientY);
+    const prop = this.movablePropAt(e.clientX, e.clientY, true);
     const ground = prop && prop === this.selectedProp ? this.groundAt(e.clientX, e.clientY) : null;
     if (prop && ground) {
       const at = this.room.propPosition(prop);
@@ -727,7 +732,7 @@ export class Atelier3DView {
       this.touchDown(e);
       return;
     }
-    this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, at: performance.now() };
     try {
       this.renderer.domElement.setPointerCapture(e.pointerId);
     } catch {
@@ -802,7 +807,7 @@ export class Atelier3DView {
     const wasPinch = this.endPinchFor(e.pointerId);
     if (t.role === 'move') this.endStick();
     // 끌지 않고 톡 누른 것: 마우스로 누른 것과 같다 (캔버스, 캐릭터 점프, 바닥으로 걷기)
-    if (!t.moved && !wasPinch && t.role !== 'idle' && this.touches.size === 0) this.tapAt(e.clientX, e.clientY);
+    if (!t.moved && !wasPinch && t.role !== 'idle' && this.touches.size === 0) this.tapAt(e.clientX, e.clientY, performance.now() - t.downAt >= HOLD_MS);
     return true;
   }
 
@@ -898,13 +903,17 @@ export class Atelier3DView {
     if (!d || e.pointerId !== d.id) return;
     this.drag = null;
     if (d.moved) return;
-    this.tapAt(e.clientX, e.clientY);
+    this.tapAt(e.clientX, e.clientY, performance.now() - d.at >= HOLD_MS);
   };
 
   /** 옮길 수 있는 물건 (앉아 있는 의자·방석은 빼고) */
-  private movablePropAt(clientX: number, clientY: number): PropId | null {
+  private movablePropAt(clientX: number, clientY: number, held = false): PropId | null {
     const prop = this.propUnder(clientX, clientY);
-    if ((prop === 'stool' && this.activity === 'paint') || (prop === 'pouf' && this.activity === 'read')) return null;
+    if (!prop) return null;
+    // 깔개처럼 넓은 물건은 꾹 눌러야 고른다 (톡 누르면 그 위로 걷는다). 이미 고른 것은 바로 끈다.
+    if (PROP_INFO[prop].holdToSelect && !held && prop !== this.selectedProp) return null;
+    // 앉아서 쓰고 있는 물건은 옮기지 않는다
+    if (this.activity && IN_USE[this.activity].includes(prop)) return null;
     return prop;
   }
 
@@ -917,19 +926,12 @@ export class Atelier3DView {
     this.events.onPropSelect?.(id);
   }
 
-  /** 끌지 않고 누른 곳: 물건(고르기), 이젤 캔버스, 캐릭터(점프), 바닥(걷기) */
-  private tapAt(clientX: number, clientY: number): void {
+  /** 끌지 않고 누른 곳: 이젤 캔버스, 캐릭터(점프), 물건(고르기), 바닥(걷기). held: 꾹 눌렀다. */
+  private tapAt(clientX: number, clientY: number, held = false): void {
     const e = { clientX, clientY };
-    // 물건을 톡 누르면 고른다 (고른 물건을 누르면 끌기 쪽에서 돌린다). 로그인해야 고를 수 있다.
-    const prop = this.movablePropAt(clientX, clientY);
-    if (prop) {
-      if (this.events.canMoveProps?.() !== false) this.selectProp(prop);
-      return;
-    }
-    // 다른 곳을 누르면 고른 물건을 푼다
-    this.selectProp(null);
-    // 이젤 캔버스를 누르면: 올라 있는 그림을 이어서 칠하고, 비어 있으면 그림을 고른다
+    // 이젤 캔버스를 누르면: 올라 있는 그림을 이어서 칠하고, 비어 있으면 그림을 고른다 (이젤을 고르려면 다리를 누른다)
     if (this.isBoardAt(e.clientX, e.clientY)) {
+      this.selectProp(null);
       this.openEasel(this.easelPaintingId);
       return;
     }
@@ -937,6 +939,14 @@ export class Atelier3DView {
       this.tryJump();
       return;
     }
+    // 물건을 톡 누르면 고른다 (고른 물건을 누르면 끌기 쪽에서 돌린다). 로그인해야 고를 수 있다.
+    const prop = this.movablePropAt(clientX, clientY, held);
+    if (prop) {
+      if (this.events.canMoveProps?.() !== false) this.selectProp(prop);
+      return;
+    }
+    // 다른 곳을 누르면 고른 물건을 푼다
+    this.selectProp(null);
     const ground = this.groundAt(e.clientX, e.clientY);
     if (ground) {
       this.walkTo(clampDestination(ground, this.room));

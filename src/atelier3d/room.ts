@@ -3,6 +3,7 @@ import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 import {
   clampOnWall,
   clampProp,
+  propLocalToRoom,
   DEFAULT_DECOR,
   PROP_IDS,
   PROP_INFO,
@@ -144,7 +145,8 @@ export function createOutline(renderer: THREE.WebGLRenderer): OutlineEffect {
 // 방 크기. 뒤쪽(-z)에 창문 벽이, 앞쪽(+z)에 문이 있는 벽이 있다.
 const ROOM = { halfW: 4, back: -3, front: 7.5, height: 3.3 };
 const WINDOW = { x0: 0.25, x1: 3.6, y0: 0.72, y1: 2.98 };
-const EASEL = { x: -0.35, z: -1.55, turn: 0.24 };
+/** 이젤이 처음 놓인 방향 (자리는 decor 의 PROP_INFO.easel.home) */
+const EASEL = { turn: 0.24 };
 const BOARD_HEIGHT = 0.78;
 /** 앞벽에 있는 문의 가운데 x */
 const DOOR_X = 1.4;
@@ -229,13 +231,6 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
 
   /** 바닥에 깔리는 부드러운 그림자: 가구가 바닥에 붙어 보이게 한다. */
   const shadeMat = noOutline(keep(new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false })));
-  const contact = (x: number, z: number, w: number, d: number, y = 0.021) => {
-    const plane = new THREE.Mesh(keep(new THREE.PlaneGeometry(w, d)), shadeMat);
-    plane.rotation.x = -Math.PI / 2;
-    plane.position.set(x, y, z);
-    plane.renderOrder = 1;
-    group.add(plane);
-  };
   /** 벽과 바닥, 벽과 벽이 만나는 구석의 음영 */
   const edgeMat = noOutline(keep(new THREE.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false, side: THREE.DoubleSide })));
   const edge = (w: number, h: number, x: number, y: number, z: number, rx: number, ry: number, rz = 0) => {
@@ -521,14 +516,31 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   hang('back-small-top', -1.2, 2.02, back, 0.4, 0.52);
   hang('back-small-bottom', -1.2, 1.36, back, 0.4, 0.52);
 
+  // ── 옮길 수 있는 물건: 바닥에 놓인 것은 모두 (decor.props 의 자리와 각도, 바닥 음영도 함께) ──
+  const propGroups = new Map<PropId, THREE.Group>();
+  const propContact = (parent: THREE.Object3D, w: number, d: number) => {
+    const plane = new THREE.Mesh(keep(new THREE.PlaneGeometry(w, d)), shadeMat);
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.set(0, 0.021, 0);
+    plane.renderOrder = 1;
+    parent.add(plane);
+  };
+  const propGroup = (id: PropId) => {
+    const at = propPlace(decor, id);
+    const g = addGroup(at.x, 0, at.z, group);
+    g.rotation.y = at.r ?? 0;
+    g.userData.propId = id;
+    propGroups.set(id, g);
+    return g;
+  };
   // ── 작업 책상 (뒷벽 왼쪽) ──────────────────────
-  const desk = addGroup(-2.75, 0, back + 0.48, group);
+  const desk = propGroup('desk');
   box(2.5, 0.08, 0.82, WOOD, 0, 0.86, 0, desk, 0.03);
   box(2.3, 0.12, 0.05, WOOD_DARK, 0, 0.76, 0.34, desk);
   box(2.3, 0.12, 0.05, WOOD_DARK, 0, 0.76, -0.34, desk);
   for (const [lx, lz] of [[-1.15, -0.33], [1.15, -0.33], [-1.15, 0.33], [1.15, 0.33]]) box(0.09, 0.82, 0.09, WOOD_DARK, lx, 0.41, lz, desk, 0.02);
   box(2.3, 0.05, 0.6, WOOD_LIGHT, 0, 0.28, 0, desk, 0.02);
-  contact(-2.75, back + 0.5, 2.9, 1.2);
+  propContact(desk, 2.9, 1.2);
   // 붓통 세 개
   [
     [-1.05, 0.02, 0xfdfdfd],
@@ -621,23 +633,6 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   });
 
   // ── 책상 앞 바닥: 종이 바구니, 상자, 화분, 나무 상자 ──
-  // ── 옮길 수 있는 물건: 바구니, 상자 더미, 큰 화분, 나무 상자, 의자, 방석 (decor.props 의 자리, 바닥 음영도 함께) ──
-  const propGroups = new Map<PropId, THREE.Group>();
-  const propContact = (parent: THREE.Object3D, w: number, d: number) => {
-    const plane = new THREE.Mesh(keep(new THREE.PlaneGeometry(w, d)), shadeMat);
-    plane.rotation.x = -Math.PI / 2;
-    plane.position.set(0, 0.021, 0);
-    plane.renderOrder = 1;
-    parent.add(plane);
-  };
-  const propGroup = (id: PropId) => {
-    const at = propPlace(decor, id);
-    const g = addGroup(at.x, 0, at.z, group);
-    g.rotation.y = at.r ?? 0;
-    g.userData.propId = id;
-    propGroups.set(id, g);
-    return g;
-  };
   const basket = propGroup('basket');
   turned([[0, 0], [0.23, 0], [0.25, 0.03], [0.3, 0.4], [0.32, 0.44], [0.29, 0.44], [0.27, 0.05], [0, 0.05]], mat(0xcfa26b, { map: linen }), 0, 0, 0, basket);
   for (const y of [0.1, 0.2, 0.3, 0.4]) {
@@ -682,7 +677,8 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   /** 젖혀진 부분 안에서 캔버스 판의 앞뒤 자리와 아래 끝 (선반 턱 위) */
   const BOARD_Z = 0.13;
   const BOARD_BOTTOM = 0.07;
-  const easel = addGroup(EASEL.x, 0, EASEL.z, group);
+  const easelHolder = propGroup('easel');
+  const easel = addGroup(0, 0, 0, easelHolder);
   easel.rotation.y = EASEL.turn;
   for (const x of [-0.42, 0.42]) {
     const leg = box(0.07, 1.95, 0.06, WOOD, x * 1.15, 0.95, 0.12, easel, 0.015);
@@ -724,7 +720,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     boardPicture.visible = texture !== null;
     setBoardAspect(texture && aspect ? aspect : 4 / 3);
   };
-  contact(EASEL.x, EASEL.z - 0.1, 1.7, 1.5);
+  propContact(easelHolder, 1.7, 1.5);
 
   // ── 의자: 캔버스 정면에 놓는다 ─────────────────
   const stool = propGroup('stool');
@@ -752,12 +748,12 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     rugSide,
     rugSide,
   ]);
-  rug.position.set(0.35, 0.008, 0.05);
+  rug.position.set(0, 0.008, 0);
   rug.receiveShadow = true;
-  group.add(rug);
+  propGroup('rug').add(rug);
 
   // ── 물감 수레, 창가 화분 ───────────────────────
-  const cart = addGroup(1.2, 0, back + 0.52, group);
+  const cart = propGroup('cart');
   for (const [cx, cz] of [[-0.3, -0.19], [0.3, -0.19], [-0.3, 0.19], [0.3, 0.19]]) {
     cylinder(0.014, 0.014, 0.92, 0xe9e6e0, cx, 0.5, cz, cart);
     ball(0.035, 0x8d8a85, cx, 0.035, cz, cart);
@@ -775,8 +771,8 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       cylinder(0.024, 0.024, 0.03, 0xffffff, px, y + 0.03 + h, pz, cart);
     }
   });
-  contact(1.2, back + 0.52, 1.0, 0.8);
-  const stand = addGroup(0.5, 0, back + 0.42, group);
+  propContact(cart, 1.0, 0.8);
+  const stand = propGroup('plant-stand');
   turned([[0, 0.78], [0.22, 0.78], [0.25, 0.8], [0.22, 0.82], [0, 0.82]], mat(WOOD), 0, 0, 0, stand);
   turned([[0.2, 0], [0.2, 0.025], [0.05, 0.06], [0.03, 0.4], [0.045, 0.74], [0.09, 0.78], [0, 0.78]], mat(WOOD_DARK), 0, 0, 0, stand);
   // 받침대 위의 화분: 꾸밈 데이터가 정한 화분을 놓고, 꾸미기로 바꿀 수 있다
@@ -855,10 +851,10 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     ball(0.024, 0xf9d65c, 0, soilY + 0.455, 0, standPlant);
   };
   growPlant(decor.plants['window-stand']);
-  contact(0.5, back + 0.42, 0.7, 0.7);
+  propContact(stand, 0.7, 0.7);
 
   // ── 창가 찻상 ──────────────────────────────────
-  const tea = addGroup(2.15, 0, back + 0.72, group);
+  const tea = propGroup('tea-table');
   turned([[0, 0.37], [0.37, 0.37], [0.4, 0.395], [0.37, 0.42], [0, 0.42]], mat(WOOD), 0, 0, 0, tea);
   turned([[0.2, 0], [0.19, 0.03], [0.07, 0.09], [0.05, 0.3], [0.1, 0.37], [0, 0.37]], mat(WOOD_DARK), 0, 0, 0, tea);
   // 찻잔과 받침, 찻주전자
@@ -873,16 +869,15 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   handle.rotation.z = Math.PI / 2;
   const spout = cylinder(0.01, 0.018, 0.09, 0xf9c5d8, 0.12, 0.09, 0, pot);
   spout.rotation.z = -0.9;
-  contact(2.15, back + 0.72, 0.9, 0.9);
+  propContact(tea, 0.9, 0.9);
   // 찻상 앞 방석: 창을 바라보고 앉는 자리
-  const teaSeat = { x: 2.15, z: back + 1.48 };
-  const zabuton = addGroup(teaSeat.x, 0, teaSeat.z, group);
+  const zabuton = propGroup('tea-cushion');
   turned(smoothProfile([[0, 0], [0.26, 0.004], [0.34, 0.03], [0.35, 0.07], [0.3, 0.1], [0.1, 0.11], [0, 0.105]]), fabric(0xf9c5d8), 0, 0, 0, zabuton);
   ball(0.03, 0xe58aa0, 0, 0.105, 0, zabuton).scale.y = 0.4;
-  contact(teaSeat.x, teaSeat.z, 0.9, 0.9);
+  propContact(zabuton, 0.9, 0.9);
 
   // ── 책장 (오른쪽 벽) ───────────────────────────
-  const shelf = addGroup(halfW - 0.27, 0, -1.65, group);
+  const shelf = propGroup('bookshelf');
   const shelfLen = 1.9;
   const shelfH = 2.55;
   box(0.5, shelfH, 0.06, WOOD, 0, shelfH / 2, -shelfLen / 2, shelf);
@@ -944,7 +939,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   plant(0, shelfH + 0.045, -0.45, 0.45, shelf, 10);
   vine(-0.22, shelfH, -0.6, 0.7, shelf);
   vine(-0.22, shelfH, -0.3, 0.45, shelf);
-  contact(halfW - 0.4, -1.65, 1.0, 2.3);
+  propContact(shelf, 1.0, 2.3);
 
   // ── 방석 ───────────────────────────────────────
   const pouf = propGroup('pouf');
@@ -1215,10 +1210,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   group.add(sun, sun.target);
 
   /** 옮길 수 있는 물건의 장애물 (물건을 옮기면 같이 옮긴다) */
-  const propObstacles = PROP_IDS.map((id) => {
-    const at = propPlace(decor, id);
-    return { x: at.x, z: at.z, r: PROP_INFO[id].radius, propId: id };
-  });
+  const propObstacles = PROP_IDS.flatMap((id) => PROP_INFO[id].circles.map((local) => ({ x: 0, z: 0, r: local.r, propId: id, local })));
   let liftedProp: PropId | null = null;
   // 고른 물건 아래에 깔리는 고리 (숨 쉬듯 커졌다 작아진다)
   const ringMat = noOutline(keep(new THREE.MeshBasicMaterial({ color: 0xff8fb8, transparent: true, opacity: 0.85, depthWrite: false })));
@@ -1228,55 +1220,75 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   selectRing.visible = false;
   let ringSize = 1;
 
-  // 의자와 방석은 앉는 자리다: 옮기면 앉으러 가는 곳과 앉는 곳도 따라간다.
-  const paintSeat: Seat = {
-    approach: { x: 0, z: 0 },
-    seat: new THREE.Vector3(0, 0.6, 0),
-    heading: 0,
+  // 쓰임이 있는 물건: 옮기면 앉는 자리, 서는 자리, 누르는 표시, 부딪히는 원도 따라간다.
+  const paintSeat: Seat = { approach: { x: 0, z: 0 }, seat: new THREE.Vector3(0, 0.6, 0), heading: 0 };
+  const teaSeat: Seat = { approach: { x: 0, z: 0 }, seat: new THREE.Vector3(0, 0.11, 0), heading: Math.PI };
+  const readSeat: Seat = { approach: { x: 0, z: 0 }, seat: new THREE.Vector3(0, 0.29, 0), heading: 0 };
+  const bookshelfFront = { x: 0, z: 0 };
+  /** 물건마다 따라가는 표시: 물건 안쪽 좌표 (x, 높이, z) */
+  const tiedSpots: { id: PropId; local: [number, number, number]; spot: THREE.Vector3 }[] = [
+    { id: 'easel', local: [0, 2.12, 0], spot: new THREE.Vector3() },
+    { id: 'stool', local: [0, 0.9, 0], spot: new THREE.Vector3() },
+    { id: 'tea-table', local: [0, 0.95, 0], spot: new THREE.Vector3() },
+    { id: 'plant-stand', local: [0, 1.9, 0], spot: new THREE.Vector3() },
+    { id: 'bookshelf', local: [-0.28, 1.75, 0], spot: new THREE.Vector3() },
+    { id: 'desk', local: [0.92, 1.12, 0.1], spot: new THREE.Vector3() },
+  ];
+  const spotOf = (id: PropId) => tiedSpots.find((t) => t.id === id)!.spot;
+  /** 물건의 지금 자리와 각도 */
+  const placeOf = (id: PropId) => {
+    const g = propGroups.get(id)!;
+    return { x: g.position.x, z: g.position.z, r: g.rotation.y };
   };
-  const readSeat: Seat = {
-    approach: { x: 0, z: 0 },
-    seat: new THREE.Vector3(0, 0.29, 0),
-    heading: 0,
+  const roomPoint = (id: PropId, dx: number, dz: number) => {
+    const at = placeOf(id);
+    return propLocalToRoom(at.x, at.z, at.r, dx, dz);
   };
-  const stoolSpot = new THREE.Vector3(0, 0.9, 0);
-  const placeSeats = (id: PropId, x: number, z: number, turn: number) => {
-    if (id === 'stool') {
-      // 의자에 앉으면 어디에 있든 이젤을 바라본다
-      paintSeat.approach = { x: x + 0.78, z: z + 0.3 };
-      paintSeat.seat.set(x, 0.6, z);
-      paintSeat.heading = Math.atan2(EASEL.x - x, EASEL.z - z);
-      stoolSpot.set(x, 0.9, z);
-    } else if (id === 'pouf') {
-      // 방석을 돌리면 앉아서 바라보는 쪽도 같이 돈다
-      readSeat.approach = { x: x - 0.75, z: z + 0.4 };
-      readSeat.seat.set(x, 0.29, z);
-      readSeat.heading = -Math.PI / 2 - 0.35 + turn;
+  const placeTied = () => {
+    for (const o of propObstacles) {
+      const p = roomPoint(o.propId, o.local.x, o.local.z);
+      o.x = p.x;
+      o.z = p.z;
     }
+    for (const t of tiedSpots) {
+      const p = roomPoint(t.id, t.local[0], t.local[2]);
+      t.spot.set(p.x, t.local[1], p.z);
+    }
+    // 의자에 앉으면 어디에 있든 이젤을 바라본다
+    const stoolAt = placeOf('stool');
+    const easelAt = placeOf('easel');
+    paintSeat.approach = { x: stoolAt.x + 0.78, z: stoolAt.z + 0.3 };
+    paintSeat.seat.set(stoolAt.x, 0.6, stoolAt.z);
+    paintSeat.heading = Math.atan2(easelAt.x - stoolAt.x, easelAt.z - stoolAt.z);
+    // 찻상 방석에 앉으면 찻상을 바라본다
+    const cushion = placeOf('tea-cushion');
+    const table = placeOf('tea-table');
+    teaSeat.approach = { x: cushion.x - 0.2, z: cushion.z + 0.65 };
+    teaSeat.seat.set(cushion.x, 0.11, cushion.z);
+    teaSeat.heading = Math.atan2(table.x - cushion.x, table.z - cushion.z);
+    // 노란 방석을 돌리면 앉아서 바라보는 쪽도 같이 돈다
+    const pouf = placeOf('pouf');
+    readSeat.approach = { x: pouf.x - 0.75, z: pouf.z + 0.4 };
+    readSeat.seat.set(pouf.x, 0.29, pouf.z);
+    readSeat.heading = -Math.PI / 2 - 0.35 + pouf.r;
+    // 책을 고르러 서는 책장 앞
+    const shelfFront = roomPoint('bookshelf', -1.03, 0.4);
+    bookshelfFront.x = shelfFront.x;
+    bookshelfFront.z = shelfFront.z;
   };
-  for (const id of ['stool', 'pouf'] as const) {
-    const at = propPlace(decor, id);
-    placeSeats(id, at.x, at.z, at.r ?? 0);
-  }
+  placeTied();
 
   let time = 0;
   return {
     group,
     propObjects: [...propGroups.values()],
     moveProp(id: PropId, x: number, z: number, turn?: number) {
-      const p = clampProp(id, x, z);
-      const g = propGroups.get(id);
-      if (g) {
-        g.position.x = p.x;
-        g.position.z = p.z;
-        if (turn !== undefined) g.rotation.y = turn;
-      }
-      placeSeats(id, p.x, p.z, g?.rotation.y ?? 0);
-      const o = propObstacles.find((ob) => ob.propId === id);
-      if (o) {
-        o.x = p.x;
-        o.z = p.z;
-      }
+      const g = propGroups.get(id)!;
+      if (turn !== undefined) g.rotation.y = turn;
+      const p = clampProp(id, x, z, g.rotation.y);
+      g.position.x = p.x;
+      g.position.z = p.z;
+      placeTied();
       return p;
     },
     propPosition(id: PropId) {
@@ -1299,7 +1311,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
           g.position.y = 0.06;
           // 들어 올린 만큼 내려서 바닥에 붙인다
           selectRing.position.set(0, 0.03 - 0.06, 0);
-          ringSize = PROP_INFO[id].radius * 1.25;
+          ringSize = Math.max(...PROP_INFO[id].half) * 1.25 + 0.2;
           selectRing.scale.setScalar(ringSize);
           selectRing.visible = true;
           g.add(selectRing);
@@ -1307,16 +1319,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       }
     },
     bounds: { minX: -3.55, maxX: 3.55, minZ: -2.35, maxZ: front - 0.45 },
-    obstacles: [
-      { x: EASEL.x, z: EASEL.z - 0.1, r: 0.85 },
-      { x: -3.4, z: back + 0.45, r: 0.85 },
-      { x: -2.1, z: back + 0.45, r: 0.85 },
-      ...propObstacles,
-      { x: 0.5, z: back + 0.42, r: 0.4 },
-      { x: 1.2, z: back + 0.52, r: 0.5 },
-      { x: 2.15, z: back + 0.72, r: 0.52 },
-      { x: halfW - 0.2, z: -1.65, r: 1.05 },
-    ],
+    obstacles: propObstacles,
     cameraBox: {
       minX: -halfW + 0.3,
       maxX: halfW - 0.3,
@@ -1332,27 +1335,23 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       // 이젤 앞 의자: 캔버스를 바라본다
       paint: paintSeat,
       // 창가 방석: 찻상 너머 창밖을 바라본다
-      tea: {
-        approach: { x: teaSeat.x - 0.2, z: teaSeat.z + 0.65 },
-        seat: new THREE.Vector3(teaSeat.x, 0.11, teaSeat.z),
-        heading: Math.PI,
-      },
+      tea: teaSeat,
       // 책장 옆 노란 방석: 방 안쪽을 바라본다
       read: readSeat,
     },
-    bookshelfFront: { x: halfW - 1.3, z: -1.25 },
+    bookshelfFront,
     board,
     setBoardAspect,
     setBoardPicture,
     hotspots: [
-      { id: 'easel', label: '이젤', icon: '🎨', position: new THREE.Vector3(EASEL.x, 2.12, EASEL.z), available: true },
-      { id: 'stool', label: '의자', icon: '🪑', position: stoolSpot, available: true },
-      { id: 'window', label: '창가에서 차 마시기', icon: '☕', position: new THREE.Vector3(2.15, 0.95, back + 0.72), available: true },
-      { id: 'plant', label: '화분 바꾸기', icon: '🌱', position: new THREE.Vector3(0.5, 1.9, back + 0.42), available: true },
-      { id: 'bookshelf', label: '책 읽기', icon: '📖', position: new THREE.Vector3(halfW - 0.55, 1.75, -1.65), available: true },
+      { id: 'easel', label: '이젤', icon: '🎨', position: spotOf('easel'), available: true },
+      { id: 'stool', label: '의자', icon: '🪑', position: spotOf('stool'), available: true },
+      { id: 'window', label: '창가에서 차 마시기', icon: '☕', position: spotOf('tea-table'), available: true },
+      { id: 'plant', label: '화분 바꾸기', icon: '🌱', position: spotOf('plant-stand'), available: true },
+      { id: 'bookshelf', label: '책 읽기', icon: '📖', position: spotOf('bookshelf'), available: true },
       { id: 'gallery-wall', label: '완성한 그림 걸기', icon: '🖼️', position: new THREE.Vector3(-halfW + 0.2, 2.55, 2.7), available: true },
       // 책상 위의 팔레트: 나만의 물감 만들기
-      { id: 'palette', label: '나만의 물감 만들기', icon: '🖌️', position: new THREE.Vector3(-2.75 + 0.92, 1.12, back + 0.48 + 0.1), available: true },
+      { id: 'palette', label: '나만의 물감 만들기', icon: '🖌️', position: spotOf('desk'), available: true },
       { id: 'camera', label: '사진으로 색칠 그림 만들기', icon: '📷', position: new THREE.Vector3(DOOR_X + 1.25 + 0.24, 2.08, front - 0.14), available: true },
     ],
     setPlant(slot: PlantSlot, kind: PlantKind) {
