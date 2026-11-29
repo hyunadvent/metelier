@@ -114,6 +114,10 @@ export interface AtelierRoom extends WalkArea {
   isPropLightOn(key: string): boolean;
   /** 복사본을 치운다 (처음부터 있던 물건은 setPropGone 으로 치운다) */
   removePropCopy(key: string): void;
+  /** 물건을 다른 가구 윗면 높이 y 에 올린다 (0 이면 바닥). 올린 물건은 바닥에서 부딪히지 않는다. */
+  setPropElevation(key: string, y: number): void;
+  /** 물건이 올라가 있는 높이 (바닥이면 0) */
+  propElevation(key: string): number;
   /** 지금 화실에 있는 물건들의 열쇠 (복사본 포함) */
   propKeys(): string[];
   /** 가구 모형을 하나 따로 만든다 (화실에 놓지 않는다. 가구 추가 창의 그림을 그리는 데 쓴다). 만들 수 없는 종류면 null. */
@@ -1670,9 +1674,11 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     for (const o of propObstacles) {
       const p = roomPoint(o.propId, o.local.x, o.local.z);
       // 치운 물건은 부딪히지 않게 방 밖으로 보낸다
-      const gone = !propGroups.get(o.propId)!.visible;
-      o.x = gone ? 999 : p.x;
-      o.z = gone ? 999 : p.z;
+      // 치운 물건과 다른 가구 위에 올린 물건은 바닥에서 부딪히지 않게 방 밖으로 보낸다
+      const g = propGroups.get(o.propId)!;
+      const away = !g.visible || (g.userData.baseY ?? 0) > 0;
+      o.x = away ? 999 : p.x;
+      o.z = away ? 999 : p.z;
     }
     for (const t of tiedSpots) {
       const p = roomPoint(t.id, t.local[0], t.local[2]);
@@ -1746,6 +1752,16 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       propObjects.splice(propObjects.indexOf(g), 1);
       for (let i = propObstacles.length - 1; i >= 0; i--) if (propObstacles[i].propId === key) propObstacles.splice(i, 1);
     },
+    setPropElevation(key: string, y: number) {
+      const g = propGroups.get(key);
+      if (!g) return;
+      g.userData.baseY = y;
+      g.position.y = y + (liftedProp === key ? 0.06 : 0);
+      placeTied();
+    },
+    propElevation(key: string) {
+      return propGroups.get(key)?.userData.baseY ?? 0;
+    },
     propKeys() {
       return [...propGroups.keys()];
     },
@@ -1767,7 +1783,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     highlightProp(id: string | null) {
       if (liftedProp) {
         const g = propGroups.get(liftedProp);
-        if (g) g.position.y = 0;
+        if (g) g.position.y = g.userData.baseY ?? 0;
       }
       liftedProp = id;
       selectRing.removeFromParent();
@@ -1775,7 +1791,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       if (id) {
         const g = propGroups.get(id);
         if (g) {
-          g.position.y = 0.06;
+          g.position.y = (g.userData.baseY ?? 0) + 0.06;
           // 들어 올린 만큼 내려서 바닥에 붙인다
           selectRing.position.set(0, 0.03 - 0.06, 0);
           ringSize = Math.max(...PROP_INFO[propKind(id)!].half) * 1.25 + 0.2;

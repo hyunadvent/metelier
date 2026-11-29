@@ -216,6 +216,8 @@ export interface PropPlace {
   gone?: true;
   /** 조명을 꺼 두었다 (조명 가구만. 없으면 켜져 있다) */
   off?: true;
+  /** 다른 가구의 평평한 윗면에 올려 두었다: 그 가구의 열쇠 */
+  on?: string;
 }
 /** 물건 둘레의 원 하나 (물건 안쪽 좌표: 돌리지 않았을 때 x 오른쪽, z 앞) */
 export interface PropCircle {
@@ -242,6 +244,8 @@ export interface PropInfo {
   seat?: PropSeat;
   /** 켜고 끌 수 있는 조명 */
   light?: boolean;
+  /** 평평한 윗면: 높이 y 와 물건 안쪽 좌표의 반 너비·반 깊이. 작은 물건을 올려놓을 수 있다. */
+  surface?: { y: number; half: [number, number] };
 }
 /** 앉는 자리: 물건 안쪽 좌표 (x, z), 엉덩이 높이 y. lounge 면 살짝 누워 기댄다. 앞(+z)을 보고 앉는다. */
 export interface PropSeat {
@@ -257,9 +261,9 @@ function extra(label: string, group: PropInfo['group'], half: [number, number], 
 }
 /** 물건마다 처음 자리, 차지하는 바닥, 부딪히는 원 */
 export const PROP_INFO: Record<PropKind, PropInfo> = {
-  boxes: { label: '상자', home: { x: -3.5, z: -0.75 }, half: [0.32, 0.25], circles: ROUND(0.5), removable: true, copyable: true, group: 'small' },
+  boxes: { label: '상자', home: { x: -3.5, z: -0.75 }, half: [0.32, 0.25], circles: ROUND(0.5), removable: true, copyable: true, group: 'small', surface: { y: 0.6, half: [0.24, 0.18] } },
   'plant-big': { label: '큰 화분', home: { x: -3.45, z: 0.55 }, half: [0.33, 0.33], circles: ROUND(0.55), removable: true, copyable: true, group: 'plant' },
-  crate: { label: '나무 상자', home: { x: -3.5, z: 1.85 }, half: [0.36, 0.26], circles: ROUND(0.5), removable: true, copyable: true, group: 'small' },
+  crate: { label: '나무 상자', home: { x: -3.5, z: 1.85 }, half: [0.36, 0.26], circles: ROUND(0.5), removable: true, copyable: true, group: 'small', surface: { y: 0.4, half: [0.28, 0.18] } },
   basket: { label: '바구니', home: { x: -2.45, z: -1.55 }, half: [0.32, 0.32], circles: ROUND(0.42), removable: true, copyable: true, group: 'small' },
   // 이젤(-0.35, -1.55, 0.24 돌림) 정면으로 1.32 앞
   stool: { label: '의자', home: { x: -0.35 + Math.sin(0.24) * 1.32, z: -1.55 + Math.cos(0.24) * 1.32 }, half: [0.33, 0.33], circles: ROUND(0.42), copyable: true, group: 'furniture', seat: { x: 0, z: 0, y: 0.6, pose: 'rest' } },
@@ -273,10 +277,11 @@ export const PROP_INFO: Record<PropKind, PropInfo> = {
       { x: -0.65, z: -0.03, r: 0.85 },
       { x: 0.65, z: -0.03, r: 0.85 },
     ],
+    surface: { y: 0.9, half: [1.15, 0.36] },
   },
-  cart: { label: '물감 수레', home: { x: 1.2, z: -2.48 }, half: [0.35, 0.24], circles: ROUND(0.5), removable: true, copyable: true, group: 'furniture' },
+  cart: { label: '물감 수레', home: { x: 1.2, z: -2.48 }, half: [0.35, 0.24], circles: ROUND(0.5), removable: true, copyable: true, group: 'furniture', surface: { y: 0.88, half: [0.28, 0.18] } },
   'plant-stand': { label: '화분 받침대', home: { x: 0.5, z: -2.58 }, half: [0.25, 0.25], circles: ROUND(0.4) },
-  'tea-table': { label: '찻상', home: { x: 2.15, z: -2.28 }, half: [0.4, 0.4], circles: ROUND(0.52) },
+  'tea-table': { label: '찻상', home: { x: 2.15, z: -2.28 }, half: [0.4, 0.4], circles: ROUND(0.52), surface: { y: 0.42, half: [0.27, 0.27] } },
   'tea-cushion': { label: '찻상 방석', home: { x: 2.15, z: -1.52 }, half: [0.35, 0.35], circles: [], copyable: true, group: 'furniture', seat: { x: 0, z: 0, y: 0.11, pose: 'rest' } },
   bookshelf: {
     label: '책장',
@@ -303,9 +308,9 @@ export const PROP_INFO: Record<PropKind, PropInfo> = {
     ]),
     seat: { x: 0.42, z: 0.05, y: 0.45, pose: 'rest' },
   },
-  'side-table': extra('사이드 테이블', 'furniture', [0.3, 0.3], ROUND(0.36)),
+  'side-table': { ...extra('사이드 테이블', 'furniture', [0.3, 0.3], ROUND(0.36)), surface: { y: 0.56, half: [0.22, 0.22] } },
   'book-stack': extra('책 더미', 'small', [0.22, 0.18], ROUND(0.28)),
-  drawer: extra('서랍장', 'furniture', [0.46, 0.25], ROUND(0.5)),
+  drawer: { ...extra('서랍장', 'furniture', [0.46, 0.25], ROUND(0.5)), surface: { y: 0.8, half: [0.42, 0.2] } },
   'bean-bag': { ...extra('빈백', 'furniture', [0.46, 0.46], ROUND(0.5)), seat: { x: 0, z: 0.1, y: 0.34, pose: 'lounge' } },
   'round-rug': { ...extra('둥근 깔개', 'furniture', [0.9, 0.9], []), holdToSelect: true },
   globe: extra('지구본', 'small', [0.2, 0.2], ROUND(0.28)),
@@ -404,6 +409,26 @@ export function propOverlaps(
   return false;
 }
 
+/** 다른 가구 위에 올릴 수 있는 물건: 작은 소품과 화분 (깔개처럼 넓은 것은 빼고) */
+export function canStackProp(kind: PropKind): boolean {
+  const info = PROP_INFO[kind];
+  return (info.group === 'small' || info.group === 'plant') && !info.holdToSelect && Math.max(...info.half) <= 0.45;
+}
+
+/** 방의 (x, z) 가 가구 (px, pz, turn) 의 윗면 안인가 */
+export function onSurface(kind: PropKind, px: number, pz: number, turn: number, x: number, z: number): boolean {
+  const surface = PROP_INFO[kind].surface;
+  if (!surface) return false;
+  // 물건 안쪽 좌표로 되돌린다 (propLocalToRoom 의 거꾸로)
+  const dx = x - px;
+  const dz = z - pz;
+  const c = Math.cos(turn);
+  const sn = Math.sin(turn);
+  const lx = dx * c - dz * sn;
+  const lz = dx * sn + dz * c;
+  return Math.abs(lx) <= surface.half[0] && Math.abs(lz) <= surface.half[1];
+}
+
 /** 물건이 부딪히는 원들을 모두 감싸는 반지름 (물건 가운데 기준) */
 export function propReach(id: PropKind): number {
   return PROP_INFO[id].circles.reduce((m, c) => Math.max(m, Math.hypot(c.x, c.z) + c.r), 0);
@@ -497,7 +522,9 @@ function parseProps(raw: unknown): Partial<Record<string, PropPlace>> {
     // 치운 표시는 처음부터 있던, 치울 수 있는 물건만 받는다 (복사본은 치우면 지운다)
     const gone = !copy && (v as { gone?: unknown }).gone === true && PROP_INFO[kind].removable === true;
     const off = PROP_INFO[kind].light === true && (v as { off?: unknown }).off === true;
-    out[key] = { ...clampProp(kind, x, z, turn), ...(turn ? { r: turn } : {}), ...(gone ? { gone: true as const } : {}), ...(off ? { off: true as const } : {}) };
+    const onRaw = (v as { on?: unknown }).on;
+    const on = canStackProp(kind) && typeof onRaw === 'string' && onRaw !== key && propKind(onRaw) !== null && PROP_INFO[propKind(onRaw)!].surface ? onRaw : null;
+    out[key] = { ...clampProp(kind, x, z, turn), ...(turn ? { r: turn } : {}), ...(gone ? { gone: true as const } : {}), ...(off ? { off: true as const } : {}), ...(on ? { on } : {}) };
     if (copy) copies++;
   }
   return out;

@@ -294,6 +294,24 @@ describe('옮길 수 있는 물건', () => {
     expect(props['crate--a2']?.off).toBeUndefined();
   });
 
+  it('작은 물건은 평평한 윗면에 올리고, 올린 것을 기억한다', async () => {
+    const { canStackProp, onSurface } = await import('../src/atelier3d/decor');
+    expect(canStackProp('teddy')).toBe(true);
+    expect(canStackProp('cactus')).toBe(true);
+    expect(canStackProp('sofa')).toBe(false);
+    expect(canStackProp('round-rug')).toBe(false);
+    // 책상(가로 2.5) 윗면 안과 밖, 90도 돌린 찻상
+    expect(onSurface('desk', 0, 0, 0, 1.0, 0.2)).toBe(true);
+    expect(onSurface('desk', 0, 0, 0, 0, 0.6)).toBe(false);
+    expect(onSurface('drawer', 0, 0, Math.PI / 2, 0, 0.35)).toBe(true);
+    expect(onSurface('sofa', 0, 0, 0, 0, 0)).toBe(false);
+    const props = normalizeDecor({ props: { teddy: { x: 0, z: 0 }, 'teddy--a1': { x: 0, z: 0, on: 'desk' }, 'sofa--a2': { x: 0, z: 0, on: 'desk' }, 'cactus--a3': { x: 0, z: 0, on: 'sofa--zz' } } }).props ?? {};
+    expect(props['teddy--a1']?.on).toBe('desk');
+    // 큰 가구는 올리지 않고, 윗면이 없는 가구 위에도 올리지 않는다
+    expect(props['sofa--a2']?.on).toBeUndefined();
+    expect(props['cactus--a3']?.on).toBeUndefined();
+  });
+
   it('돌린 각도를 읽는다', async () => {
     const { normalizeTurn } = await import('../src/atelier3d/decor');
     const decor = normalizeDecor({ props: { stool: { x: 0, z: 0, r: Math.PI * 2 + 0.5 }, pouf: { x: 2, z: 0, r: 'a' }, basket: { x: -2, z: -1, r: 0 } } });

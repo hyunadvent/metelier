@@ -4,9 +4,13 @@ import { Character3D, type Pose3D } from './Character3D';
 import {
   findFreeSpot,
   loadDecor,
+  canStackProp,
   clampProp,
+  onSurface,
+  propReach,
   findPropSpot,
   propOverlaps,
+  PROP_OVERLAP_SCALE,
   propLocalToRoom,
   MAX_WALL_PICTURES,
   normalizeTurn,
@@ -144,6 +148,8 @@ export interface Atelier3DEvents {
   canUseGalleryWall?(): boolean;
   /** 물건을 옮겨도 되는가 (로그인해야 화실 배치를 저장한다). false 면 옮기지 않는다. */
   canMoveProps?(): boolean;
+  /** 가구를 치워도 되는가 (로그인해야 치운다). false 면 치우지 않는다. */
+  canRemoveProps?(): boolean;
   /** 물건을 옮겼을 때: 옮긴 물건들의 자리. 저장은 받는 쪽이 한다. */
   onPropsChange?(props: Partial<Record<string, PropPlace>>): void;
   /** 고른 물건을 한 번 더 톡 눌렀을 때 (고르기가 풀린다) */
@@ -200,6 +206,8 @@ export class Atelier3DView {
   private removeStyle = '';
   /** 가구 추가로 놓은 앉을 수 있는 가구마다 위에 늘 떠 있는 앉기 표시 (누르면 가서 앉는다) */
   private readonly seatSpots = new Map<string, { el: HTMLButtonElement; top: number; style: string }>();
+  /** 다른 가구 위에 올려 둔 물건 → 그 가구 */
+  private readonly parentOf = new Map<string, string>();
   /** 쉬려고 앉은 가구 (앉아 있는 동안 옮기지 않는다) */
   private restProp: string | null = null;
   /** 고른 벽 그림 위에 뜨는 치우기 버튼 (물건과 같이 두 번 눌러 치운다) */
@@ -298,6 +306,7 @@ export class Atelier3DView {
     this.renderer.shadowMap.autoUpdate = false;
     this.wall = decor.wall;
     this.props = { ...(decor.props ?? {}) };
+    this.applyStacking();
     void this.rebuildWall();
     void this.refreshEasel();
     this.scene.add(this.room.group, this.character.group, this.stardust.points);
@@ -395,6 +404,7 @@ export class Atelier3DView {
       this.room.setPropGone(id, at.gone === true);
       if (isLampProp(id)) this.room.setPropLight(id, at.off !== true);
     }
+    this.applyStacking();
     for (const [key, spot] of this.seatSpots) {
       if (!isLampProp(key)) continue;
       const on = this.room.isPropLightOn(key);
@@ -622,7 +632,9 @@ export class Atelier3DView {
       return;
     }
     this.setRemoveArmed(false);
+    this.selectedTop = this.propTop(p.id);
     this.saveProp(p.id);
+    for (const [child, parent] of this.parentOf) if (parent === p.id) this.saveProp(child);
   }
 
   /**
@@ -630,16 +642,93 @@ export class Atelier3DView {
    * x 나 z 한쪽만 옮겨 보고, 그래도 겹치면 null (지금 자리에 둔다).
    * 지금 자리가 이미 겹쳐 있으면 (예전에 놓은 배치) 어디로든 옮길 수 있다.
    */
-  private freePropPlace(id: string, x: number, z: number): { x: number; z: number } | null {
+  private freePropPlace(id: string, x: number, z: number): { x: number; z: number; on: string | null } | null {
     const kind = propKind(id)!;
     const now = this.room.propPosition(id);
+    // 작은 물건은 평평한 윗면 위로 끌면 그 위에 올린다 (그 위에 다른 것이 올라가 있지 않은 물건만)
+    const surface = canStackProp(kind) && !this.hasChildren(id) ? this.surfaceAt(id, x, z) : null;
+    if (surface) {
+      const fit = { x, z };
+      // 같은 윗면의 다른 물건과는 겹치지 않게
+      const crowded = [...this.parentOf].some(([child, parent]) => {
+        if (parent !== surface || child === id) return false;
+        const at = this.room.propPosition(child);
+        return Math.hypot(at.x - fit.x, at.z - fit.z) < (propReach(kind) + propReach(propKind(child)!)) * PROP_OVERLAP_SCALE;
+      });
+      return crowded ? null : { ...fit, on: surface };
+    }
     const others = this.room.obstacles;
     const free = (px: number, pz: number) => {
       const fit = clampProp(kind, px, pz, now.r);
-      return propOverlaps(kind, id, fit.x, fit.z, now.r, others) ? null : fit;
+      return propOverlaps(kind, id, fit.x, fit.z, now.r, others) ? null : { ...fit, on: null };
     };
-    if (propOverlaps(kind, id, now.x, now.z, now.r, others)) return clampProp(kind, x, z, now.r);
-    return free(x, z) ?? free(x, now.z) ?? free(now.x, z);
+    // 바닥에서 이미 겹쳐 있으면 (예전에 놓은 배치) 어디로든 옮길 수 있다. 윗면에서 내려올 때는 빈 바닥에만.
+    const onFloor = !this.parentOf.has(id);
+    if (onFloor && propOverlaps(kind, id, now.x, now.z, now.r, others)) return { ...clampProp(kind, x, z, now.r), on: null };
+    return free(x, z) ?? (onFloor ? (free(x, now.z) ?? free(now.x, z)) : null);
+  }
+
+  /** (x, z) 아래에 있는 가구의 평평한 윗면 (가장 높은 것). 바닥에 놓인, 보이는 가구만. */
+  private surfaceAt(id: string, x: number, z: number): string | null {
+    let best: string | null = null;
+    let bestY = -1;
+    for (const key of this.room.propKeys()) {
+      if (key === id || this.parentOf.has(key)) continue;
+      const kind = propKind(key)!;
+      const surface = PROP_INFO[kind].surface;
+      if (!surface || surface.y <= bestY || this.props[key]?.gone) continue;
+      const at = this.room.propPosition(key);
+      if (onSurface(kind, at.x, at.z, at.r, x, z)) {
+        best = key;
+        bestY = surface.y;
+      }
+    }
+    return best;
+  }
+
+  private hasChildren(id: string): boolean {
+    for (const parent of this.parentOf.values()) if (parent === id) return true;
+    return false;
+  }
+
+  /** 물건을 윗면에 올리거나(parent) 바닥에 내린다(null) */
+  private setParent(id: string, parent: string | null): void {
+    if (parent) this.parentOf.set(id, parent);
+    else this.parentOf.delete(id);
+    this.room.setPropElevation(id, parent ? (PROP_INFO[propKind(parent)!].surface?.y ?? 0) : 0);
+  }
+
+  /** 저장된 꾸밈대로 물건을 윗면에 올린다 (올릴 가구가 없거나 치웠으면 바닥에 둔다) */
+  private applyStacking(): void {
+    this.parentOf.clear();
+    const keys = new Set(this.room.propKeys());
+    for (const key of keys) {
+      const on = this.props[key]?.on;
+      const ok = on && keys.has(on) && !this.props[on]?.gone && !this.props[on]?.on && PROP_INFO[propKind(on)!].surface;
+      this.setParent(key, ok ? on : null);
+    }
+    this.shadowDirty = true;
+  }
+
+  /** 윗면의 물건들을 가구가 옮긴(돌린) 만큼 함께 옮긴다 */
+  private carryChildren(parent: string, before: { x: number; z: number; r: number }): string[] {
+    const after = this.room.propPosition(parent);
+    const dr = after.r - before.r;
+    const moved: string[] = [];
+    for (const [child, p] of this.parentOf) {
+      if (p !== parent) continue;
+      const at = this.room.propPosition(child);
+      // 가구 가운데를 축으로 돌리고 옮긴다
+      const c = Math.cos(dr);
+      const sn = Math.sin(dr);
+      const dx = at.x - before.x;
+      const dz = at.z - before.z;
+      const x = after.x + dx * c + dz * sn;
+      const z = after.z - dx * sn + dz * c;
+      this.room.moveProp(child, x, z, normalizeTurn(at.r + dr));
+      moved.push(child);
+    }
+    return moved;
   }
 
   /** 고른 물건을 45도 돌린다 (돌리기 버튼) */
@@ -652,11 +741,13 @@ export class Atelier3DView {
     const kind = propKind(id)!;
     // 돌리면 벽에 닿아 자리가 밀릴 수 있다: 밀린 자리에서도 다른 가구와 겹치면 돌리지 않는다
     const fit = clampProp(kind, now.x, now.z, turn);
-    if (!propOverlaps(kind, id, now.x, now.z, now.r, this.room.obstacles) && propOverlaps(kind, id, fit.x, fit.z, turn, this.room.obstacles)) {
+    const floor = !this.parentOf.has(id);
+    if (floor && !propOverlaps(kind, id, now.x, now.z, now.r, this.room.obstacles) && propOverlaps(kind, id, fit.x, fit.z, turn, this.room.obstacles)) {
       this.events.onPropBlocked?.('옆 가구와 겹쳐서 돌릴 수 없어요. 조금 옮긴 뒤에 돌려 보세요');
       return;
     }
     this.room.moveProp(id, now.x, now.z, turn);
+    for (const child of this.carryChildren(id, now)) this.saveProp(child);
     this.shadowDirty = true;
     this.selectedTop = this.propTop(id);
     this.saveProp(id);
@@ -667,10 +758,19 @@ export class Atelier3DView {
     const id = this.selectedProp;
     if (!id || !canRemoveProp(id)) return;
     if (!this.removeArmed) {
+      if (this.events.canRemoveProps?.() === false) return;
       this.setRemoveArmed(true);
       return;
     }
     this.selectProp(null);
+    // 위에 올려 둔 물건은 그 자리 바닥으로 내린다
+    for (const [child, parent] of [...this.parentOf]) {
+      if (parent !== id) continue;
+      this.setParent(child, null);
+      this.saveProp(child);
+    }
+    // 올려 둔 물건을 치우면 올림도 푼다
+    this.parentOf.delete(id);
     if (isPropCopy(id)) {
       // 복사본은 아예 지운다
       this.room.removePropCopy(id);
@@ -829,7 +929,8 @@ export class Atelier3DView {
     const round = (v: number) => Math.round(v * 1000) / 1000;
     const turn = round(at.r);
     const off = isLampProp(id) && !this.room.isPropLightOn(id);
-    this.props = { ...this.props, [id]: { x: round(at.x), z: round(at.z), ...(turn ? { r: turn } : {}), ...(off ? { off: true as const } : {}) } };
+    const on = this.parentOf.get(id);
+    this.props = { ...this.props, [id]: { x: round(at.x), z: round(at.z), ...(turn ? { r: turn } : {}), ...(off ? { off: true as const } : {}), ...(on ? { on } : {}) } };
     this.events.onPropsChange?.(this.props);
   }
 
@@ -1181,7 +1282,10 @@ export class Atelier3DView {
       if (ground) {
         const to = this.freePropPlace(prop.id, ground.x, ground.z);
         if (to) {
+          const before = this.room.propPosition(prop.id);
           this.room.moveProp(prop.id, to.x, to.z);
+          if ((this.parentOf.get(prop.id) ?? null) !== to.on) this.setParent(prop.id, to.on);
+          this.carryChildren(prop.id, before);
           this.shadowDirty = true;
         }
       }
