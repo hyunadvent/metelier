@@ -119,11 +119,11 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
               saveDecor(next);
               return next;
             }),
-          onPropTap: () => {
-            // 처음 한 번만 알려 준다
-            if (propTipShown.current) return;
+          onPropSelect: (id) => {
+            // 처음 고를 때 한 번만 알려 준다
+            if (!id || propTipShown.current) return;
             propTipShown.current = true;
-            setToast('톡 누르면 돌아가고, 누른 채 끌면 옮겨져요');
+            setToast('한 번 더 누르면 돌아가고, 누른 채 끌면 옮겨져요');
           },
           onPaletteSpot: () => setPaletteOpen(true),
           onGalleryWall: () => setWallPickerOpen(true),

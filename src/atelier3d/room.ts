@@ -102,7 +102,7 @@ export interface AtelierRoom extends WalkArea {
   propPosition(id: PropId): { x: number; z: number; r: number };
   /** 옮길 수 있는 물건들 (누른 곳 찾기에 쓴다). 물건마다 userData.propId 가 있다. */
   propObjects: THREE.Object3D[];
-  /** 고른 물건을 살짝 들어 올려 보여 준다. null 이면 내려놓는다. */
+  /** 고른 물건을 살짝 들어 올리고 바닥에 고리를 둘러 보여 준다. null 이면 내려놓는다. */
   highlightProp(id: PropId | null): void;
   /** 벽에 건 그림을 옮긴다. 벽 밖으로 나가지 않게 고친 자리를 돌려준다. */
   moveWallPicture(id: string, z: number, y: number): { z: number; y: number } | null;
@@ -1220,6 +1220,13 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     return { x: at.x, z: at.z, r: PROP_INFO[id].radius, propId: id };
   });
   let liftedProp: PropId | null = null;
+  // 고른 물건 아래에 깔리는 고리 (숨 쉬듯 커졌다 작아진다)
+  const ringMat = noOutline(keep(new THREE.MeshBasicMaterial({ color: 0xff8fb8, transparent: true, opacity: 0.85, depthWrite: false })));
+  const selectRing = new THREE.Mesh(keep(new THREE.RingGeometry(0.86, 1, 48)), ringMat);
+  selectRing.rotation.x = -Math.PI / 2;
+  selectRing.renderOrder = 2;
+  selectRing.visible = false;
+  let ringSize = 1;
 
   // 의자와 방석은 앉는 자리다: 옮기면 앉으러 가는 곳과 앉는 곳도 따라간다.
   const paintSeat: Seat = {
@@ -1284,9 +1291,19 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
         if (g) g.position.y = 0;
       }
       liftedProp = id;
+      selectRing.removeFromParent();
+      selectRing.visible = false;
       if (id) {
         const g = propGroups.get(id);
-        if (g) g.position.y = 0.06;
+        if (g) {
+          g.position.y = 0.06;
+          // 들어 올린 만큼 내려서 바닥에 붙인다
+          selectRing.position.set(0, 0.03 - 0.06, 0);
+          ringSize = PROP_INFO[id].radius * 1.25;
+          selectRing.scale.setScalar(ringSize);
+          selectRing.visible = true;
+          g.add(selectRing);
+        }
       }
     },
     bounds: { minX: -3.55, maxX: 3.55, minZ: -2.35, maxZ: front - 0.45 },
@@ -1373,6 +1390,10 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     },
     update(dt: number) {
       time += dt;
+      if (selectRing.visible) {
+        selectRing.scale.setScalar(ringSize * (1 + Math.sin(time * 5) * 0.05));
+        ringMat.opacity = 0.65 + Math.sin(time * 5) * 0.2;
+      }
       // 꽃잎이 흔들리며 떨어지고, 땅에 닿으면 위에서 다시 내려온다
       for (let k = 0; k < PETALS; k++) {
         const phase = petalSeed[k * 2];

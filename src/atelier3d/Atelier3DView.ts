@@ -116,8 +116,10 @@ export interface Atelier3DEvents {
   canMoveProps?(): boolean;
   /** 물건을 옮겼을 때: 옮긴 물건들의 자리. 저장은 받는 쪽이 한다. */
   onPropsChange?(props: Partial<Record<PropId, PropPlace>>): void;
-  /** 물건을 끌지 않고 톡 눌렀을 때 (물건은 조금 돌아간다. 옮기는 법을 알려 준다) */
+  /** 고른 물건을 한 번 더 톡 눌렀을 때 (물건은 조금 돌아간다) */
   onPropTap?(id: PropId): void;
+  /** 물건을 고르거나(톡 눌렀을 때) 고른 것을 풀었을 때 */
+  onPropSelect?(id: PropId | null): void;
   /** 벽에 건 그림을 고르거나(눌렀거나 옮겼을 때) 고른 것을 풀었을 때 */
   onWallPictureSelect(id: string | null): void;
   /** 벽 그림이 바뀌었을 때 (걸기, 옮기기, 치우기). 저장은 받는 쪽이 한다. */
@@ -198,6 +200,8 @@ export class Atelier3DView {
   /** 옮긴 물건들의 자리 (decor.props) */
   private props: Partial<Record<PropId, PropPlace>> = {};
   /** 물건을 끌고 있는 중. offset 은 누른 바닥 점과 물건 가운데의 차이 */
+  /** 고른 물건: 한 번 더 누르면 돌아가고, 누른 채 끌면 옮겨진다 */
+  private selectedProp: PropId | null = null;
   private propDrag: { pointer: number; id: PropId; x: number; y: number; moved: boolean; offset: { x: number; z: number } } | null = null;
   private readonly wallImages = new WallImageCache();
   private readonly raycaster = new THREE.Raycaster();
@@ -508,7 +512,6 @@ export class Atelier3DView {
     const p = this.propDrag;
     if (!p) return;
     this.propDrag = null;
-    this.room.highlightProp(null);
     this.shadowDirty = true;
     if (!p.moved) {
       // 톡 누르면 조금 돌린다
@@ -597,6 +600,7 @@ export class Atelier3DView {
   /** 활동 자리로 걸어가서 앉는다. then 은 앉은 뒤에 이어서 할 일 */
   private goSit(activity: Activity, then?: () => void): void {
     if (this.activity === activity) return;
+    this.selectProp(null);
     this.walkTo(this.room.seats[activity].approach, () => {
       this.sitDown(activity);
       then?.();
@@ -691,12 +695,10 @@ export class Atelier3DView {
       return;
     }
     if (this.drag || this.pictureDrag || this.propDrag || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    // 옮길 수 있는 물건을 누르면 둘러보기 대신 물건을 바닥 위로 끈다
-    let prop = this.propUnder(e.clientX, e.clientY);
-    // 앉아 있는 의자·방석은 옮기지 않는다
-    if ((prop === 'stool' && this.activity === 'paint') || (prop === 'pouf' && this.activity === 'read')) prop = null;
-    const ground = prop ? this.groundAt(e.clientX, e.clientY) : null;
-    if (prop && ground && this.events.canMoveProps?.() !== false) {
+    // 고른 물건을 누르면 둘러보기 대신 물건을 바닥 위로 끈다 (고르지 않은 물건은 톡 눌러 먼저 고른다)
+    const prop = this.movablePropAt(e.clientX, e.clientY);
+    const ground = prop && prop === this.selectedProp ? this.groundAt(e.clientX, e.clientY) : null;
+    if (prop && ground) {
       const at = this.room.propPosition(prop);
       this.propDrag = { pointer: e.pointerId, id: prop, x: e.clientX, y: e.clientY, moved: false, offset: { x: ground.x - at.x, z: ground.z - at.z } };
       try {
@@ -706,7 +708,6 @@ export class Atelier3DView {
       }
       return;
     }
-    if (prop) return;
     // 벽 그림을 누르면 둘러보기 대신 그림을 끈다
     const picture = this.wallPictureUnder(e.clientX, e.clientY);
     const rect = picture ? this.room.wallPictureRect(picture) : null;
@@ -831,10 +832,7 @@ export class Atelier3DView {
     const prop = this.propDrag;
     if (prop && e.pointerId === prop.pointer) {
       if (!prop.moved && Math.hypot(e.clientX - prop.x, e.clientY - prop.y) < DRAG_THRESHOLD) return;
-      if (!prop.moved) {
-        prop.moved = true;
-        this.room.highlightProp(prop.id);
-      }
+      prop.moved = true;
       const ground = this.groundAt(e.clientX, e.clientY);
       if (ground) {
         this.room.moveProp(prop.id, ground.x - prop.offset.x, ground.z - prop.offset.z);
@@ -901,9 +899,33 @@ export class Atelier3DView {
     this.tapAt(e.clientX, e.clientY);
   };
 
-  /** 끌지 않고 누른 곳: 이젤 캔버스, 캐릭터(점프), 바닥(걷기) */
+  /** 옮길 수 있는 물건 (앉아 있는 의자·방석은 빼고) */
+  private movablePropAt(clientX: number, clientY: number): PropId | null {
+    const prop = this.propUnder(clientX, clientY);
+    if ((prop === 'stool' && this.activity === 'paint') || (prop === 'pouf' && this.activity === 'read')) return null;
+    return prop;
+  }
+
+  /** 물건을 고른다 (null 이면 푼다) */
+  private selectProp(id: PropId | null): void {
+    if (this.selectedProp === id) return;
+    this.selectedProp = id;
+    this.room.highlightProp(id);
+    this.shadowDirty = true;
+    this.events.onPropSelect?.(id);
+  }
+
+  /** 끌지 않고 누른 곳: 물건(고르기), 이젤 캔버스, 캐릭터(점프), 바닥(걷기) */
   private tapAt(clientX: number, clientY: number): void {
     const e = { clientX, clientY };
+    // 물건을 톡 누르면 고른다 (고른 물건을 누르면 끌기 쪽에서 돌린다). 로그인해야 고를 수 있다.
+    const prop = this.movablePropAt(clientX, clientY);
+    if (prop) {
+      if (this.events.canMoveProps?.() !== false) this.selectProp(prop);
+      return;
+    }
+    // 다른 곳을 누르면 고른 물건을 푼다
+    this.selectProp(null);
     // 이젤 캔버스를 누르면: 올라 있는 그림을 이어서 칠하고, 비어 있으면 그림을 고른다
     if (this.isBoardAt(e.clientX, e.clientY)) {
       this.openEasel(this.easelPaintingId);
