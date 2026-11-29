@@ -93,10 +93,15 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   /** 뒤로 가기를 두 번째 눌렀을 때 화실로 갈지 묻는 창 */
   const [askExit, setAskExit] = useState(false);
   const firstBack = useRef<number | null>(null);
-  /** 이 화면을 열 때의 횟수: 그 전에 누른 것(화실에서 등)은 세지 않는다 */
-  const backBaseline = useRef(backPresses);
+  /**
+   * 마지막으로 본 뒤로 가기 횟수. 처음 값은 이 화면을 열 때의 횟수라, 그 전에 누른 것(화실에서 등)은 세지 않는다.
+   * 횟수가 실제로 늘었을 때만 반응한다: onExit 처럼 다시 그릴 때마다 새로 만들어지는 값 때문에 이 효과가 다시 돌아도
+   * 창이 뜨지 않게 (색을 바꿔 저장하면 화면이 다시 그려지면서 이 창이 뜨던 문제).
+   */
+  const lastBack = useRef(backPresses);
   useEffect(() => {
-    if (backPresses === backBaseline.current || !onExit) return;
+    if (backPresses === lastBack.current || !onExit) return;
+    lastBack.current = backPresses;
     if (firstBack.current === null) {
       // 처음 한 번은 넘어간다
       firstBack.current = backPresses;
