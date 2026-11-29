@@ -149,9 +149,13 @@
   color: #fff;
 }
 
+/* 액자가 많아 한 줄에 다 들어가지 않으면 여러 줄로 감싼다 (휴대폰에서 창 밖으로 빠져나가지 않게) */
 .atelier3d__frames {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
+  max-width: 100%;
 }
 
 /* 액자 고르기: 액자 색을 칠한 동그란 버튼. 가운데의 흰 네모가 그림 자리 */
@@ -500,4 +504,19 @@
 .atelier3d__wallbar-button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+@media (max-width: 520px) {
+  /* 좁은 화면: 액자 버튼을 조금 작게 해 두 줄 안에 들어가게 한다 */
+  .atelier3d__frame,
+  .atelier3d__size {
+    width: 30px;
+    height: 30px;
+  }
+  .atelier3d__frame::after {
+    inset: 7px;
+  }
+  .atelier3d__frames {
+    gap: 5px;
+  }
 }

@@ -75,8 +75,8 @@ export const WALL_SIZE_INFO: Record<WallPictureSizeKind, { label: string; short:
   large: { label: '크게', short: '대', scale: 1.4 },
 };
 
-/** 그림 벽에서 액자를 걸 수 있는 범위 (액자의 바깥 테두리 기준). 아래쪽은 바닥 소품 위, 위쪽은 천장 아래. */
-export const GALLERY_WALL = { minZ: -2.1, maxZ: 7.1, minY: 1.15, maxY: 3.1 } as const;
+/** 그림 벽에서 액자를 걸 수 있는 범위 (액자의 바깥 테두리 기준). 아래쪽은 걸레받이(높이 0.13) 바로 위, 위쪽은 천장 아래. */
+export const GALLERY_WALL = { minZ: -2.1, maxZ: 7.1, minY: 0.2, maxY: 3.1 } as const;
 /** 벽에 건 그림의 긴 변 (액자 테두리 빼고) */
 export const WALL_PICTURE_SIZE = 0.62;
 /** 액자 테두리가 그림 둘레에 더하는 폭 (양쪽 합) */
