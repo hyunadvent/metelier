@@ -566,6 +566,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
             <PainterDialog
               artworkUrl={artworkUrl}
               title={meta.title}
+              paintingId={paintingId}
               result={judgePainter(habitsRef.current?.stats ?? loadHabits(paintingId), {
                 regions: progress.total,
                 colors: meta.palette.length,

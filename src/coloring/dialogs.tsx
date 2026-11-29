@@ -1,9 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { listGallery } from '../storage/db';
 import type { PainterResult } from './habits';
-import { PAINTER_AXES } from './painterTypes';
+import { PAINTER_AXES, PAINTER_TYPES } from './painterTypes';
+import { builtinThumbnail, BUILTIN_PAINTINGS } from './builtinPaintings';
+import { ShareButtons } from '../share/ShareButtons';
+import { renderPainterCard } from '../share/cardImage';
+import { buildShareUrl, shareText, siteBase, type SharedCard } from '../share/shareLink';
+import { isTouchDevice } from '../app/device';
 
-function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
+export function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -72,8 +77,21 @@ export function CompleteDialog(props: {
 /**
  * "나는 어떤 화가?" 결과: 완성한 그림 카드 아래에 화가 유형과 설명, 그리고 네 축이 어느 쪽으로 기울었는지.
  */
-export function PainterDialog(props: { artworkUrl: string | null; title: string; result: PainterResult; onClose(): void; onGallery(): void }) {
+export function PainterDialog(props: {
+  artworkUrl: string | null;
+  title: string;
+  /** 공유 링크에 담을 그림 이름 (사진으로 만든 그림이면 담지 않는다) */
+  paintingId: string;
+  result: PainterResult;
+  onClose(): void;
+  onGallery(): void;
+}) {
   const { type, axes } = props.result;
+  const url = buildShareUrl(siteBase(), type.code, props.paintingId);
+  const makeCard = async () => {
+    const artwork = props.artworkUrl ? await (await fetch(props.artworkUrl)).blob() : null;
+    return renderPainterCard({ artwork, title: props.title, type, site: siteBase() });
+  };
   return (
     <Dialog title="나는 어떤 화가?" onClose={props.onClose}>
       <div className="painter-card" data-testid="painter-card" data-type={type.code}>
@@ -103,12 +121,43 @@ export function PainterDialog(props: { artworkUrl: string | null; title: string;
           );
         })}
       </ul>
+      <ShareButtons makeCard={makeCard} text={shareText(type.code)} url={url} touch={isTouchDevice()} />
       <div className="dialog__actions">
         <button className="button" onClick={props.onClose}>
           닫기
         </button>
         <button className="button button--primary" onClick={props.onGallery}>
           갤러리 보기
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * 공유 링크를 열었을 때: 친구의 화가 유형을 보여 주고 "나도 칠해 보기" 로 이끈다.
+ */
+export function SharedCardDialog(props: { shared: SharedCard; onPlay(paintingId: string | null): void; onClose(): void }) {
+  const type = PAINTER_TYPES[props.shared.code];
+  const painting = BUILTIN_PAINTINGS.find((p) => p.id === props.shared.painting) ?? null;
+  return (
+    <Dialog title="친구는 어떤 화가일까요?" onClose={props.onClose}>
+      <div className="painter-card" data-testid="shared-card" data-type={type.code}>
+        {painting && <img className="painter-card__art" src={builtinThumbnail(painting.id)} alt={`${painting.title} 완성 예시`} />}
+        {painting && <p className="painter-card__title">친구가 칠한 그림 「{painting.title}」</p>}
+        <p className="painter-card__name">
+          <span className="painter-card__code">{type.code}</span> {type.name}
+        </p>
+        <p className="painter-card__text">{type.description}</p>
+        <p className="painter-card__who">누가 있나? : {type.who}</p>
+      </div>
+      <p className="dialog__text">색칠하는 습관으로 16가지 화가 가운데 나는 어떤 화가인지 알려 줘요.</p>
+      <div className="dialog__actions">
+        <button className="button" onClick={props.onClose}>
+          화실 둘러보기
+        </button>
+        <button className="button button--primary" data-testid="shared-play" onClick={() => props.onPlay(painting?.id ?? null)}>
+          🎨 나도 칠해 보기
         </button>
       </div>
     </Dialog>

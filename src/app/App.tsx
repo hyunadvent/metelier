@@ -6,7 +6,8 @@ import { useAuth } from '../auth/AuthContext';
 import { SaveLoginPrompt } from '../auth/SaveLoginPrompt';
 import { useSync } from '../sync/SyncContext';
 import { ColoringScreen } from '../coloring/ColoringScreen';
-import { ConfirmDialog } from '../coloring/dialogs';
+import { ConfirmDialog, SharedCardDialog } from '../coloring/dialogs';
+import { parseShare } from '../share/shareLink';
 import { useBackGuard } from './useBackGuard';
 
 const DEFAULT_PAINTING = 'hill-house';
@@ -37,6 +38,16 @@ export function App() {
   // 색칠을 하다가 돌아오면 의자에 앉은 채로 화실이 열린다.
   const [returning, setReturning] = useState(false);
   const [paintingId, setPaintingId] = useState(launch.painting ?? DEFAULT_PAINTING);
+  /** 공유 링크(?card=...)로 들어왔으면 친구의 화가 카드 */
+  const [shared, setShared] = useState(() => parseShare(location.search));
+  const closeShared = () => {
+    setShared(null);
+    // 새로 고침해도 다시 뜨지 않게 주소에서 지운다
+    const url = new URL(location.href);
+    url.searchParams.delete('card');
+    url.searchParams.delete('p');
+    history.replaceState(history.state, '', url.toString());
+  };
   /** 화실에서 뒤로 가기를 눌렀을 때 묻는 창 */
   const [confirmLeave, setConfirmLeave] = useState(false);
   // 뒤로 가기: 화실에서는 정말 나갈지 묻고, 색칠 중에는 무시한다 (실수로 그림을 그리다 나가지 않게)
@@ -106,6 +117,16 @@ export function App() {
         <Atelier3DScreen startSeated={returning} onStartColoring={startColoring} />
       )}
       {leaveDialog}
+      {shared && (
+        <SharedCardDialog
+          shared={shared}
+          onClose={closeShared}
+          onPlay={(id) => {
+            closeShared();
+            startColoring(id ?? DEFAULT_PAINTING);
+          }}
+        />
+      )}
     </>
   );
 }

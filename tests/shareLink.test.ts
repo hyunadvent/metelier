@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { buildShareUrl, parseShare, shareText } from '../src/share/shareLink';
+
+const BASE = 'https://hyunadvent.github.io/metelier/';
+
+describe('공유 링크', () => {
+  it('결과와 그림 이름을 주소에 담고 다시 읽는다', () => {
+    const url = buildShareUrl(BASE, 'INFJ', 'duck-pond');
+    expect(url).toBe('https://hyunadvent.github.io/metelier/?card=INFJ&p=duck-pond');
+    expect(parseShare(new URL(url).search)).toEqual({ code: 'INFJ', painting: 'duck-pond' });
+  });
+
+  it('사진으로 만든 그림은 그림 이름을 담지 않는다', () => {
+    const url = buildShareUrl(BASE, 'ENFP', 'photo-abc123');
+    expect(url).toBe('https://hyunadvent.github.io/metelier/?card=ENFP');
+    expect(parseShare('?card=ENFP&p=photo-abc123')).toEqual({ code: 'ENFP', painting: null });
+  });
+
+  it('모르는 유형이나 이상한 값은 무시한다', () => {
+    expect(parseShare('?card=ABCD')).toBeNull();
+    expect(parseShare('?painting=hill-house')).toBeNull();
+    expect(parseShare('?card=infj')).toEqual({ code: 'INFJ', painting: null });
+  });
+
+  it('함께 보내는 문구에 유형 이름이 들어간다', () => {
+    expect(shareText('INFJ')).toContain('19세기 낭만주의 화가');
+  });
+});

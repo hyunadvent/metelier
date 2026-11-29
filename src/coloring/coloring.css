@@ -898,3 +898,53 @@ button.pill {
   border-radius: 999px;
   background: #b388eb;
 }
+
+/* ── 카드 공유 ─────────────────────────────── */
+.share {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.share__main {
+  width: 100%;
+}
+
+.share__row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.share__row .button {
+  padding-left: 6px;
+  padding-right: 6px;
+  font-size: 14px;
+}
+
+.share__hint,
+.share__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #7a5c45;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.share__note {
+  font-weight: 700;
+  color: #5b3d8a;
+}
+
+.share__link {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 2px solid #ecd9c2;
+  font-family: inherit;
+  font-size: 13px;
+  color: #4a382b;
+  background: #fff;
+}
