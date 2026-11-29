@@ -310,6 +310,8 @@ export function Brush({ view, palette, tool, onDip, onEmptyStroke, onPaint, cue 
     const d = drag.current;
     if (phase === 'down') {
       if (d.mode !== 'idle') return false;
+      // 이미 다 칠한 칸(지우개는 아직 칠하지 않은 칸)이나 선 위를 누르면 붓은 그대로 두고 그림을 옮긴다
+      if (tool !== null && !view.canPaintAt(clientX, clientY, tool === 'eraser')) return false;
       moveTo(clientX, clientY);
       // 깨끗한 붓이면 붓만 옮기고, 그 손가락으로는 화면을 옮길 수 있게 둔다
       if (tool === null) return false;

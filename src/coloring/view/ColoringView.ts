@@ -457,6 +457,17 @@ export class ColoringView {
       .fill({ color: 0x5b4636, alpha: 0.18 });
   }
 
+  /**
+   * 화면의 한 점을 눌렀을 때 칠할 만한 곳인가.
+   * 칠하기: 아직 다 칠하지 않은 칸. 지우개: 조금이라도 칠한 칸. 선 위나 그림 밖은 아니다.
+   */
+  canPaintAt(clientX: number, clientY: number, erase: boolean): boolean {
+    const p = this.toWorld(clientX, clientY);
+    const region = this.engine.regionAt(p.x, p.y);
+    if (region === 0) return false;
+    return erase ? this.engine.coverage(region) > 0 : !this.engine.isFilled(region);
+  }
+
   private toWorld(clientX: number, clientY: number): { x: number; y: number } {
     const rect = this.app.canvas.getBoundingClientRect();
     return {
