@@ -17,7 +17,7 @@ import { listStoredPaintings, type StoredPaintingSummary } from '../storage/db';
 import { BUILTIN_PAINTINGS } from '../coloring/builtinPaintings';
 import { ConfirmDialog } from '../coloring/dialogs';
 import { AtelierMenu } from './AtelierMenu';
-import { FurnitureDialog } from './FurnitureDialog';
+import { FURNITURE_IDS, FurnitureDialog } from './FurnitureDialog';
 import type { PropId } from './decor';
 import '../atelier/atelier.css';
 import './atelier3d.css';
@@ -265,7 +265,14 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
           onResetLayout={() => setAskResetLayout(true)}
         />
       </header>
-      {furnitureOpen && <FurnitureDialog decor={decor} onPick={addFurniture} onClose={() => setFurnitureOpen(false)} />}
+      {furnitureOpen && (
+        <FurnitureDialog
+          decor={decor}
+          images={viewRef.current?.furnitureImageUrls(FURNITURE_IDS)}
+          onPick={addFurniture}
+          onClose={() => setFurnitureOpen(false)}
+        />
+      )}
       {askResetLayout && (
         <ConfirmDialog
           title="방 배치를 초기화하시겠습니까?"

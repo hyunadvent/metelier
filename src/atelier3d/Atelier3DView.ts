@@ -228,6 +228,8 @@ export class Atelier3DView {
   /** 옮긴 물건들의 자리 (열쇠는 물건 이름이나 복사본 "crate--k3f9a") */
   private props: Partial<Record<string, PropPlace>> = {};
   /** 물건을 끌고 있는 중. offset 은 누른 바닥 점과 물건 가운데의 차이 */
+  /** 가구 추가 창에 보여 줄 가구 그림 (한 번 그려 두고 다시 쓴다) */
+  private furnitureImages: Partial<Record<PropId, string>> | null = null;
   /** 고른 물건: 한 번 더 누르면 돌아가고, 누른 채 끌면 옮겨진다 */
   private selectedProp: string | null = null;
   private propDrag: { pointer: number; id: string; x: number; y: number; moved: boolean; offset: { x: number; z: number } } | null = null;
@@ -675,6 +677,58 @@ export class Atelier3DView {
     this.saveProp(id);
     this.selectProp(id);
     return 'placed';
+  }
+
+  /**
+   * 가구 추가 창에 보여 줄 가구 그림: 실제 모형을 화실과 같은 빛과 외곽선으로 비스듬히 위에서 그린다.
+   * 처음 한 번만 그리고, 그리지 못하면 빈 모음을 돌려준다 (창은 글자 그림으로 대신한다).
+   */
+  furnitureImageUrls(kinds: readonly PropId[]): Partial<Record<PropId, string>> {
+    if (this.furnitureImages) return this.furnitureImages;
+    const out: Partial<Record<PropId, string>> = {};
+    let renderer: THREE.WebGLRenderer | null = null;
+    try {
+      const SIZE = 192;
+      renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true, alpha: true, preserveDrawingBuffer: true });
+      configureRenderer(renderer);
+      renderer.shadowMap.enabled = false;
+      renderer.setPixelRatio(1);
+      renderer.setSize(SIZE, SIZE, false);
+      renderer.setClearColor(0x000000, 0);
+      const outline = createOutline(renderer);
+      const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 60);
+      for (const kind of kinds) {
+        const model = this.room.makePropModel(kind);
+        if (!model) continue;
+        const scene = new THREE.Scene();
+        scene.add(new THREE.HemisphereLight(0xfff6e8, 0xe9c9a4, 1.25), new THREE.AmbientLight(0xfff3e4, 0.55));
+        const sun = new THREE.DirectionalLight(0xffe2b0, 2.4);
+        sun.position.set(2, 4, 3);
+        scene.add(sun, model);
+        // 모형 전체가 들어오게 비스듬히 위 앞에서 본다
+        const box = new THREE.Box3().setFromObject(model);
+        const center = box.getCenter(new THREE.Vector3());
+        const radius = box.getSize(new THREE.Vector3()).length() / 2;
+        // 감싸는 공보다 조금 당겨서 모형이 칸을 채우게 한다
+        const distance = (radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 0.78;
+        // 납작한 깔개는 위에서, 나머지는 옆모습이 보이게 조금 낮게
+        const up = kind === 'rug' ? 0.9 : 0.5;
+        camera.position.copy(center).add(new THREE.Vector3(0.75, up, 1.1).normalize().multiplyScalar(distance));
+        camera.lookAt(center);
+        // 외곽선 효과는 화면을 지우지 않고 겹쳐 그리므로 가구마다 먼저 지운다
+        renderer.autoClear = true;
+        renderer.clear();
+        outline.render(scene, camera);
+        out[kind] = renderer.domElement.toDataURL('image/png');
+      }
+    } catch (e) {
+      console.warn('가구 그림을 그리지 못했습니다.', e);
+    } finally {
+      renderer?.dispose();
+      renderer?.forceContextLoss();
+    }
+    this.furnitureImages = out;
+    return out;
   }
 
   /** 물건의 지금 자리와 각도를 알린다 (저장은 받는 쪽이 한다) */

@@ -111,6 +111,8 @@ export interface AtelierRoom extends WalkArea {
   removePropCopy(key: string): void;
   /** 지금 화실에 있는 물건들의 열쇠 (복사본 포함) */
   propKeys(): string[];
+  /** 가구 모형을 하나 따로 만든다 (화실에 놓지 않는다. 가구 추가 창의 그림을 그리는 데 쓴다). 만들 수 없는 종류면 null. */
+  makePropModel(kind: PropId): THREE.Group | null;
   /** 옮길 수 있는 물건들 (누른 곳 찾기에 쓴다). 물건마다 userData.propId 가 있다. */
   propObjects: THREE.Object3D[];
   /** 고른 물건을 살짝 들어 올리고 바닥에 고리를 둘러 보여 준다. null 이면 내려놓는다. */
@@ -1360,6 +1362,15 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     },
     propKeys() {
       return [...propGroups.keys()];
+    },
+    makePropModel(kind: PropId) {
+      const make = PROP_MAKERS[kind];
+      if (!make) return null;
+      const g = new THREE.Group();
+      make(g);
+      // 바닥 음영은 빼고 모형만 (그림의 크기를 맞출 때 음영이 끼지 않게)
+      for (const child of [...g.children]) if (child instanceof THREE.Mesh && child.material === shadeMat) child.removeFromParent();
+      return g;
     },
     propPosition(id: string) {
       const g = propGroups.get(id);

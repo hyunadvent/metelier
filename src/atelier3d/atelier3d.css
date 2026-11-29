@@ -118,6 +118,13 @@
   background: #fff1df;
 }
 
+.furniture__image {
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
 .furniture__icon {
   font-size: 30px;
   line-height: 1.1;

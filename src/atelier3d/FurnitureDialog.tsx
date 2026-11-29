@@ -16,6 +16,8 @@ export const FURNITURE_IDS = PROP_IDS.filter((id) => PROP_INFO[id].removable);
 
 interface FurnitureDialogProps {
   decor: AtelierDecor;
+  /** 가구마다 실제 모형을 그린 그림 (없으면 글자 그림으로 대신한다) */
+  images?: Partial<Record<PropId, string>>;
   /** 물건을 골랐을 때: 캐릭터 가까이에 놓는다 */
   onPick(id: PropId): void;
   onClose(): void;
@@ -28,7 +30,7 @@ export function furnitureCount(decor: AtelierDecor, kind: PropId): number {
 }
 
 /** 가구 추가: 쓰임이 없는 물건을 골라 캐릭터 옆에 하나 더 놓는다 */
-export function FurnitureDialog({ decor, onPick, onClose }: FurnitureDialogProps) {
+export function FurnitureDialog({ decor, images = {}, onPick, onClose }: FurnitureDialogProps) {
   return (
     <Dialog title="가구 추가" onClose={onClose}>
       <p className="dialog__text">고른 가구를 캐릭터 옆에 하나 더 놓아요.</p>
@@ -44,9 +46,13 @@ export function FurnitureDialog({ decor, onPick, onClose }: FurnitureDialogProps
               data-testid={`furniture-${id}`}
               onClick={() => onPick(id)}
             >
-              <span className="furniture__icon" aria-hidden="true">
-                {ICONS[id] ?? '🪑'}
-              </span>
+              {images[id] ? (
+                <img className="furniture__image" src={images[id]} alt="" aria-hidden="true" draggable={false} />
+              ) : (
+                <span className="furniture__icon" aria-hidden="true">
+                  {ICONS[id] ?? '🪑'}
+                </span>
+              )}
               {PROP_INFO[id].label}
               <span className="furniture__state">{gone ? '화실에 없음' : `화실에 ${count}개`}</span>
             </button>
