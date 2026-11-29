@@ -48,8 +48,8 @@ export interface WallPictureView {
   image: WallImage;
 }
 
-/** 캐릭터가 자리를 잡고 하는 활동: 그림 그리기, 차 마시기, 책 읽기 */
-export type Activity = 'paint' | 'tea' | 'read';
+/** 캐릭터가 자리를 잡고 하는 활동: 그림 그리기, 차 마시기, 책 읽기, 가구 추가로 놓은 의자·소파에서 쉬기 */
+export type Activity = 'paint' | 'tea' | 'read' | 'rest';
 
 /** 활동을 하는 자리 */
 export interface Seat {
@@ -1624,6 +1624,8 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   const paintSeat: Seat = { approach: { x: 0, z: 0 }, seat: new THREE.Vector3(0, 0.6, 0), heading: 0 };
   const teaSeat: Seat = { approach: { x: 0, z: 0 }, seat: new THREE.Vector3(0, 0.11, 0), heading: Math.PI };
   const readSeat: Seat = { approach: { x: 0, z: 0 }, seat: new THREE.Vector3(0, 0.29, 0), heading: 0 };
+  /** 쉬는 자리: 앉을 가구를 고를 때마다 화면 쪽에서 채운다 */
+  const restSeat: Seat = { approach: { x: 0, z: 0 }, seat: new THREE.Vector3(0, 0.45, 0), heading: 0 };
   const bookshelfFront = { x: 0, z: 0 };
   /** 물건마다 따라가는 표시: 물건 안쪽 좌표 (x, 높이, z) */
   const tiedSpots: { id: PropId; local: [number, number, number]; spot: THREE.Vector3 }[] = [
@@ -1770,6 +1772,8 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     entry: { x: DOOR_X, z: front - 0.55 },
     spawn: { x: 1.3, z: 1.25 },
     seats: {
+      // 가구 추가로 놓은 의자·소파·빈백 (앉을 때 정한다)
+      rest: restSeat,
       // 이젤 앞 의자: 캔버스를 바라본다
       paint: paintSeat,
       // 창가 방석: 찻상 너머 창밖을 바라본다

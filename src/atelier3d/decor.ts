@@ -236,6 +236,15 @@ export interface PropInfo {
   copyable?: boolean;
   /** 가구 추가 창의 갈래 */
   group?: 'furniture' | 'plant' | 'small';
+  /** 앉을 수 있는 가구 (가구 추가로 놓은 것): 물건 안쪽 좌표의 앉는 자리와 높이, 자세 */
+  seat?: PropSeat;
+}
+/** 앉는 자리: 물건 안쪽 좌표 (x, z), 엉덩이 높이 y. lounge 면 살짝 누워 기댄다. 앞(+z)을 보고 앉는다. */
+export interface PropSeat {
+  x: number;
+  z: number;
+  y: number;
+  pose: 'rest' | 'lounge';
 }
 const ROUND = (r: number): PropCircle[] => [{ x: 0, z: 0, r }];
 /** 가구 추가로만 놓는 것: 늘 늘릴 수 있고, 처음 자리는 없다 */
@@ -249,8 +258,8 @@ export const PROP_INFO: Record<PropKind, PropInfo> = {
   crate: { label: '나무 상자', home: { x: -3.5, z: 1.85 }, half: [0.36, 0.26], circles: ROUND(0.5), removable: true, copyable: true, group: 'small' },
   basket: { label: '바구니', home: { x: -2.45, z: -1.55 }, half: [0.32, 0.32], circles: ROUND(0.42), removable: true, copyable: true, group: 'small' },
   // 이젤(-0.35, -1.55, 0.24 돌림) 정면으로 1.32 앞
-  stool: { label: '의자', home: { x: -0.35 + Math.sin(0.24) * 1.32, z: -1.55 + Math.cos(0.24) * 1.32 }, half: [0.33, 0.33], circles: ROUND(0.42), copyable: true, group: 'furniture' },
-  pouf: { label: '방석', home: { x: 2.95, z: 0.35 }, half: [0.47, 0.47], circles: ROUND(0.5), copyable: true, group: 'furniture' },
+  stool: { label: '의자', home: { x: -0.35 + Math.sin(0.24) * 1.32, z: -1.55 + Math.cos(0.24) * 1.32 }, half: [0.33, 0.33], circles: ROUND(0.42), copyable: true, group: 'furniture', seat: { x: 0, z: 0, y: 0.6, pose: 'rest' } },
+  pouf: { label: '방석', home: { x: 2.95, z: 0.35 }, half: [0.47, 0.47], circles: ROUND(0.5), copyable: true, group: 'furniture', seat: { x: 0, z: 0, y: 0.29, pose: 'rest' } },
   easel: { label: '이젤', home: { x: -0.35, z: -1.55 }, half: [0.7, 0.55], circles: [{ x: 0, z: -0.1, r: 0.85 }] },
   desk: {
     label: '책상',
@@ -264,7 +273,7 @@ export const PROP_INFO: Record<PropKind, PropInfo> = {
   cart: { label: '물감 수레', home: { x: 1.2, z: -2.48 }, half: [0.35, 0.24], circles: ROUND(0.5), removable: true, copyable: true, group: 'furniture' },
   'plant-stand': { label: '화분 받침대', home: { x: 0.5, z: -2.58 }, half: [0.25, 0.25], circles: ROUND(0.4) },
   'tea-table': { label: '찻상', home: { x: 2.15, z: -2.28 }, half: [0.4, 0.4], circles: ROUND(0.52) },
-  'tea-cushion': { label: '찻상 방석', home: { x: 2.15, z: -1.52 }, half: [0.35, 0.35], circles: [], copyable: true, group: 'furniture' },
+  'tea-cushion': { label: '찻상 방석', home: { x: 2.15, z: -1.52 }, half: [0.35, 0.35], circles: [], copyable: true, group: 'furniture', seat: { x: 0, z: 0, y: 0.11, pose: 'rest' } },
   bookshelf: {
     label: '책장',
     home: { x: 3.73, z: -1.65 },
@@ -282,15 +291,18 @@ export const PROP_INFO: Record<PropKind, PropInfo> = {
   'tulip-box': extra('튤립 화단', 'plant', [0.4, 0.17], ROUND(0.4)),
   'mini-tree': extra('작은 나무', 'plant', [0.32, 0.32], ROUND(0.4)),
   'floor-lamp': extra('스탠드 조명', 'furniture', [0.24, 0.24], ROUND(0.3)),
-  armchair: extra('안락의자', 'furniture', [0.46, 0.42], ROUND(0.55)),
-  sofa: extra('소파', 'furniture', [0.95, 0.42], [
-    { x: -0.5, z: 0, r: 0.5 },
-    { x: 0.5, z: 0, r: 0.5 },
-  ]),
+  armchair: { ...extra('안락의자', 'furniture', [0.46, 0.42], ROUND(0.55)), seat: { x: 0, z: 0.04, y: 0.45, pose: 'rest' } },
+  sofa: {
+    ...extra('소파', 'furniture', [0.95, 0.42], [
+      { x: -0.5, z: 0, r: 0.5 },
+      { x: 0.5, z: 0, r: 0.5 },
+    ]),
+    seat: { x: 0.42, z: 0.05, y: 0.45, pose: 'rest' },
+  },
   'side-table': extra('사이드 테이블', 'furniture', [0.3, 0.3], ROUND(0.36)),
   'book-stack': extra('책 더미', 'small', [0.22, 0.18], ROUND(0.28)),
   drawer: extra('서랍장', 'furniture', [0.46, 0.25], ROUND(0.5)),
-  'bean-bag': extra('빈백', 'furniture', [0.46, 0.46], ROUND(0.5)),
+  'bean-bag': { ...extra('빈백', 'furniture', [0.46, 0.46], ROUND(0.5)), seat: { x: 0, z: 0.1, y: 0.34, pose: 'lounge' } },
   'round-rug': { ...extra('둥근 깔개', 'furniture', [0.9, 0.9], []), holdToSelect: true },
   globe: extra('지구본', 'small', [0.2, 0.2], ROUND(0.28)),
   'canvas-stack': extra('캔버스 더미', 'small', [0.38, 0.22], ROUND(0.42)),

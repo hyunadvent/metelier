@@ -91,7 +91,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
         host,
         {
           onActivityChange: (next) => {
-            if (next === null && (lastActivity.current === 'tea' || lastActivity.current === 'read')) markRef.current('standUp');
+            if (next === null && (lastActivity.current === 'tea' || lastActivity.current === 'read' || lastActivity.current === 'rest')) markRef.current('standUp');
             lastActivity.current = next;
             setActivity(next);
           },

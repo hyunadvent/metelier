@@ -2,10 +2,13 @@ import * as THREE from 'three';
 import { lathe, smoothProfile } from './shapes';
 
 /** 자세: 서 있기, 걷기, 앉기, 앉아서 차 마시기, 앉아서 책 읽기 */
-export type Pose3D = 'idle' | 'walk' | 'sit' | 'tea' | 'read';
+/** rest: 의자·소파에 앉아 쉬기, lounge: 빈백에 살짝 누워 기대기 */
+export type Pose3D = 'idle' | 'walk' | 'sit' | 'tea' | 'read' | 'rest' | 'lounge';
 
 /** 팔을 벌린 각도 (어깨의 z 축 회전) */
 const ARM_SPREAD = 0.32;
+/** 빈백에 기대어 누울 때 몸을 뒤로 젖히는 각도 */
+const LOUNGE_LEAN = 0.85;
 
 /** 엉덩이 높이 (모델 단위). 앉을 때 이 높이가 의자 위에 온다. */
 const HIP = 0.4;
@@ -18,6 +21,8 @@ const SCALE = 0.72;
  */
 export class Character3D {
   readonly group = new THREE.Group();
+  /** 몸 전체 (기대어 누울 때 엉덩이를 축으로 뒤로 젖힌다) */
+  private readonly model = new THREE.Group();
   private readonly upper = new THREE.Group();
   private readonly head = new THREE.Group();
   private readonly legs: THREE.Group[] = [];
@@ -53,7 +58,7 @@ export class Character3D {
     const pink = mat(0xf48fb1);
     const white = mat(0xffffff, 0.3);
 
-    const model = new THREE.Group();
+    const model = this.model;
     model.scale.setScalar(SCALE);
     this.group.add(model);
 
@@ -182,7 +187,7 @@ export class Character3D {
 
   setPose(pose: Pose3D): void {
     this.pose = pose;
-    const sitting = pose === 'sit' || pose === 'tea' || pose === 'read';
+    const sitting = pose === 'sit' || pose === 'tea' || pose === 'read' || pose === 'rest' || pose === 'lounge';
     // 앉으면 다리를 앞으로 뻗고 손을 무릎 쪽에 둔다.
     this.legs.forEach((leg) => (leg.rotation.x = sitting ? -Math.PI / 2 : 0));
     this.arms.forEach((arm, k) => {
@@ -190,6 +195,18 @@ export class Character3D {
       // 책을 읽을 때는 두 팔을 몸 앞으로 모은다
       arm.rotation.z = (k === 1 ? 1 : -1) * (pose === 'read' ? -0.12 : ARM_SPREAD);
     });
+    // 빈백에 기댈 때: 엉덩이를 축으로 몸을 뒤로 젖히고, 다리는 조금 들고, 두 손은 머리 뒤로
+    const lean = pose === 'lounge' ? LOUNGE_LEAN : 0;
+    const hip = HIP * SCALE;
+    this.model.rotation.x = -lean;
+    this.model.position.set(0, hip - hip * Math.cos(lean), hip * Math.sin(lean));
+    if (pose === 'lounge') {
+      this.legs.forEach((leg) => (leg.rotation.x = -Math.PI / 2 + lean * 0.55));
+      this.arms.forEach((arm, k) => {
+        arm.rotation.x = -2.75;
+        arm.rotation.z = (k === 1 ? 1 : -1) * 0.55;
+      });
+    }
     this.cup.visible = pose === 'tea';
     this.book.visible = pose === 'read';
     this.upper.position.y = 0;
@@ -245,6 +262,21 @@ export class Character3D {
       this.head.rotation.z = (1 - sip) * Math.sin(t * 0.5) * 0.04;
       this.upper.position.y = Math.sin(t * 2.2) * 0.006;
       this.ears.forEach((ear, k) => (ear.rotation.x = Math.sin(t * 1.1 + k) * 0.05));
+    } else if (this.pose === 'lounge') {
+      // 기대어 쉬며 천천히 숨 쉬고, 가끔 발끝을 까딱인다
+      this.upper.position.y = Math.sin(t * 1.6) * 0.01;
+      this.head.rotation.x = 0.35 + Math.sin(t * 0.4) * 0.04;
+      this.head.rotation.z = Math.sin(t * 0.5) * 0.06;
+      const tap = Math.max(0, Math.sin(t * 1.4)) ** 3 * 0.12;
+      this.legs[0].rotation.x = -Math.PI / 2 + LOUNGE_LEAN * 0.55 - tap;
+      this.ears.forEach((ear, k) => (ear.rotation.x = 0.2 + Math.sin(t * 0.9 + k) * 0.05));
+    } else if (this.pose === 'rest') {
+      // 손을 무릎에 얹고 쉬며, 다리를 번갈아 살랑살랑 흔든다
+      this.upper.position.y = Math.sin(t * 2.2) * 0.006;
+      this.head.rotation.z = Math.sin(t * 0.7) * 0.05;
+      this.legs[0].rotation.x = -Math.PI / 2 + Math.sin(t * 2.4) * 0.08;
+      this.legs[1].rotation.x = -Math.PI / 2 - Math.sin(t * 2.4) * 0.08;
+      this.ears.forEach((ear, k) => (ear.rotation.x = Math.sin(t * 1.3 + k) * 0.05));
     } else if (this.pose === 'read') {
       // 고개를 숙여 책을 보고, 6초마다 책장을 넘긴다
       const cycle = t % 6;

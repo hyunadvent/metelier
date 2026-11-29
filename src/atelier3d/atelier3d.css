@@ -169,6 +169,16 @@
   color: #e0608f;
 }
 
+/* 고른 의자·소파 위의 앉기 버튼 */
+.atelier3d__sit {
+  display: grid;
+  place-items: center;
+  border-color: #f4a24c;
+  color: #b76a1f;
+  font-size: 14px;
+  font-weight: 800;
+}
+
 /* 고른 물건 위의 치우기 버튼: 한 번 누르면 빨개진다 */
 .atelier3d__remove {
   display: grid;

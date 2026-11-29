@@ -5,6 +5,7 @@ import {
   findFreeSpot,
   loadDecor,
   findPropSpot,
+  propLocalToRoom,
   MAX_WALL_PICTURES,
   normalizeTurn,
   isPropCopy,
@@ -71,7 +72,7 @@ const TOUCH_LOOK = { azimuth: 0.00624, polar: 0.00504 };
 /** 책장 앞에서 책을 고르는 시간 (초) */
 const BROWSE_TIME = 0.9;
 /** 활동마다 앉은 자세와, 그 자리를 가리키는 표시 */
-const ACTIVITY_POSE: Record<Activity, Pose3D> = { paint: 'sit', tea: 'tea', read: 'read' };
+const ACTIVITY_POSE: Record<Activity, Pose3D> = { paint: 'sit', tea: 'tea', read: 'read', rest: 'rest' };
 /**
  * 활동을 시작하면 카메라가 옮겨 가는 시점. 일어나면 활동 전의 시점으로 돌아간다.
  * 그림 그리기는 정해 둔 시점이 없어 보던 그대로 둔다.
@@ -89,8 +90,12 @@ function canRemoveProp(id: string): boolean {
   return isPropCopy(id) || PROP_INFO[propKind(id)!].removable === true;
 }
 /** 활동하는 동안 쓰고 있어 옮기지 않는 물건 */
-const IN_USE: Record<Activity, PropId[]> = { paint: ['stool', 'easel'], tea: ['tea-cushion', 'tea-table'], read: ['pouf', 'bookshelf'] };
-const ACTIVITY_SPOT: Record<Activity, Hotspot3DId> = { paint: 'stool', tea: 'window', read: 'bookshelf' };
+const IN_USE: Record<Activity, PropId[]> = { paint: ['stool', 'easel'], tea: ['tea-cushion', 'tea-table'], read: ['pouf', 'bookshelf'], rest: [] };
+const ACTIVITY_SPOT: Partial<Record<Activity, Hotspot3DId>> = { paint: 'stool', tea: 'window', read: 'bookshelf' };
+/** 앉기 버튼을 보여 줄 물건: 가구 추가로 놓은 앉을 수 있는 가구 (원래 의자·방석은 활동 표시로 앉는다) */
+function canSitOnProp(id: string): boolean {
+  return isPropCopy(id) && PROP_INFO[propKind(id)!].seat !== undefined;
+}
 const CAMERA = {
   minPolar: 0.95,
   maxPolar: 1.42,
@@ -183,6 +188,11 @@ export class Atelier3DView {
   private readonly removeButton = document.createElement('button');
   private removeArmed = false;
   private removeStyle = '';
+  /** 고른 물건 위에 뜨는 앉기 버튼 (앉을 수 있는 가구만) */
+  private readonly sitButton = document.createElement('button');
+  private sitStyle = '';
+  /** 쉬려고 앉은 가구 (앉아 있는 동안 옮기지 않는다) */
+  private restProp: string | null = null;
   /** 고른 벽 그림 위에 뜨는 치우기 버튼 (물건과 같이 두 번 눌러 치운다) */
   private readonly wallRemoveButton = document.createElement('button');
   private wallRemoveArmed = false;
@@ -324,6 +334,16 @@ export class Atelier3DView {
     this.removeButton.style.display = 'none';
     this.removeButton.addEventListener('click', () => this.pressRemove());
     this.spotLayer.appendChild(this.removeButton);
+    this.sitButton.className = 'atelier3d__spot atelier3d__sit';
+    this.sitButton.type = 'button';
+    this.sitButton.dataset.testid = 'prop-sit';
+    this.sitButton.setAttribute('aria-label', '앉기');
+    this.sitButton.textContent = '앉기';
+    this.sitButton.style.display = 'none';
+    this.sitButton.addEventListener('click', () => {
+      if (this.selectedProp) this.sitOnProp(this.selectedProp);
+    });
+    this.spotLayer.appendChild(this.sitButton);
     this.setRemoveArmed(false);
     this.wallRemoveButton.className = 'atelier3d__spot atelier3d__remove';
     this.wallRemoveButton.type = 'button';
@@ -364,6 +384,7 @@ export class Atelier3DView {
     this.selectProp(null);
     this.props = { ...(decor.props ?? {}) };
     // 복사본: 없어진 것은 치우고 새로 생긴 것은 놓는다
+    if (this.restProp && !decor.props?.[this.restProp]) this.standUp();
     for (const key of this.room.propKeys()) if (isPropCopy(key) && !decor.props?.[key]) this.room.removePropCopy(key);
     for (const key of propCopyKeys(decor)) this.room.addPropCopy(key);
     for (const id of this.room.propKeys()) {
@@ -845,12 +866,33 @@ export class Atelier3DView {
     if (!this.activity) return;
     this.position = { ...this.room.seats[this.activity].approach };
     this.activity = null;
+    this.restProp = null;
     if (this.cameraBefore) {
       this.cameraGoal = this.cameraBefore;
       this.cameraBefore = null;
     }
     this.character.setPose('idle');
     this.events.onActivityChange(null);
+  }
+
+  /** 가구 추가로 놓은 의자·소파·빈백으로 걸어가서 앉아 쉰다 (빈백은 살짝 누워 기댄다) */
+  private sitOnProp(id: string): void {
+    const seat = PROP_INFO[propKind(id)!].seat;
+    if (!seat) return;
+    const at = this.room.propPosition(id);
+    const spot = propLocalToRoom(at.x, at.z, at.r, seat.x, seat.z);
+    const front = propLocalToRoom(at.x, at.z, at.r, seat.x, seat.z + 0.75);
+    const rest = this.room.seats.rest;
+    rest.seat.set(spot.x, seat.y, spot.z);
+    rest.approach = clampDestination(front, this.room);
+    // 물건의 앞(+z)을 본다
+    rest.heading = at.r;
+    this.selectProp(null);
+    this.walkTo(rest.approach, () => {
+      this.restProp = id;
+      this.sitDown('rest');
+      this.character.setPose(seat.pose);
+    });
   }
 
   /** 활동 자리로 걸어가서 앉는다. then 은 앉은 뒤에 이어서 할 일 */
@@ -1166,6 +1208,7 @@ export class Atelier3DView {
     if (PROP_INFO[propKind(prop)!].holdToSelect && !held && prop !== this.selectedProp) return null;
     // 앉아서 쓰고 있는 물건은 옮기지 않는다
     if (this.activity && (IN_USE[this.activity] as string[]).includes(prop)) return null;
+    if (prop === this.restProp) return null;
     return prop;
   }
 
@@ -1427,18 +1470,28 @@ export class Atelier3DView {
   private placeTurnButton(width: number, height: number): void {
     let turn = 'none';
     let remove = 'none';
+    let sit = 'none';
     const id = this.selectedProp;
     const g = id ? this.room.propObjects.find((o) => o.userData.propId === id) : undefined;
     if (id && g && !this.propDrag?.moved) {
       const p = new THREE.Vector3(g.position.x, this.selectedTop + 0.3, g.position.z).project(this.camera);
       if (p.z <= 1) {
         const removable = canRemoveProp(id);
-        const gap = removable ? 30 : 0;
-        const x = Math.min(width - 32 - gap, Math.max(32 + gap, (p.x * 0.5 + 0.5) * width));
+        const sittable = canSitOnProp(id);
+        // 버튼마다 60px 씩: [앉기] [돌리기] [치우기]
+        const slots = 1 + (removable ? 1 : 0) + (sittable ? 1 : 0);
+        const half = ((slots - 1) * 60) / 2;
+        const x = Math.min(width - 32 - half, Math.max(32 + half, (p.x * 0.5 + 0.5) * width));
         const y = Math.min(height - 32, Math.max(72, (-p.y * 0.5 + 0.5) * height));
         const at = (dx: number) => `translate(${Math.round(x + dx)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
-        turn = at(-gap);
-        if (removable) remove = at(gap);
+        let slot = -half;
+        if (sittable) {
+          sit = at(slot);
+          slot += 60;
+        }
+        turn = at(slot);
+        slot += 60;
+        if (removable) remove = at(slot);
       }
     }
     const place = (el: HTMLButtonElement, transform: string) => {
@@ -1455,6 +1508,10 @@ export class Atelier3DView {
     if (remove !== this.removeStyle) {
       this.removeStyle = remove;
       place(this.removeButton, remove);
+    }
+    if (sit !== this.sitStyle) {
+      this.sitStyle = sit;
+      place(this.sitButton, sit);
     }
     let wallRemove = 'none';
     const wallId = this.wallSelection;
