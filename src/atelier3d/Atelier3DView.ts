@@ -5,7 +5,11 @@ import {
   findFreeSpot,
   loadDecor,
   MAX_WALL_PICTURES,
+  PROP_IDS,
+  propPlace,
   wallPictureSize,
+  type PropId,
+  type PropPlace,
   type AtelierDecor,
   type FrameKind,
   type PlantKind,
@@ -106,6 +110,12 @@ export interface Atelier3DEvents {
   onGalleryWall(): void;
   /** 그림 벽으로 가도 되는가 (로그인해야 그림을 걸 수 있다). false 면 시점을 옮기지 않는다. */
   canUseGalleryWall?(): boolean;
+  /** 물건을 옮겨도 되는가 (로그인해야 화실 배치를 저장한다). false 면 옮기지 않는다. */
+  canMoveProps?(): boolean;
+  /** 물건을 옮겼을 때: 옮긴 물건들의 자리. 저장은 받는 쪽이 한다. */
+  onPropsChange?(props: Partial<Record<PropId, PropPlace>>): void;
+  /** 물건을 끌지 않고 톡 눌렀을 때 (옮기는 법을 알려 준다) */
+  onPropTap?(id: PropId): void;
   /** 벽에 건 그림을 고르거나(눌렀거나 옮겼을 때) 고른 것을 풀었을 때 */
   onWallPictureSelect(id: string | null): void;
   /** 벽 그림이 바뀌었을 때 (걸기, 옮기기, 치우기). 저장은 받는 쪽이 한다. */
@@ -183,6 +193,10 @@ export class Atelier3DView {
   /** 벽 그림을 끌고 있는 중. offset 은 누른 곳과 그림 가운데의 차이 */
   private pictureDrag: { pointer: number; id: string; x: number; y: number; moved: boolean; offset: { z: number; y: number } } | null = null;
   private wall: WallPicture[];
+  /** 옮긴 물건들의 자리 (decor.props) */
+  private props: Partial<Record<PropId, PropPlace>> = {};
+  /** 물건을 끌고 있는 중. offset 은 누른 바닥 점과 물건 가운데의 차이 */
+  private propDrag: { pointer: number; id: PropId; x: number; y: number; moved: boolean; offset: { x: number; z: number } } | null = null;
   private readonly wallImages = new WallImageCache();
   private readonly raycaster = new THREE.Raycaster();
   private destroyed = false;
@@ -222,6 +236,7 @@ export class Atelier3DView {
     // 그림자는 매 프레임이 아니라 무언가 움직였을 때만 다시 그린다 (흐린 그림자 계산이 무겁다)
     this.renderer.shadowMap.autoUpdate = false;
     this.wall = decor.wall;
+    this.props = { ...(decor.props ?? {}) };
     void this.rebuildWall();
     void this.refreshEasel();
     this.scene.add(this.room.group, this.character.group, this.stardust.points);
@@ -279,6 +294,11 @@ export class Atelier3DView {
 
   /** 서버에서 받은 꾸밈을 화실에 다시 보여 준다 (화분과 그림 벽). */
   applyDecor(decor: AtelierDecor): void {
+    this.props = { ...(decor.props ?? {}) };
+    for (const id of PROP_IDS) {
+      const at = propPlace(decor, id);
+      this.room.moveProp(id, at.x, at.z);
+    }
     for (const slot of Object.keys(decor.plants) as PlantSlot[]) this.room.setPlant(slot, decor.plants[slot]);
     this.shadowDirty = true;
     this.wall = decor.wall;
@@ -468,6 +488,35 @@ export class Atelier3DView {
   }
 
   /** 화면의 한 점 아래에 있는 벽 그림 */
+  /** 화면의 한 점 아래에 있는 옮길 수 있는 물건 (캐릭터에 가려진 것은 빼고) */
+  private propUnder(clientX: number, clientY: number): PropId | null {
+    const ndc = this.toNdc(clientX, clientY);
+    this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), this.camera);
+    const hit = this.raycaster.intersectObjects(this.room.propObjects, true)[0];
+    if (!hit) return null;
+    const body = this.raycaster.intersectObject(this.character.group, true)[0];
+    if (body && body.distance < hit.distance) return null;
+    let o: THREE.Object3D | null = hit.object;
+    while (o && !o.userData.propId) o = o.parent;
+    return (o?.userData.propId as PropId | undefined) ?? null;
+  }
+
+  /** 끌던 물건을 놓는다: 옮겼으면 자리를 알린다 */
+  private finishPropDrag(): void {
+    const p = this.propDrag;
+    if (!p) return;
+    this.propDrag = null;
+    this.room.highlightProp(null);
+    this.shadowDirty = true;
+    if (!p.moved) {
+      this.events.onPropTap?.(p.id);
+      return;
+    }
+    const at = this.room.propPosition(p.id);
+    this.props = { ...this.props, [p.id]: { x: Math.round(at.x * 1000) / 1000, z: Math.round(at.z * 1000) / 1000 } };
+    this.events.onPropsChange?.(this.props);
+  }
+
   private wallPictureUnder(clientX: number, clientY: number): string | null {
     const ndc = this.toNdc(clientX, clientY);
     this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), this.camera);
@@ -635,7 +684,21 @@ export class Atelier3DView {
       this.touchDown(e);
       return;
     }
-    if (this.drag || this.pictureDrag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (this.drag || this.pictureDrag || this.propDrag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    // 옮길 수 있는 물건을 누르면 둘러보기 대신 물건을 바닥 위로 끈다
+    const prop = this.propUnder(e.clientX, e.clientY);
+    const ground = prop ? this.groundAt(e.clientX, e.clientY) : null;
+    if (prop && ground && this.events.canMoveProps?.() !== false) {
+      const at = this.room.propPosition(prop);
+      this.propDrag = { pointer: e.pointerId, id: prop, x: e.clientX, y: e.clientY, moved: false, offset: { x: ground.x - at.x, z: ground.z - at.z } };
+      try {
+        this.renderer.domElement.setPointerCapture(e.pointerId);
+      } catch {
+        // 캡처가 안 되는 포인터여도 계속한다.
+      }
+      return;
+    }
+    if (prop) return;
     // 벽 그림을 누르면 둘러보기 대신 그림을 끈다
     const picture = this.wallPictureUnder(e.clientX, e.clientY);
     const rect = picture ? this.room.wallPictureRect(picture) : null;
@@ -757,6 +820,20 @@ export class Atelier3DView {
 
   private onPointerMove = (e: PointerEvent): void => {
     if (e.pointerType === 'touch' && this.touchMove(e)) return;
+    const prop = this.propDrag;
+    if (prop && e.pointerId === prop.pointer) {
+      if (!prop.moved && Math.hypot(e.clientX - prop.x, e.clientY - prop.y) < DRAG_THRESHOLD) return;
+      if (!prop.moved) {
+        prop.moved = true;
+        this.room.highlightProp(prop.id);
+      }
+      const ground = this.groundAt(e.clientX, e.clientY);
+      if (ground) {
+        this.room.moveProp(prop.id, ground.x - prop.offset.x, ground.z - prop.offset.z);
+        this.shadowDirty = true;
+      }
+      return;
+    }
     const p = this.pictureDrag;
     if (p && e.pointerId === p.pointer) {
       if (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_THRESHOLD) return;
@@ -790,6 +867,10 @@ export class Atelier3DView {
 
   private onPointerUp = (e: PointerEvent): void => {
     if (e.pointerType === 'touch' && this.touchUp(e)) return;
+    if (this.propDrag && e.pointerId === this.propDrag.pointer) {
+      this.finishPropDrag();
+      return;
+    }
     const p = this.pictureDrag;
     if (p && e.pointerId === p.pointer) {
       this.pictureDrag = null;
@@ -839,6 +920,7 @@ export class Atelier3DView {
       if (t?.role === 'move') this.endStick();
     }
     this.drag = null;
+    this.finishPropDrag();
     if (this.pictureDrag?.moved) {
       // 끌던 그림은 마지막 자리에 둔다
       const id = this.pictureDrag.id;

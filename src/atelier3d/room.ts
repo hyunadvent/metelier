@@ -2,7 +2,12 @@ import * as THREE from 'three';
 import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 import {
   clampOnWall,
+  clampProp,
   DEFAULT_DECOR,
+  PROP_IDS,
+  PROP_INFO,
+  propPlace,
+  type PropId,
   FRAME_BORDER,
   wallPictureSize,
   type AtelierDecor,
@@ -91,6 +96,14 @@ export interface AtelierRoom extends WalkArea {
   galleryWallX: number;
   /** 그림 벽에 건 그림들을 새로 건다. 그림의 텍스처는 부르는 쪽이 갖고 있다가 정리한다. */
   setWallPictures(items: WallPictureView[]): void;
+  /** 옮길 수 있는 물건을 바닥의 (x, z) 로 옮긴다. 바닥 밖으로는 나가지 않게 고친 자리를 돌려준다. */
+  moveProp(id: PropId, x: number, z: number): { x: number; z: number };
+  /** 물건의 지금 자리 */
+  propPosition(id: PropId): { x: number; z: number };
+  /** 옮길 수 있는 물건들 (누른 곳 찾기에 쓴다). 물건마다 userData.propId 가 있다. */
+  propObjects: THREE.Object3D[];
+  /** 고른 물건을 살짝 들어 올려 보여 준다. null 이면 내려놓는다. */
+  highlightProp(id: PropId | null): void;
   /** 벽에 건 그림을 옮긴다. 벽 밖으로 나가지 않게 고친 자리를 돌려준다. */
   moveWallPicture(id: string, z: number, y: number): { z: number; y: number } | null;
   /** 벽에 건 그림의 크기 (액자 테두리 빼고) */
@@ -626,15 +639,33 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     roll.rotation.set(lean * 0.6, 0, lean);
   });
   contact(-2.45, -1.55, 0.95, 0.95);
-  const boxes = addGroup(-3.5, 0, -0.75, group);
+  // ── 옮길 수 있는 물건: 상자 더미, 큰 화분, 나무 상자 (decor.props 의 자리, 바닥 음영도 함께) ──
+  const propGroups = new Map<PropId, THREE.Group>();
+  const propContact = (parent: THREE.Object3D, w: number, d: number) => {
+    const plane = new THREE.Mesh(keep(new THREE.PlaneGeometry(w, d)), shadeMat);
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.set(0, 0.021, 0);
+    plane.renderOrder = 1;
+    parent.add(plane);
+  };
+  const propGroup = (id: PropId) => {
+    const at = propPlace(decor, id);
+    const g = addGroup(at.x, 0, at.z, group);
+    g.userData.propId = id;
+    propGroups.set(id, g);
+    return g;
+  };
+  const boxes = propGroup('boxes');
   box(0.62, 0.3, 0.46, 0x7f9fc6, 0, 0.15, 0, boxes, 0.02).rotation.y = 0.12;
   box(0.64, 0.05, 0.48, 0x94b2d6, 0, 0.3, 0, boxes, 0.015).rotation.y = 0.12;
   box(0.56, 0.24, 0.42, 0x9fbde0, 0.02, 0.45, 0, boxes, 0.02).rotation.y = -0.1;
   box(0.58, 0.05, 0.44, 0xe9f0f8, 0.02, 0.58, 0, boxes, 0.015).rotation.y = -0.1;
-  contact(-3.5, -0.75, 1.0, 0.85);
-  plant(-3.45, 0, 0.55, 1.15, undefined, 22);
-  contact(-3.45, 0.55, 1.2, 1.2);
-  const crate = addGroup(-3.5, 0, 1.85, group);
+  propContact(boxes, 1.0, 0.85);
+  const bigPlant = propGroup('plant-big');
+  plant(0, 0, 0, 1.15, bigPlant, 22);
+  propContact(bigPlant, 1.2, 1.2);
+  const crateHolder = propGroup('crate');
+  const crate = addGroup(0, 0, 0, crateHolder);
   crate.rotation.y = 0.08;
   for (const y of [0.07, 0.2, 0.33]) {
     box(0.7, 0.1, 0.03, WOOD_LIGHT, 0, y, 0.24, crate);
@@ -644,7 +675,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   }
   for (const [px, pz] of [[-0.32, -0.23], [0.32, -0.23], [-0.32, 0.23], [0.32, 0.23]]) box(0.05, 0.4, 0.05, WOOD, px, 0.2, pz, crate);
   box(0.64, 0.02, 0.44, WOOD, 0, 0.02, 0, crate);
-  contact(-3.5, 1.85, 1.05, 0.85);
+  propContact(crateHolder, 1.05, 0.85);
 
   // ── 이젤 ───────────────────────────────────────
   /** 젖혀진 부분 안에서 캔버스 판의 앞뒤 자리와 아래 끝 (선반 턱 위) */
@@ -1184,9 +1215,46 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   sun.shadow.blurSamples = 16;
   group.add(sun, sun.target);
 
+  /** 옮길 수 있는 물건의 장애물 (물건을 옮기면 같이 옮긴다) */
+  const propObstacles = PROP_IDS.map((id) => {
+    const at = propPlace(decor, id);
+    return { x: at.x, z: at.z, r: PROP_INFO[id].radius, propId: id };
+  });
+  let liftedProp: PropId | null = null;
+
   let time = 0;
   return {
     group,
+    propObjects: [...propGroups.values()],
+    moveProp(id: PropId, x: number, z: number) {
+      const p = clampProp(id, x, z);
+      const g = propGroups.get(id);
+      if (g) {
+        g.position.x = p.x;
+        g.position.z = p.z;
+      }
+      const o = propObstacles.find((ob) => ob.propId === id);
+      if (o) {
+        o.x = p.x;
+        o.z = p.z;
+      }
+      return p;
+    },
+    propPosition(id: PropId) {
+      const g = propGroups.get(id);
+      return g ? { x: g.position.x, z: g.position.z } : propPlace(decor, id);
+    },
+    highlightProp(id: PropId | null) {
+      if (liftedProp) {
+        const g = propGroups.get(liftedProp);
+        if (g) g.position.y = 0;
+      }
+      liftedProp = id;
+      if (id) {
+        const g = propGroups.get(id);
+        if (g) g.position.y = 0.06;
+      }
+    },
     bounds: { minX: -3.55, maxX: 3.55, minZ: -2.35, maxZ: front - 0.45 },
     obstacles: [
       { x: EASEL.x, z: EASEL.z - 0.1, r: 0.85 },
@@ -1194,9 +1262,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       { x: -3.4, z: back + 0.45, r: 0.85 },
       { x: -2.1, z: back + 0.45, r: 0.85 },
       { x: -2.45, z: -1.55, r: 0.42 },
-      { x: -3.5, z: -0.75, r: 0.5 },
-      { x: -3.45, z: 0.55, r: 0.55 },
-      { x: -3.5, z: 1.85, r: 0.5 },
+      ...propObstacles,
       { x: 0.5, z: back + 0.42, r: 0.4 },
       { x: 1.2, z: back + 0.52, r: 0.5 },
       { x: 2.15, z: back + 0.72, r: 0.52 },

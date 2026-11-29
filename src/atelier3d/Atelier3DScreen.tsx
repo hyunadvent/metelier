@@ -109,6 +109,15 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
             setPhotoOpen(true);
           },
           canUseGalleryWall: () => !needLoginRef.current('완성한 그림을 벽에 걸려면 로그인해 주세요. 꾸민 화실은 계정에 저장돼요.'),
+          // 화실의 물건 옮기기: 로그인해야 배치가 저장된다
+          canMoveProps: () => !needLoginRef.current('화실의 물건을 옮기려면 로그인해 주세요. 바꾼 배치는 계정에 저장돼요.'),
+          onPropsChange: (props) =>
+            setDecor((previous) => {
+              const next = { ...previous, props };
+              saveDecor(next);
+              return next;
+            }),
+          onPropTap: () => setToast('물건을 누른 채 끌면 옮길 수 있어요'),
           onPaletteSpot: () => setPaletteOpen(true),
           onGalleryWall: () => setWallPickerOpen(true),
           onWallPictureSelect: setWallSelected,

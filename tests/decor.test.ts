@@ -172,3 +172,16 @@ describe('나만의 물감', () => {
     expect(normalizeDecor({ colors: ['#abcdef'] }).colors).toEqual(['#abcdef']);
   });
 });
+
+describe('옮길 수 있는 물건', () => {
+  it('옮긴 자리를 읽고, 바닥 밖이면 안으로 들이고, 옮기지 않은 물건은 처음 자리', async () => {
+    const { propPlace, PROP_INFO, PROP_FLOOR } = await import('../src/atelier3d/decor');
+    const decor = normalizeDecor({ props: { crate: { x: 1.2, z: 0.4 }, boxes: { x: -99, z: 0 }, 'plant-big': { x: 'a', z: 1 }, sofa: { x: 0, z: 0 } } });
+    expect(decor.props?.crate).toEqual({ x: 1.2, z: 0.4 });
+    expect(decor.props?.boxes?.x).toBeGreaterThan(PROP_FLOOR.minX);
+    expect(decor.props?.['plant-big']).toBeUndefined();
+    expect(propPlace(decor, 'plant-big')).toEqual(PROP_INFO['plant-big'].home);
+    expect(Object.keys(decor.props ?? {})).not.toContain('sofa');
+    expect(normalizeDecor({}).props).toBeUndefined();
+  });
+});

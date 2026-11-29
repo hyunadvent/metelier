@@ -81,6 +81,19 @@ describe('꾸밈 합치기', () => {
     expect(mergeDecor(phone, base, 'b').decor.colors).toEqual(['#ff0000']);
   });
 
+  it('물건 자리는 물건마다 나중에 옮긴 기기의 것을 따른다', () => {
+    const moved = (props: AtelierDecor['props'], at: number): StampedDecor => {
+      const decor = { ...DEFAULT_DECOR, props };
+      return { decor, stamps: stampChanges(DEFAULT_DECOR, decor, EMPTY_STAMPS, at) };
+    };
+    const phone = moved({ crate: { x: 1, z: 1 } }, 100);
+    const pc = moved({ crate: { x: 2, z: 2 }, boxes: { x: 0, z: 0 } }, 200);
+    const merged = mergeDecor(phone, pc, 'a').decor;
+    expect(merged.props?.crate).toEqual({ x: 2, z: 2 });
+    expect(merged.props?.boxes).toEqual({ x: 0, z: 0 });
+    expect(stampChanges(DEFAULT_DECOR, { ...DEFAULT_DECOR, props: { crate: { x: 1, z: 1 } } }, EMPTY_STAMPS, 5).changed).toEqual({ 'prop:crate': 5 });
+  });
+
   it('저장된 기록 가운데 이상한 값은 버린다', () => {
     expect(normalizeStamps({ changed: { 'wall:w1': 5, 'wall:../x': 9, 'plant:window-stand': 'a' }, removed: null })).toEqual({
       changed: { 'wall:w1': 5 },

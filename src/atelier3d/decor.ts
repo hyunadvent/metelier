@@ -146,6 +146,55 @@ export interface AtelierDecor {
   wall: WallPicture[];
   /** 나만의 물감 (화실 책상의 팔레트에서 만든다. 색칠할 때 "내 물감" 에서 고른다). 없으면 비어 있다. */
   colors?: string[];
+  /** 옮긴 물건의 바닥 위 자리. 옮기지 않은 물건은 적지 않는다 (처음 자리에 있다). */
+  props?: Partial<Record<PropId, PropPlace>>;
+}
+
+/**
+ * 끌어서 옮길 수 있는 화실의 물건 (그림 벽 앞에 놓인 것부터).
+ * boxes: 파란 상자 더미, plant-big: 큰 화분, crate: 나무 상자
+ */
+export const PROP_IDS = ['boxes', 'plant-big', 'crate'] as const;
+export type PropId = (typeof PROP_IDS)[number];
+/** 바닥 위의 자리 (방 가운데가 0) */
+export interface PropPlace {
+  x: number;
+  z: number;
+}
+/** 물건마다 처음 자리와, 다른 물건·캐릭터와 부딪히는 반지름 */
+export const PROP_INFO: Record<PropId, { label: string; home: PropPlace; radius: number }> = {
+  boxes: { label: '상자', home: { x: -3.5, z: -0.75 }, radius: 0.5 },
+  'plant-big': { label: '큰 화분', home: { x: -3.45, z: 0.55 }, radius: 0.55 },
+  crate: { label: '나무 상자', home: { x: -3.5, z: 1.85 }, radius: 0.5 },
+};
+/** 물건을 놓을 수 있는 바닥 (물건 가운데 기준, 벽에 파묻히지 않게 반지름만큼 안쪽) */
+export const PROP_FLOOR = { minX: -3.6, maxX: 3.6, minZ: -2.4, maxZ: 3.7 } as const;
+
+/** 물건이 바닥 밖이나 벽 속으로 들어가지 않게 자리를 고친다 */
+export function clampProp(id: PropId, x: number, z: number): PropPlace {
+  const r = PROP_INFO[id].radius * 0.6;
+  return {
+    x: Math.min(PROP_FLOOR.maxX - r, Math.max(PROP_FLOOR.minX + r, x)),
+    z: Math.min(PROP_FLOOR.maxZ - r, Math.max(PROP_FLOOR.minZ + r, z)),
+  };
+}
+
+/** 물건의 지금 자리 (옮기지 않았으면 처음 자리) */
+export function propPlace(decor: AtelierDecor, id: PropId): PropPlace {
+  return decor.props?.[id] ?? PROP_INFO[id].home;
+}
+
+function parseProps(raw: unknown): Partial<Record<PropId, PropPlace>> {
+  const out: Partial<Record<PropId, PropPlace>> = {};
+  if (typeof raw !== 'object' || raw === null) return out;
+  for (const id of PROP_IDS) {
+    const v = (raw as Record<string, unknown>)[id];
+    if (typeof v !== 'object' || v === null) continue;
+    const { x, z } = v as { x?: unknown; z?: unknown };
+    if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) continue;
+    out[id] = clampProp(id, x, z);
+  }
+  return out;
 }
 
 /** 나만의 물감은 이만큼까지 */
@@ -224,7 +273,7 @@ function parsePicture(raw: unknown): PictureRef | null {
 
 /** 저장된 값을 믿을 수 있는 꾸밈 데이터로 고친다. 빠졌거나 잘못된 자리는 기본값으로 채운다. */
 export function normalizeDecor(raw: unknown): AtelierDecor {
-  const source = typeof raw === 'object' && raw !== null ? (raw as { pictures?: unknown; plants?: unknown; wall?: unknown; colors?: unknown }) : {};
+  const source = typeof raw === 'object' && raw !== null ? (raw as { pictures?: unknown; plants?: unknown; wall?: unknown; colors?: unknown; props?: unknown }) : {};
   const saved = source.pictures ?? {};
   const pictures = { ...DEFAULT_DECOR.pictures };
   const plants = { ...DEFAULT_DECOR.plants };
@@ -241,7 +290,15 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
     }
   }
   const colors = parseCustomColors(source.colors);
-  return { version: 1, pictures, plants, wall: parseWall(source.wall), ...(colors.length ? { colors } : {}) };
+  const props = parseProps(source.props);
+  return {
+    version: 1,
+    pictures,
+    plants,
+    wall: parseWall(source.wall),
+    ...(colors.length ? { colors } : {}),
+    ...(Object.keys(props).length ? { props } : {}),
+  };
 }
 
 export function loadDecor(): AtelierDecor {
