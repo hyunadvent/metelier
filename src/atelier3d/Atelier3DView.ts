@@ -100,6 +100,8 @@ const IN_USE: Record<Activity, PropId[]> = { paint: ['stool', 'easel'], tea: ['t
 const ACTIVITY_SPOT: Partial<Record<Activity, Hotspot3DId>> = { paint: 'stool', tea: 'window', read: 'bookshelf' };
 /** 앉을 수 있는 가구 위에 뜨는 표시 */
 const SEAT_ICON: Partial<Record<PropKind, string>> = { stool: '🪑', pouf: '🪑', 'tea-cushion': '🪑', armchair: '🛋️', sofa: '🛋️', 'bean-bag': '😌' };
+/** 원래 있던 의자·방석에 앉는 활동 표시: 이젤 앞 의자(그림), 찻상 방석(차), 노란 방석(책) */
+const SEAT_OF_SPOT: Partial<Record<Hotspot3DId, PropId>> = { stool: 'stool', window: 'tea-cushion', bookshelf: 'pouf' };
 /** 켜고 끄기 표시를 보여 줄 물건: 조명 가구 */
 function isLampProp(id: string): boolean {
   return PROP_INFO[propKind(id)!].light === true;
@@ -674,6 +676,8 @@ export class Atelier3DView {
     let bestY = -1;
     for (const key of this.room.propKeys()) {
       if (key === id || this.parentOf.has(key)) continue;
+      // 앉아 있는 자리 위에는 올리지 않는다
+      if (key === this.restProp || (this.activity && (IN_USE[this.activity] as string[]).includes(key))) continue;
       const kind = propKind(key)!;
       const surface = PROP_INFO[kind].surface;
       if (!surface || surface.y <= bestY || this.props[key]?.gone) continue;
@@ -1725,7 +1729,8 @@ export class Atelier3DView {
     for (const [key, spot] of this.seatSpots) {
       const g = this.room.propObjects.find((o) => o.userData.propId === key);
       let transform = 'none';
-      const busy = key === this.restProp || key === this.selectedProp || !g?.visible;
+      // 위에 물건을 올려 둔 의자·방석에는 앉지 않는다
+      const busy = key === this.restProp || key === this.selectedProp || !g?.visible || (canSitOnProp(key) && this.hasChildren(key));
       if (g && !busy) {
         const p = new THREE.Vector3(g.position.x, spot.top + 0.28, g.position.z).project(this.camera);
         if (p.z <= 1) transform = `translate(${Math.round((p.x * 0.5 + 0.5) * width)}px, ${Math.round((-p.y * 0.5 + 0.5) * height)}px) translate(-50%, -50%)`;
@@ -1754,7 +1759,9 @@ export class Atelier3DView {
         p.z > 1 ||
         (this.activity !== null && hotspot.id === ACTIVITY_SPOT[this.activity]) ||
         (hotspot.id === 'gallery-wall' && this.wallSelection !== null) ||
-        (this.selectedProp !== null && SPOT_PROP[hotspot.id] === this.selectedProp);
+        (this.selectedProp !== null && SPOT_PROP[hotspot.id] === this.selectedProp) ||
+        // 앉을 자리(의자·방석)에 물건을 올려 두었으면 그 자리에 앉는 표시를 숨긴다
+        (SEAT_OF_SPOT[hotspot.id] !== undefined && this.hasChildren(SEAT_OF_SPOT[hotspot.id]!));
       if (hidden) {
         if (this.spotStyle.get(el) !== 'none') {
           el.style.display = 'none';
