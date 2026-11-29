@@ -16,12 +16,8 @@ const COVERED_ALPHA = 128;
  * 칸을 이만큼 넘게 칠하면, 스트로크가 끝날 때 남은 곳을 가까이 칠한 색으로 메워 칸을 끝낸다.
  * 마지막 한두 군데를 찾아 헤매지 않게 한다.
  */
-const REGION_AUTOFILL = 0.99;
-/**
- * 그림 전체를 이만큼 넘게 칠하면, 남은 칸을 모두 채워 그림을 끝낸다.
- * 조금 칠한 칸은 가까이 칠한 색으로, 아직 칠하지 않은 칸은 그 칸의 번호 색으로 채운다.
- */
-const PICTURE_AUTOFILL = 0.99;
+const REGION_AUTOFILL = 0.95;
+// 그림 전체를 대신 채워 끝내는 일은 하지 않는다: 그림은 모든 칸을 칠해야 완성된다.
 
 /** 되돌릴 수 있는 스트로크 수와, 기록 전체가 담을 수 있는 픽셀 수의 상한. */
 const MAX_HISTORY_STROKES = 30;
@@ -68,7 +64,6 @@ export class PaintEngine {
   private redoStack: StrokeRecord[] = [];
   private brush: Brush | null = null;
   /** 칸마다의 번호 색. 그림을 거의 다 칠했을 때 아직 칠하지 않은 칸을 채우는 데 쓴다. */
-  private regionColor: ((region: number) => Rgb | null) | null = null;
   private radius = 16;
   private activeRegion = 0;
   private lastX = 0;
@@ -130,11 +125,6 @@ export class PaintEngine {
     this.touched = new Uint8Array(count);
   }
 
-  /** 칸마다의 번호 색을 알려 준다. 알려 주지 않으면 그림 전체를 채우는 일은 하지 않는다. */
-  setRegionColors(colorOf: (region: number) => Rgb | null): void {
-    this.regionColor = colorOf;
-  }
-
   /** 그림 전체에서 칠한 비율 (0~1). 선에 가려진 픽셀은 세지 않는다. */
   totalCoverage(): number {
     let size = 0;
@@ -189,7 +179,6 @@ export class PaintEngine {
     this.activeRegion = 0;
     if (region !== 0 && this.brush?.kind === 'paint') {
       if (this.coverage(region) >= REGION_AUTOFILL) this.fillRemaining(region);
-      if (this.regionColor && this.totalCoverage() >= PICTURE_AUTOFILL) this.finishPicture();
     }
 
     const len = this.logLen;
@@ -429,40 +418,6 @@ export class PaintEngine {
     }
     if (maxX >= minX) this.markDirty(minX, minY, maxX, maxY);
     return true;
-  }
-
-  /** 칸 전체를 한 색으로 칠한다 (선에 가려진 픽셀도). 바뀐 픽셀은 지금 스트로크의 기록에 들어간다. */
-  private fillSolid(region: number, color: Rgb): void {
-    const { width, regionIds, pixels } = this;
-    const b = region * 4;
-    const x0 = this.regionBox[b];
-    const y0 = this.regionBox[b + 1];
-    const x1 = this.regionBox[b + 2];
-    const y1 = this.regionBox[b + 3];
-    if (x1 < x0) return;
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        const i = y * width + x;
-        if (regionIds[i] !== region) continue;
-        this.remember(i);
-        pixels[i * 4] = color[0];
-        pixels[i * 4 + 1] = color[1];
-        pixels[i * 4 + 2] = color[2];
-        pixels[i * 4 + 3] = 255;
-        this.updateCovered(i);
-      }
-    }
-    this.markDirty(x0, y0, x1, y1);
-  }
-
-  /** 그림을 거의 다 칠했을 때: 남은 칸을 모두 채워 그림을 끝낸다. */
-  private finishPicture(): void {
-    for (let id = 1; id <= this.regionCount; id++) {
-      if (this.regionSize[id] === 0 || this.isFilled(id)) continue;
-      if (this.fillRemaining(id)) continue;
-      const color = this.regionColor?.(id);
-      if (color) this.fillSolid(id, color);
-    }
   }
 
   private markDirty(x0: number, y0: number, x1: number, y1: number): void {

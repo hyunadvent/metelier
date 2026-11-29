@@ -7,7 +7,7 @@ import { finishedColors } from '../finishedColors';
 import { createLowContrastOutline } from './lowContrastOutline';
 import { isLowContrast } from '../contrast';
 import type { HabitRecorder } from '../habits';
-import { hexToRgb, type LoadedPainting } from '../painting';
+import type { LoadedPainting } from '../painting';
 import { clampPlacement, clampZoom, fitScale, scaleAround, type Placement, type Rect } from './viewport';
 
 /** 붓이 칠하는 반지름 (화면 픽셀). 확대하면 그림 기준으로는 가늘어진다. */
@@ -33,6 +33,11 @@ export interface ColoringViewEvents {
    * 3D 화실 배경이 이 자리에 이젤 판을 맞춰, 확대해도 종이가 이젤 위에 있게 한다.
    */
   onPaperMove?(paper: { x: number; y: number; width: number; height: number }, screenW: number, screenH: number): void;
+  /**
+   * 캔버스를 한 손가락(또는 마우스)으로 눌렀다·끌었다·뗐다. true 를 돌려주면 그 손가락은 칠하는 데 쓰고 화면을 옮기지 않는다.
+   * 두 번째 손가락이 닿으면 칠하기를 끝내고(cancel) 확대·축소로 넘어간다.
+   */
+  onCanvasPointer?(phase: 'down' | 'move' | 'up' | 'cancel', clientX: number, clientY: number): boolean;
 }
 
 /**
@@ -115,10 +120,6 @@ export class ColoringView {
   ) {
     const { meta, regionIds, hidden } = painting;
     this.engine = new PaintEngine(meta.width, meta.height, regionIds, hidden);
-    // 그림을 거의 다 칠하면 아직 칠하지 않은 칸을 그 칸의 번호 색으로 채운다
-    const paletteColor = new Map(meta.palette.map((p) => [p.number, hexToRgb(p.color)]));
-    const regionColor = new Map(meta.regions.map((r) => [r.id, paletteColor.get(r.number) ?? null]));
-    this.engine.setRegionColors((region) => regionColor.get(region) ?? null);
 
     this.paintCanvas = document.createElement('canvas');
     this.paintCanvas.width = meta.width;
@@ -469,8 +470,23 @@ export class ColoringView {
     if (this.flushPending) this.flush();
   };
 
+  /** 캔버스를 눌러 칠하고 있는 포인터 (없으면 -1) */
+  private paintPointer = -1;
+  /** 마지막으로 캔버스를 눌러 칠한 때 (두 번 눌러 확대하기와 헷갈리지 않게) */
+  private lastPaintAt = 0;
+
   private onPointerDown = (e: PointerEvent): void => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (this.pointers.size === 0) {
+      if (this.events.onCanvasPointer?.('down', e.clientX, e.clientY)) {
+        this.paintPointer = e.pointerId;
+        this.lastPaintAt = performance.now();
+      }
+    } else if (this.paintPointer !== -1) {
+      // 두 번째 손가락: 칠하기를 끝내고 확대·축소로
+      this.events.onCanvasPointer?.('cancel', e.clientX, e.clientY);
+      this.paintPointer = -1;
+    }
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try {
       this.app.canvas.setPointerCapture(e.pointerId);
@@ -483,6 +499,13 @@ export class ColoringView {
     const prev = this.pointers.get(e.pointerId);
     if (!prev) return;
     const next = { x: e.clientX, y: e.clientY };
+    if (e.pointerId === this.paintPointer) {
+      // 빠르게 움직여도 끊기지 않게 프레임 사이의 중간 좌표까지 넘긴다
+      const samples = e.getCoalescedEvents?.() ?? [];
+      for (const s of samples.length ? samples : [e]) this.events.onCanvasPointer?.('move', s.clientX, s.clientY);
+      this.pointers.set(e.pointerId, next);
+      return;
+    }
 
     if (this.pointers.size === 1) {
       // 한 손가락(또는 마우스) 드래그: 이동
@@ -501,10 +524,16 @@ export class ColoringView {
   };
 
   private onPointerUp = (e: PointerEvent): void => {
+    if (e.pointerId === this.paintPointer) {
+      this.events.onCanvasPointer?.(e.type === 'pointercancel' ? 'cancel' : 'up', e.clientX, e.clientY);
+      this.paintPointer = -1;
+    }
     this.pointers.delete(e.pointerId);
   };
 
   private onDoubleClick = (e: MouseEvent): void => {
+    // 칸을 눌러 칠하던 중의 두 번 누르기는 확대가 아니다
+    if (performance.now() - this.lastPaintAt < 600) return;
     if (this.zoom > 1) this.resetZoom();
     else this.zoomAt(e.clientX, e.clientY, DOUBLE_TAP_ZOOM);
   };

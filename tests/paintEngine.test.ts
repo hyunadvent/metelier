@@ -109,15 +109,15 @@ describe('PaintEngine', () => {
     expect(engine.fillableCount).toBe(2);
   });
 
-  it('90% 넘게 칠해도 빈 곳이 남아 있으면 칠한 칸이 아니다', () => {
+  it('90% 칠해도 빈 곳이 남아 있으면 칠한 칸이 아니다 (95% 부터 남은 곳을 채운다)', () => {
     const engine = makeEngine();
-    // 칸 1 (19 x 20) 의 맨 아래 한 줄만 남기고 모두 칠한다: 95%
+    // 칸 1 (19 x 20) 의 맨 아래 두 줄만 남기고 모두 칠한다: 90%
     const saved = new Uint8ClampedArray(W * H * 4);
-    for (let y = 0; y < H - 1; y++) {
+    for (let y = 0; y < H - 2; y++) {
       for (let x = 0; x < 19; x++) saved.set([...RED, 255], (y * W + x) * 4);
     }
     engine.loadPixels(saved);
-    expect(engine.coverage(1)).toBeCloseTo(0.95);
+    expect(engine.coverage(1)).toBeCloseTo(0.9);
     expect(engine.isFilled(1)).toBe(false);
 
     // 이미 칠한 곳을 한 번 더 지나가도 빈 줄은 메워지지 않는다
@@ -288,7 +288,7 @@ describe('거의 다 칠하면 나머지를 채운다', () => {
     engine.endStroke();
   };
 
-  it('칸을 99% 넘게 칠하면 남은 곳을 가까이 칠한 색으로 채운다', () => {
+  it('칸을 95% 넘게 칠하면 남은 곳을 가까이 칠한 색으로 채운다', () => {
     const engine = bigEngine();
     prepaint(engine, 1); // 맨 왼쪽 한 줄(약 0.5%)만 빈다
     expect(engine.isFilled(1)).toBe(false);
@@ -297,32 +297,29 @@ describe('거의 다 칠하면 나머지를 채운다', () => {
     expect(at(engine, 0, 30)).toEqual([...BLUE, 255]);
   });
 
-  it('99% 에 못 미치면 채우지 않는다', () => {
+  it('95% 에 못 미치면 채우지 않는다', () => {
     const engine = bigEngine();
-    prepaint(engine, 4); // 약 2% 가 빈다
+    prepaint(engine, 14); // 약 7% 가 빈다
     touch(engine, BLUE, 100, 50);
     expect(engine.isFilled(1)).toBe(false);
     expect(at(engine, 0, 30)[3]).toBe(0);
   });
 
-  it('그림 전체를 99% 넘게 칠하면 아직 칠하지 않은 칸을 번호 색으로 채워 끝낸다', () => {
+  it('그림 전체를 거의 다 칠해도, 칠하지 않은 칸은 대신 채우지 않는다 (모든 칸을 칠해야 완성)', () => {
     const engine = bigEngine();
-    engine.setRegionColors((region) => (region === 2 ? RED : null));
     prepaint(engine, 0); // 칸 1 은 다 칠했고 작은 칸 2 만 남았다
-    expect(engine.filledCount()).toBe(1);
     touch(engine, BLUE, 100, 50);
-    expect(engine.filledCount()).toBe(2);
-    expect(at(engine, 198, 102)).toEqual([...RED, 255]);
-    // 채운 것도 그 스트로크와 함께 되돌려진다
-    engine.undo();
+    expect(engine.isFilled(2)).toBe(false);
     expect(engine.filledCount()).toBe(1);
     expect(at(engine, 198, 102)[3]).toBe(0);
   });
 
-  it('번호 색을 모르면 그림 전체를 채우지 않는다', () => {
+  it('남은 곳을 채운 것도 그 스트로크와 함께 되돌려진다', () => {
     const engine = bigEngine();
-    prepaint(engine, 0);
+    prepaint(engine, 1);
     touch(engine, BLUE, 100, 50);
-    expect(engine.isFilled(2)).toBe(false);
+    expect(engine.isFilled(1)).toBe(true);
+    engine.undo();
+    expect(engine.isFilled(1)).toBe(false);
   });
 });

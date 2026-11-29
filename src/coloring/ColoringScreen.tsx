@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierLayout } from '../atelier/scene';
 import { EaselBackdrop, type ScreenRect } from '../atelier3d/EaselBackdrop';
-import { Brush } from './Brush';
+import { Brush, type BrushHandle } from './Brush';
 import { StardustOverlay } from './StardustOverlay';
 import { PaintingPicker } from '../photo/PaintingPicker';
 import { BUILTIN_PAINTINGS } from './builtinPaintings';
@@ -65,6 +65,8 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   const dirtyRef = useRef(false);
 
   const [view, setView] = useState<ColoringView | null>(null);
+  /** 붓이 걸어 두는 손잡이 (캔버스를 눌러 칠할 때 쓴다) */
+  const brushHandle = useRef<BrushHandle | null>(null);
   const [painting, setPainting] = useState<LoadedPainting | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   const [progress, setProgress] = useState({ filled: 0, total: 0 });
@@ -176,6 +178,8 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           onZoom: () => {},
           onHistory: (undo, redo) => setHistory({ undo, redo }),
           onChange: () => onChangeRef.current(),
+          // 캔버스를 누르면 붓에게 넘긴다: 그 자리로 붓끝이 옮겨 가고, 물감이 묻어 있으면 바로 칠한다
+          onCanvasPointer: (phase, x, y) => brushHandle.current?.canvasPointer(phase, x, y) ?? false,
           onLayout: (paper, width, height) => {
             paperRef.current = { paper, width, height };
             backdrop3dRef.current?.place(paper, width, height);
@@ -518,7 +522,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           )}
 
           {brushCue === 'handle' && <p className="coloring__hint">반짝이는 붓 손잡이를 잡고 물감에 붓끝을 담그거나, 물감을 눌러 골라요</p>}
-          {brushCue === 'tip' && <p className="coloring__hint">원하는 칸에 붓 끝을 대고 끌어서 색을 칠해요</p>}
+          {brushCue === 'tip' && <p className="coloring__hint">원하는 칸을 누르거나 끌어서 색을 칠해요</p>}
 
           <footer className="palette" ref={paletteRef} aria-label="물감">
             {meta.palette.map((p) => (
@@ -588,7 +592,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
             </div>
           )}
 
-          <Brush view={view} palette={meta.palette} tool={tool} onDip={(t) => pickTool(t, 'dip')} onEmptyStroke={shakePalette} onPaint={onPaint} cue={brushCue} />
+          <Brush view={view} palette={meta.palette} tool={tool} onDip={(t) => pickTool(t, 'dip')} onEmptyStroke={shakePalette} onPaint={onPaint} cue={brushCue} handleRef={brushHandle} />
 
           {dialog === 'complete' && (
             <CompleteDialog artworkUrl={artworkUrl} onClose={closeDialog} onGallery={() => setDialog('gallery')} onPainter={openPainter} />

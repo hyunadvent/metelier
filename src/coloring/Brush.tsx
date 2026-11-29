@@ -69,7 +69,22 @@ interface BrushProps {
    * 붓을 잡고 있는 동안에는 깜빡이지 않는다.
    */
   cue?: 'handle' | 'tip' | null;
+  /** 캔버스(붓이 아닌 곳)를 눌렀을 때 붓이 받을 수 있게, 붓이 여기에 손잡이를 걸어 둔다 */
+  handleRef?: { current: BrushHandle | null };
 }
+
+/** 캔버스를 누르고 끌 때 붓에게 넘기는 것 */
+export interface BrushHandle {
+  /**
+   * 캔버스를 눌렀다(down), 끌었다(move), 뗐다(up/cancel).
+   * 누른 곳으로 붓끝을 옮기고, 붓에 물감(또는 지우개)이 묻어 있으면 그대로 칠한다.
+   * @returns 붓이 칠하기로 받았으면 true (캔버스는 그 손가락으로 화면을 옮기지 않는다)
+   */
+  canvasPointer(phase: 'down' | 'move' | 'up' | 'cancel', clientX: number, clientY: number): boolean;
+}
+
+/** 캔버스를 눌러 칠할 때의 포인터 표시 (붓 자체를 누른 포인터와 섞이지 않게) */
+const CANVAS_POINTER = -2;
 
 /**
  * 화면 위에 놓인 붓.
@@ -77,7 +92,7 @@ interface BrushProps {
  * - 붓털을 누르고 끌면 붓끝이 지나가는 자리가 칠해진다.
  * 붓의 위치는 붓털이 종이에 닿는 점(붓끝에서 조금 안쪽)을 기준으로 한다.
  */
-export function Brush({ view, palette, tool, onDip, onEmptyStroke, onPaint, cue = null }: BrushProps) {
+export function Brush({ view, palette, tool, onDip, onEmptyStroke, onPaint, cue = null, handleRef }: BrushProps) {
   const rootRef = useRef<SVGSVGElement>(null);
   const bodyRef = useRef<SVGGElement>(null);
   const flipRef = useRef(loadFlip());
@@ -289,6 +304,43 @@ export function Brush({ view, palette, tool, onDip, onEmptyStroke, onPaint, cue 
     rootRef.current?.removeAttribute('data-painting');
     pressTuft(false);
   };
+
+  // 캔버스를 누르면: 그 자리로 붓끝을 옮기고, 물감이 묻어 있으면 바로 칠한다 (물감 누르기 → 칸 누르기로 칠하기)
+  const canvasPointer: BrushHandle['canvasPointer'] = (phase, clientX, clientY) => {
+    const d = drag.current;
+    if (phase === 'down') {
+      if (d.mode !== 'idle') return false;
+      moveTo(clientX, clientY);
+      // 깨끗한 붓이면 붓만 옮기고, 그 손가락으로는 화면을 옮길 수 있게 둔다
+      if (tool === null) return false;
+      drag.current = { mode: 'paint', pointerId: CANVAS_POINTER, dx: 0, dy: 0, stroking: false };
+      rootRef.current?.setAttribute('data-dragging', 'true');
+      rootRef.current?.setAttribute('data-painting', 'true');
+      setAngle(PAINTING_ANGLE);
+      pressTuft(true);
+      drag.current.stroking = view.beginStrokeAt(pos.current.x, pos.current.y);
+      if (drag.current.stroking) onPaint?.();
+      view.commitStroke();
+      return true;
+    }
+    if (d.mode !== 'paint' || d.pointerId !== CANVAS_POINTER) return false;
+    if (phase === 'move') {
+      moveTo(clientX, clientY);
+      const { x, y } = pos.current;
+      if (d.stroking) view.strokeToClient(x, y);
+      else if ((d.stroking = view.beginStrokeAt(x, y))) onPaint?.();
+      view.commitStroke();
+      return true;
+    }
+    view.endStroke();
+    setAngle(ANGLE);
+    drag.current = { mode: 'idle', pointerId: -1, dx: 0, dy: 0, stroking: false };
+    rootRef.current?.removeAttribute('data-dragging');
+    rootRef.current?.removeAttribute('data-painting');
+    pressTuft(false);
+    return true;
+  };
+  if (handleRef) handleRef.current = { canvasPointer };
 
   const bristle =
     tool === null || tool === 'eraser'
