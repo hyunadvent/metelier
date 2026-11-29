@@ -96,6 +96,20 @@
   color: #e0608f;
 }
 
+/* 고른 물건 위의 치우기 버튼: 한 번 누르면 빨개진다 */
+.atelier3d__remove {
+  display: grid;
+  place-items: center;
+  border-color: #c9b29a;
+  color: #8a735f;
+}
+
+.atelier3d__remove--armed {
+  border-color: #e2574c;
+  background: #e2574c;
+  color: #fff;
+}
+
 .atelier3d__spot--soon {
   opacity: 0.65;
 }

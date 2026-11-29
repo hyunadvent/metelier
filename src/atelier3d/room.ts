@@ -101,6 +101,8 @@ export interface AtelierRoom extends WalkArea {
   moveProp(id: PropId, x: number, z: number, turn?: number): { x: number; z: number };
   /** 물건의 지금 자리 */
   propPosition(id: PropId): { x: number; z: number; r: number };
+  /** 물건을 치우거나(보이지 않고 부딪히지 않는다) 다시 놓는다 */
+  setPropGone(id: PropId, gone: boolean): void;
   /** 옮길 수 있는 물건들 (누른 곳 찾기에 쓴다). 물건마다 userData.propId 가 있다. */
   propObjects: THREE.Object3D[];
   /** 고른 물건을 살짝 들어 올리고 바닥에 고리를 둘러 보여 준다. null 이면 내려놓는다. */
@@ -529,6 +531,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     const at = propPlace(decor, id);
     const g = addGroup(at.x, 0, at.z, group);
     g.rotation.y = at.r ?? 0;
+    g.visible = !at.gone;
     g.userData.propId = id;
     propGroups.set(id, g);
     return g;
@@ -1247,8 +1250,10 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   const placeTied = () => {
     for (const o of propObstacles) {
       const p = roomPoint(o.propId, o.local.x, o.local.z);
-      o.x = p.x;
-      o.z = p.z;
+      // 치운 물건은 부딪히지 않게 방 밖으로 보낸다
+      const gone = !propGroups.get(o.propId)!.visible;
+      o.x = gone ? 999 : p.x;
+      o.z = gone ? 999 : p.z;
     }
     for (const t of tiedSpots) {
       const p = roomPoint(t.id, t.local[0], t.local[2]);
@@ -1290,6 +1295,10 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       g.position.z = p.z;
       placeTied();
       return p;
+    },
+    setPropGone(id: PropId, gone: boolean) {
+      propGroups.get(id)!.visible = !gone;
+      placeTied();
     },
     propPosition(id: PropId) {
       const g = propGroups.get(id);

@@ -121,6 +121,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
               saveDecor(next);
               return next;
             }),
+          onPropRemoved: () => setToast("치웠어요. 메뉴의 '방 배치 초기화'로 되돌릴 수 있어요"),
           onPropSelect: (id) => {
             // 처음 고를 때 한 번만 알려 준다
             if (!id || propTipShown.current) return;
@@ -251,7 +252,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
       {askResetLayout && (
         <ConfirmDialog
           title="방 배치를 초기화하시겠습니까?"
-          text="옮기거나 돌린 물건이 모두 처음 자리로 돌아가요."
+          text="옮기거나 돌리거나 치운 물건이 모두 처음 자리로 돌아가요."
           confirmLabel="확인"
           onClose={() => setAskResetLayout(false)}
           onConfirm={resetLayout}

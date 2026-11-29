@@ -125,6 +125,8 @@ export interface Atelier3DEvents {
   onPropsChange?(props: Partial<Record<PropId, PropPlace>>): void;
   /** 고른 물건을 한 번 더 톡 눌렀을 때 (고르기가 풀린다) */
   onPropTap?(id: PropId): void;
+  /** 물건을 치웠을 때 */
+  onPropRemoved?(id: PropId): void;
   /** 물건을 고르거나(톡 눌렀을 때) 고른 것을 풀었을 때 */
   onPropSelect?(id: PropId | null): void;
   /** 벽에 건 그림을 고르거나(눌렀거나 옮겼을 때) 고른 것을 풀었을 때 */
@@ -167,6 +169,10 @@ export class Atelier3DView {
   private readonly spotLayer = document.createElement('div');
   /** 고른 물건 위에 뜨는 돌리기 버튼 */
   private readonly turnButton = document.createElement('button');
+  /** 고른 물건 위에 뜨는 치우기 버튼 (치울 수 있는 물건만). 한 번 누르면 빨개지고, 한 번 더 누르면 치운다. */
+  private readonly removeButton = document.createElement('button');
+  private removeArmed = false;
+  private removeStyle = '';
   /** 고른 물건의 꼭대기 높이 (돌리기 버튼을 그 위에 띄운다) */
   private selectedTop = 0;
   private turnStyle = '';
@@ -293,6 +299,15 @@ export class Atelier3DView {
     this.turnButton.style.display = 'none';
     this.turnButton.addEventListener('click', () => this.turnSelectedProp());
     this.spotLayer.appendChild(this.turnButton);
+    this.removeButton.className = 'atelier3d__spot atelier3d__remove';
+    this.removeButton.type = 'button';
+    this.removeButton.dataset.testid = 'prop-remove';
+    this.removeButton.innerHTML =
+      '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6.5 7l1 12.5h9l1-12.5"/><path d="M10 11v5M14 11v5"/></svg>';
+    this.removeButton.style.display = 'none';
+    this.removeButton.addEventListener('click', () => this.pressRemove());
+    this.spotLayer.appendChild(this.removeButton);
+    this.setRemoveArmed(false);
 
     if (options.startSeated) {
       this.position = { ...this.room.seats.paint.approach };
@@ -326,6 +341,7 @@ export class Atelier3DView {
     for (const id of PROP_IDS) {
       const at = propPlace(decor, id);
       this.room.moveProp(id, at.x, at.z, at.r ?? 0);
+      this.room.setPropGone(id, at.gone === true);
     }
     for (const slot of Object.keys(decor.plants) as PlantSlot[]) this.room.setPlant(slot, decor.plants[slot]);
     this.shadowDirty = true;
@@ -522,7 +538,11 @@ export class Atelier3DView {
   private propUnder(clientX: number, clientY: number): PropId | null {
     const ndc = this.toNdc(clientX, clientY);
     this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), this.camera);
-    const hit = this.raycaster.intersectObjects(this.room.propObjects, true)[0];
+    // 치운 물건은 고를 수 없다
+    const hit = this.raycaster.intersectObjects(
+      this.room.propObjects.filter((g) => g.visible),
+      true,
+    )[0];
     if (!hit) return null;
     const body = this.raycaster.intersectObject(this.character.group, true)[0];
     if (body && body.distance < hit.distance) return null;
@@ -543,6 +563,7 @@ export class Atelier3DView {
       this.selectProp(null);
       return;
     }
+    this.setRemoveArmed(false);
     this.saveProp(p.id);
   }
 
@@ -550,11 +571,37 @@ export class Atelier3DView {
   private turnSelectedProp(): void {
     const id = this.selectedProp;
     if (!id) return;
+    this.setRemoveArmed(false);
     const now = this.room.propPosition(id);
     this.room.moveProp(id, now.x, now.z, normalizeTurn(now.r + PROP_TURN));
     this.shadowDirty = true;
     this.selectedTop = this.propTop(id);
     this.saveProp(id);
+  }
+
+  /** 치우기 버튼: 처음 누르면 색이 바뀌고, 한 번 더 누르면 고른 물건을 치운다 */
+  private pressRemove(): void {
+    const id = this.selectedProp;
+    if (!id || !PROP_INFO[id].removable) return;
+    if (!this.removeArmed) {
+      this.setRemoveArmed(true);
+      return;
+    }
+    this.selectProp(null);
+    this.room.setPropGone(id, true);
+    this.shadowDirty = true;
+    const at = this.room.propPosition(id);
+    const round = (v: number) => Math.round(v * 1000) / 1000;
+    const turn = round(at.r);
+    this.props = { ...this.props, [id]: { x: round(at.x), z: round(at.z), ...(turn ? { r: turn } : {}), gone: true } };
+    this.events.onPropsChange?.(this.props);
+    this.events.onPropRemoved?.(id);
+  }
+
+  private setRemoveArmed(armed: boolean): void {
+    this.removeArmed = armed;
+    this.removeButton.classList.toggle('atelier3d__remove--armed', armed);
+    this.removeButton.setAttribute('aria-label', armed ? '한 번 더 누르면 치워요' : '치우기');
   }
 
   /** 물건의 지금 자리와 각도를 알린다 (저장은 받는 쪽이 한다) */
@@ -962,6 +1009,7 @@ export class Atelier3DView {
   private selectProp(id: PropId | null): void {
     if (this.selectedProp === id) return;
     this.selectedProp = id;
+    this.setRemoveArmed(false);
     this.room.highlightProp(id);
     if (id) this.selectedTop = this.propTop(id);
     this.shadowDirty = true;
@@ -1213,25 +1261,37 @@ export class Atelier3DView {
 
   /** 고른 물건 위에 돌리기 버튼을 띄운다 (화면 밖으로 나가지 않게) */
   private placeTurnButton(width: number, height: number): void {
-    let transform = 'none';
+    let turn = 'none';
+    let remove = 'none';
     const id = this.selectedProp;
     const g = id ? this.room.propObjects.find((o) => o.userData.propId === id) : undefined;
-    if (g && !this.propDrag?.moved) {
+    if (id && g && !this.propDrag?.moved) {
       const p = new THREE.Vector3(g.position.x, this.selectedTop + 0.3, g.position.z).project(this.camera);
       if (p.z <= 1) {
-        const x = Math.min(width - 32, Math.max(32, (p.x * 0.5 + 0.5) * width));
+        const removable = PROP_INFO[id].removable === true;
+        const gap = removable ? 30 : 0;
+        const x = Math.min(width - 32 - gap, Math.max(32 + gap, (p.x * 0.5 + 0.5) * width));
         const y = Math.min(height - 32, Math.max(72, (-p.y * 0.5 + 0.5) * height));
-        transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
+        const at = (dx: number) => `translate(${Math.round(x + dx)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
+        turn = at(-gap);
+        if (removable) remove = at(gap);
       }
     }
-    if (transform === this.turnStyle) return;
-    this.turnStyle = transform;
-    if (transform === 'none') {
-      this.turnButton.style.display = 'none';
-      return;
+    const place = (el: HTMLButtonElement, transform: string) => {
+      if (transform === 'none') el.style.display = 'none';
+      else {
+        el.style.display = '';
+        el.style.transform = transform;
+      }
+    };
+    if (turn !== this.turnStyle) {
+      this.turnStyle = turn;
+      place(this.turnButton, turn);
     }
-    this.turnButton.style.display = '';
-    this.turnButton.style.transform = transform;
+    if (remove !== this.removeStyle) {
+      this.removeStyle = remove;
+      place(this.removeButton, remove);
+    }
   }
 
   /** 활동 표시 버튼을 3D 위치에 맞춰 화면에 놓는다. */

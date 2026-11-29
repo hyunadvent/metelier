@@ -171,11 +171,12 @@ export const PROP_IDS = [
   'rug',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];
-/** 바닥 위의 자리 (방 가운데가 0). r 은 돌린 각도 (라디안, 없으면 0). */
+/** 바닥 위의 자리 (방 가운데가 0). r 은 돌린 각도 (라디안, 없으면 0). gone 이면 치운 물건 (방 배치 초기화로 돌아온다). */
 export interface PropPlace {
   x: number;
   z: number;
   r?: number;
+  gone?: true;
 }
 /** 물건 둘레의 원 하나 (물건 안쪽 좌표: 돌리지 않았을 때 x 오른쪽, z 앞) */
 export interface PropCircle {
@@ -192,14 +193,16 @@ export interface PropInfo {
   circles: PropCircle[];
   /** 끌지 않고 꾹 눌러야 고를 수 있다 (바닥처럼 넓어서 톡 누르면 그 위로 걷는다) */
   holdToSelect?: boolean;
+  /** 치울 수 있다: 앉거나 누르는 쓰임이 없는 물건 */
+  removable?: boolean;
 }
 const ROUND = (r: number): PropCircle[] => [{ x: 0, z: 0, r }];
 /** 물건마다 처음 자리, 차지하는 바닥, 부딪히는 원 */
 export const PROP_INFO: Record<PropId, PropInfo> = {
-  boxes: { label: '상자', home: { x: -3.5, z: -0.75 }, half: [0.32, 0.25], circles: ROUND(0.5) },
-  'plant-big': { label: '큰 화분', home: { x: -3.45, z: 0.55 }, half: [0.33, 0.33], circles: ROUND(0.55) },
-  crate: { label: '나무 상자', home: { x: -3.5, z: 1.85 }, half: [0.36, 0.26], circles: ROUND(0.5) },
-  basket: { label: '바구니', home: { x: -2.45, z: -1.55 }, half: [0.32, 0.32], circles: ROUND(0.42) },
+  boxes: { label: '상자', home: { x: -3.5, z: -0.75 }, half: [0.32, 0.25], circles: ROUND(0.5), removable: true },
+  'plant-big': { label: '큰 화분', home: { x: -3.45, z: 0.55 }, half: [0.33, 0.33], circles: ROUND(0.55), removable: true },
+  crate: { label: '나무 상자', home: { x: -3.5, z: 1.85 }, half: [0.36, 0.26], circles: ROUND(0.5), removable: true },
+  basket: { label: '바구니', home: { x: -2.45, z: -1.55 }, half: [0.32, 0.32], circles: ROUND(0.42), removable: true },
   // 이젤(-0.35, -1.55, 0.24 돌림) 정면으로 1.32 앞
   stool: { label: '의자', home: { x: -0.35 + Math.sin(0.24) * 1.32, z: -1.55 + Math.cos(0.24) * 1.32 }, half: [0.33, 0.33], circles: ROUND(0.42) },
   pouf: { label: '방석', home: { x: 2.95, z: 0.35 }, half: [0.47, 0.47], circles: ROUND(0.5) },
@@ -213,7 +216,7 @@ export const PROP_INFO: Record<PropId, PropInfo> = {
       { x: 0.65, z: -0.03, r: 0.85 },
     ],
   },
-  cart: { label: '물감 수레', home: { x: 1.2, z: -2.48 }, half: [0.35, 0.24], circles: ROUND(0.5) },
+  cart: { label: '물감 수레', home: { x: 1.2, z: -2.48 }, half: [0.35, 0.24], circles: ROUND(0.5), removable: true },
   'plant-stand': { label: '화분 받침대', home: { x: 0.5, z: -2.58 }, half: [0.25, 0.25], circles: ROUND(0.4) },
   'tea-table': { label: '찻상', home: { x: 2.15, z: -2.28 }, half: [0.4, 0.4], circles: ROUND(0.52) },
   'tea-cushion': { label: '찻상 방석', home: { x: 2.15, z: -1.52 }, half: [0.35, 0.35], circles: [] },
@@ -226,7 +229,7 @@ export const PROP_INFO: Record<PropId, PropInfo> = {
       { x: 0.07, z: 0.5, r: 0.62 },
     ],
   },
-  rug: { label: '깔개', home: { x: 0.35, z: 0.05 }, half: [2.0, 1.4], circles: [], holdToSelect: true },
+  rug: { label: '깔개', home: { x: 0.35, z: 0.05 }, half: [2.0, 1.4], circles: [], holdToSelect: true, removable: true },
 };
 /** 물건을 놓을 수 있는 바닥 (방의 벽 안쪽). 물건이 차지하는 직사각형이 이 안에 들어가야 한다. */
 export const PROP_FLOOR = { minX: -4, maxX: 4, minZ: -3, maxZ: 7.5 } as const;
@@ -297,7 +300,9 @@ function parseProps(raw: unknown): Partial<Record<PropId, PropPlace>> {
     if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) continue;
     const { r } = v as { r?: unknown };
     const turn = typeof r === 'number' && Number.isFinite(r) ? normalizeTurn(r) : 0;
-    out[id] = { ...clampProp(id, x, z, turn), ...(turn ? { r: turn } : {}) };
+    // 치운 표시는 치울 수 있는 물건만 받는다
+    const gone = (v as { gone?: unknown }).gone === true && PROP_INFO[id].removable === true;
+    out[id] = { ...clampProp(id, x, z, turn), ...(turn ? { r: turn } : {}), ...(gone ? { gone: true as const } : {}) };
   }
   return out;
 }

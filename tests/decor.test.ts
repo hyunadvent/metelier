@@ -215,6 +215,14 @@ describe('옮길 수 있는 물건', () => {
     expect(p.z).toBeCloseTo(-1);
   });
 
+  it('치운 물건은 치울 수 있는 것만 치운 채로 읽는다', () => {
+    const decor = normalizeDecor({ props: { crate: { x: -3.5, z: 1.85, gone: true }, easel: { x: -0.35, z: -1.55, gone: true }, rug: { x: 0.35, z: 0.05, gone: 'yes' } } });
+    expect(decor.props?.crate?.gone).toBe(true);
+    // 쓰임이 있는 물건(이젤)은 치울 수 없다
+    expect(decor.props?.easel?.gone).toBeUndefined();
+    expect(decor.props?.rug?.gone).toBeUndefined();
+  });
+
   it('돌린 각도를 읽는다', async () => {
     const { normalizeTurn } = await import('../src/atelier3d/decor');
     const decor = normalizeDecor({ props: { stool: { x: 0, z: 0, r: Math.PI * 2 + 0.5 }, pouf: { x: 2, z: 0, r: 'a' }, basket: { x: -2, z: -1, r: 0 } } });
