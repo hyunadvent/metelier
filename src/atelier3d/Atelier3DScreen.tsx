@@ -60,6 +60,8 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
    */
   const auth = useAuth();
   const needLoginRef = useRef<(reason: string) => boolean>(() => false);
+  /** 물건 돌리기·옮기기 안내를 보였는가 (화실에 들어올 때마다 한 번) */
+  const propTipShown = useRef(false);
   needLoginRef.current = (reason: string) => {
     if (auth.mode === 'off' || auth.user) return false;
     if (auth.loading) setToast('로그인을 확인하는 중이에요. 잠시 뒤에 다시 눌러 주세요');
@@ -117,7 +119,12 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
               saveDecor(next);
               return next;
             }),
-          onPropTap: () => setToast('물건을 누른 채 끌면 옮길 수 있어요'),
+          onPropTap: () => {
+            // 처음 한 번만 알려 준다
+            if (propTipShown.current) return;
+            propTipShown.current = true;
+            setToast('톡 누르면 돌아가고, 누른 채 끌면 옮겨져요');
+          },
           onPaletteSpot: () => setPaletteOpen(true),
           onGalleryWall: () => setWallPickerOpen(true),
           onWallPictureSelect: setWallSelected,

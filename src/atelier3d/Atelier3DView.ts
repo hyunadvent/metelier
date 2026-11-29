@@ -5,7 +5,9 @@ import {
   findFreeSpot,
   loadDecor,
   MAX_WALL_PICTURES,
+  normalizeTurn,
   PROP_IDS,
+  PROP_TURN,
   propPlace,
   wallPictureSize,
   type PropId,
@@ -114,7 +116,7 @@ export interface Atelier3DEvents {
   canMoveProps?(): boolean;
   /** 물건을 옮겼을 때: 옮긴 물건들의 자리. 저장은 받는 쪽이 한다. */
   onPropsChange?(props: Partial<Record<PropId, PropPlace>>): void;
-  /** 물건을 끌지 않고 톡 눌렀을 때 (옮기는 법을 알려 준다) */
+  /** 물건을 끌지 않고 톡 눌렀을 때 (물건은 조금 돌아간다. 옮기는 법을 알려 준다) */
   onPropTap?(id: PropId): void;
   /** 벽에 건 그림을 고르거나(눌렀거나 옮겼을 때) 고른 것을 풀었을 때 */
   onWallPictureSelect(id: string | null): void;
@@ -297,7 +299,7 @@ export class Atelier3DView {
     this.props = { ...(decor.props ?? {}) };
     for (const id of PROP_IDS) {
       const at = propPlace(decor, id);
-      this.room.moveProp(id, at.x, at.z);
+      this.room.moveProp(id, at.x, at.z, at.r ?? 0);
     }
     for (const slot of Object.keys(decor.plants) as PlantSlot[]) this.room.setPlant(slot, decor.plants[slot]);
     this.shadowDirty = true;
@@ -509,11 +511,15 @@ export class Atelier3DView {
     this.room.highlightProp(null);
     this.shadowDirty = true;
     if (!p.moved) {
+      // 톡 누르면 조금 돌린다
+      const now = this.room.propPosition(p.id);
+      this.room.moveProp(p.id, now.x, now.z, normalizeTurn(now.r + PROP_TURN));
       this.events.onPropTap?.(p.id);
-      return;
     }
     const at = this.room.propPosition(p.id);
-    this.props = { ...this.props, [p.id]: { x: Math.round(at.x * 1000) / 1000, z: Math.round(at.z * 1000) / 1000 } };
+    const round = (v: number) => Math.round(v * 1000) / 1000;
+    const turn = round(at.r);
+    this.props = { ...this.props, [p.id]: { x: round(at.x), z: round(at.z), ...(turn ? { r: turn } : {}) } };
     this.events.onPropsChange?.(this.props);
   }
 
@@ -686,7 +692,9 @@ export class Atelier3DView {
     }
     if (this.drag || this.pictureDrag || this.propDrag || (e.pointerType === 'mouse' && e.button !== 0)) return;
     // 옮길 수 있는 물건을 누르면 둘러보기 대신 물건을 바닥 위로 끈다
-    const prop = this.propUnder(e.clientX, e.clientY);
+    let prop = this.propUnder(e.clientX, e.clientY);
+    // 앉아 있는 의자·방석은 옮기지 않는다
+    if ((prop === 'stool' && this.activity === 'paint') || (prop === 'pouf' && this.activity === 'read')) prop = null;
     const ground = prop ? this.groundAt(e.clientX, e.clientY) : null;
     if (prop && ground && this.events.canMoveProps?.() !== false) {
       const at = this.room.propPosition(prop);

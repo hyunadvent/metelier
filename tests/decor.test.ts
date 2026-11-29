@@ -184,4 +184,22 @@ describe('옮길 수 있는 물건', () => {
     expect(Object.keys(decor.props ?? {})).not.toContain('sofa');
     expect(normalizeDecor({}).props).toBeUndefined();
   });
+  it('문 쪽 끝까지 옮길 수 있지만 문 앞은 비워 둔다', async () => {
+    const { clampProp, PROP_DOOR } = await import('../src/atelier3d/decor');
+    // 방 앞쪽(문이 있는 벽) 가까이까지
+    expect(clampProp('crate', -2, 7).z).toBeGreaterThan(6.8);
+    // 문 앞 한가운데에 놓으면 밖으로 밀려난다
+    const p = clampProp('crate', 1.4, 7);
+    const r = 0.5 * 0.6;
+    expect(p.x <= PROP_DOOR.minX - r + 1e-9 || p.x >= PROP_DOOR.maxX + r - 1e-9 || p.z <= PROP_DOOR.minZ - r + 1e-9).toBe(true);
+  });
+
+  it('돌린 각도를 읽는다', async () => {
+    const { normalizeTurn } = await import('../src/atelier3d/decor');
+    const decor = normalizeDecor({ props: { stool: { x: 0, z: 0, r: Math.PI * 2 + 0.5 }, pouf: { x: 2, z: 0, r: 'a' }, basket: { x: -2, z: -1, r: 0 } } });
+    expect(decor.props?.stool?.r).toBeCloseTo(0.5);
+    expect(decor.props?.pouf).toEqual({ x: 2, z: 0 });
+    expect(decor.props?.basket).toEqual({ x: -2, z: -1 });
+    expect(normalizeTurn(Math.PI * 2)).toBe(0);
+  });
 });

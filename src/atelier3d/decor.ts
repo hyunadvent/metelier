@@ -151,32 +151,61 @@ export interface AtelierDecor {
 }
 
 /**
- * 끌어서 옮길 수 있는 화실의 물건 (그림 벽 앞에 놓인 것부터).
- * boxes: 파란 상자 더미, plant-big: 큰 화분, crate: 나무 상자
+ * 끌어서 옮길 수 있는 화실의 물건.
+ * boxes: 파란 상자 더미, plant-big: 큰 화분, crate: 나무 상자, basket: 종이 바구니,
+ * stool: 이젤 앞 의자 (앉아서 색칠하는 자리도 따라간다), pouf: 책장 옆 노란 방석 (책 읽는 자리도 따라간다)
  */
-export const PROP_IDS = ['boxes', 'plant-big', 'crate'] as const;
+export const PROP_IDS = ['boxes', 'plant-big', 'crate', 'basket', 'stool', 'pouf'] as const;
 export type PropId = (typeof PROP_IDS)[number];
-/** 바닥 위의 자리 (방 가운데가 0) */
+/** 바닥 위의 자리 (방 가운데가 0). r 은 돌린 각도 (라디안, 없으면 0). */
 export interface PropPlace {
   x: number;
   z: number;
+  r?: number;
 }
 /** 물건마다 처음 자리와, 다른 물건·캐릭터와 부딪히는 반지름 */
 export const PROP_INFO: Record<PropId, { label: string; home: PropPlace; radius: number }> = {
   boxes: { label: '상자', home: { x: -3.5, z: -0.75 }, radius: 0.5 },
   'plant-big': { label: '큰 화분', home: { x: -3.45, z: 0.55 }, radius: 0.55 },
   crate: { label: '나무 상자', home: { x: -3.5, z: 1.85 }, radius: 0.5 },
+  basket: { label: '바구니', home: { x: -2.45, z: -1.55 }, radius: 0.42 },
+  // 이젤(-0.35, -1.55, 0.24 돌림) 정면으로 1.32 앞
+  stool: { label: '의자', home: { x: -0.35 + Math.sin(0.24) * 1.32, z: -1.55 + Math.cos(0.24) * 1.32 }, radius: 0.42 },
+  pouf: { label: '방석', home: { x: 2.95, z: 0.35 }, radius: 0.5 },
 };
-/** 물건을 놓을 수 있는 바닥 (물건 가운데 기준, 벽에 파묻히지 않게 반지름만큼 안쪽) */
-export const PROP_FLOOR = { minX: -3.6, maxX: 3.6, minZ: -2.4, maxZ: 3.7 } as const;
+/** 물건을 놓을 수 있는 바닥 (물건 가운데 기준, 벽에 파묻히지 않게 반지름만큼 안쪽). 방은 x -4~4, z -3~7.5. */
+export const PROP_FLOOR = { minX: -3.6, maxX: 3.6, minZ: -2.4, maxZ: 7.15 } as const;
+/** 문 앞: 드나드는 길이라 물건을 둘 수 없다 */
+export const PROP_DOOR = { minX: 0.6, maxX: 2.2, minZ: 5.9 } as const;
+/** 물건을 한 번 톡 누르면 이만큼 돌아간다 */
+export const PROP_TURN = Math.PI / 4;
 
-/** 물건이 바닥 밖이나 벽 속으로 들어가지 않게 자리를 고친다 */
+/** 각도를 -π~π 로 */
+export function normalizeTurn(r: number): number {
+  const t = Math.PI * 2;
+  const v = ((((r + Math.PI) % t) + t) % t) - Math.PI;
+  return Math.abs(v) < 1e-6 ? 0 : v;
+}
+
+/** 물건이 바닥 밖이나 벽 속, 문 앞으로 들어가지 않게 자리를 고친다 (각도는 따로) */
 export function clampProp(id: PropId, x: number, z: number): PropPlace {
   const r = PROP_INFO[id].radius * 0.6;
-  return {
-    x: Math.min(PROP_FLOOR.maxX - r, Math.max(PROP_FLOOR.minX + r, x)),
-    z: Math.min(PROP_FLOOR.maxZ - r, Math.max(PROP_FLOOR.minZ + r, z)),
-  };
+  let cx = Math.min(PROP_FLOOR.maxX - r, Math.max(PROP_FLOOR.minX + r, x));
+  let cz = Math.min(PROP_FLOOR.maxZ - r, Math.max(PROP_FLOOR.minZ + r, z));
+  const left = PROP_DOOR.minX - r;
+  const right = PROP_DOOR.maxX + r;
+  const top = PROP_DOOR.minZ - r;
+  if (cx > left && cx < right && cz > top) {
+    // 문 앞에 들어오면 가장 가까운 가장자리로 밀어낸다
+    const pushes = [
+      { d: cx - left, x: left, z: cz },
+      { d: right - cx, x: right, z: cz },
+      { d: cz - top, x: cx, z: top },
+    ].sort((a, b) => a.d - b.d);
+    cx = pushes[0].x;
+    cz = pushes[0].z;
+  }
+  return { x: cx, z: cz };
 }
 
 /** 물건의 지금 자리 (옮기지 않았으면 처음 자리) */
@@ -192,7 +221,9 @@ function parseProps(raw: unknown): Partial<Record<PropId, PropPlace>> {
     if (typeof v !== 'object' || v === null) continue;
     const { x, z } = v as { x?: unknown; z?: unknown };
     if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) continue;
-    out[id] = clampProp(id, x, z);
+    const { r } = v as { r?: unknown };
+    const turn = typeof r === 'number' && Number.isFinite(r) ? normalizeTurn(r) : 0;
+    out[id] = { ...clampProp(id, x, z), ...(turn ? { r: turn } : {}) };
   }
   return out;
 }
