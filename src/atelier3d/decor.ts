@@ -285,6 +285,44 @@ export function clampProp(id: PropId, x: number, z: number, turn = 0): PropPlace
   return { x: cx, z: cz };
 }
 
+/** 물건이 부딪히는 원들을 모두 감싸는 반지름 (물건 가운데 기준) */
+export function propReach(id: PropId): number {
+  return PROP_INFO[id].circles.reduce((m, c) => Math.max(m, Math.hypot(c.x, c.z) + c.r), 0);
+}
+
+/**
+ * 캐릭터 가까이에서 물건을 놓을 수 있는 가장 가까운 자리.
+ * 캐릭터와 겹치지 않을 만큼 떨어져서, 바라보는 쪽부터 둘레를 돌며 찾는다.
+ * 방 안(벽·문 앞 제외)이고 다른 물건과 겹치지 않아야 한다. 없으면 null.
+ * @param obstacles 다른 물건과 가구의 원 (propId 가 같은 것은 자기 자신이라 뺀다)
+ */
+export function findPropSpot(
+  id: PropId,
+  from: { x: number; z: number },
+  heading: number,
+  obstacles: readonly { x: number; z: number; r: number; propId?: string }[],
+  turn = 0,
+): { x: number; z: number } | null {
+  const reach = propReach(id);
+  const CHARACTER = 0.35;
+  const start = Math.max(reach, 0.3) + CHARACTER + 0.15;
+  const STEPS = 24;
+  for (let d = start; d < 9; d += 0.2) {
+    for (let k = 0; k <= STEPS / 2; k++) {
+      for (const side of k === 0 || k === STEPS / 2 ? [1] : [1, -1]) {
+        const a = heading + side * ((k * Math.PI * 2) / STEPS);
+        const x = from.x + Math.sin(a) * d;
+        const z = from.z + Math.cos(a) * d;
+        const fit = clampProp(id, x, z, turn);
+        if (Math.abs(fit.x - x) > 1e-6 || Math.abs(fit.z - z) > 1e-6) continue;
+        if (reach > 0 && obstacles.some((o) => o.propId !== id && Math.hypot(o.x - x, o.z - z) < o.r + reach)) continue;
+        return { x, z };
+      }
+    }
+  }
+  return null;
+}
+
 /** 물건의 지금 자리 (옮기지 않았으면 처음 자리) */
 export function propPlace(decor: AtelierDecor, id: PropId): PropPlace {
   return decor.props?.[id] ?? PROP_INFO[id].home;

@@ -4,6 +4,7 @@ import { Character3D, type Pose3D } from './Character3D';
 import {
   findFreeSpot,
   loadDecor,
+  findPropSpot,
   MAX_WALL_PICTURES,
   normalizeTurn,
   PROP_IDS,
@@ -633,6 +634,22 @@ export class Atelier3DView {
     this.removeArmed = armed;
     this.removeButton.classList.toggle('atelier3d__remove--armed', armed);
     this.removeButton.setAttribute('aria-label', armed ? '한 번 더 누르면 치워요' : '치우기');
+  }
+
+  /**
+   * 물건을 캐릭터 가까이의 비어 있는 가장 가까운 자리에 놓는다 (치운 물건이면 다시 꺼낸다).
+   * 놓은 물건은 골라 둔다. 놓을 자리가 없으면 false.
+   */
+  placePropNearCharacter(id: PropId): boolean {
+    const turn = this.room.propPosition(id).r;
+    const spot = findPropSpot(id, this.position, this.heading, this.room.obstacles, turn);
+    if (!spot) return false;
+    this.room.setPropGone(id, false);
+    this.room.moveProp(id, spot.x, spot.z, turn);
+    this.shadowDirty = true;
+    this.saveProp(id);
+    this.selectProp(id);
+    return true;
   }
 
   /** 물건의 지금 자리와 각도를 알린다 (저장은 받는 쪽이 한다) */

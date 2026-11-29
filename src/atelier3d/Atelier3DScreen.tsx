@@ -17,6 +17,8 @@ import { listStoredPaintings, type StoredPaintingSummary } from '../storage/db';
 import { BUILTIN_PAINTINGS } from '../coloring/builtinPaintings';
 import { ConfirmDialog } from '../coloring/dialogs';
 import { AtelierMenu } from './AtelierMenu';
+import { FurnitureDialog } from './FurnitureDialog';
+import type { PropId } from './decor';
 import '../atelier/atelier.css';
 import './atelier3d.css';
 
@@ -158,6 +160,13 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     };
   }, [startSeated]);
 
+  /** 가구 추가 창이 열려 있다 */
+  const [furnitureOpen, setFurnitureOpen] = useState(false);
+  const addFurniture = (id: PropId) => {
+    setFurnitureOpen(false);
+    if (viewRef.current?.placePropNearCharacter(id)) setToast('옆에 놓았어요. 끌어서 옮기거나 ⟳ 로 돌려 보세요');
+    else setToast('가까이에 놓을 자리가 없어요. 조금 넓은 곳으로 가서 다시 해 보세요');
+  };
   /** 방 배치 초기화를 물어보는 중 */
   const [askResetLayout, setAskResetLayout] = useState(false);
   /** 옮기고 돌린 물건을 모두 처음 자리로 돌린다 (그림·화분·물감은 그대로) */
@@ -247,8 +256,14 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     <div className="atelier atelier3d" data-seated={activity === 'paint'} data-activity={activity ?? 'none'} data-touch={touch}>
       <div className="atelier__canvas" ref={hostRef} />
       <header className="atelier__top">
-        <AtelierMenu onResetLayout={() => setAskResetLayout(true)} />
+        <AtelierMenu
+          onAddFurniture={() => {
+            if (!needLoginRef.current('가구를 놓으려면 로그인해 주세요. 바꾼 배치는 계정에 저장돼요.')) setFurnitureOpen(true);
+          }}
+          onResetLayout={() => setAskResetLayout(true)}
+        />
       </header>
+      {furnitureOpen && <FurnitureDialog decor={decor} onPick={addFurniture} onClose={() => setFurnitureOpen(false)} />}
       {askResetLayout && (
         <ConfirmDialog
           title="방 배치를 초기화하시겠습니까?"

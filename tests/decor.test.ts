@@ -223,6 +223,23 @@ describe('옮길 수 있는 물건', () => {
     expect(decor.props?.rug?.gone).toBeUndefined();
   });
 
+  it('가구는 캐릭터 가까이의 빈자리에 놓는다', async () => {
+    const { findPropSpot, propReach } = await import('../src/atelier3d/decor');
+    // 방 가운데에서 앞(+z)을 보고 있으면 바로 앞에 놓는다
+    const front = findPropSpot('crate', { x: 0, z: 2 }, 0, []);
+    expect(front?.x).toBeCloseTo(0);
+    expect(front!.z).toBeGreaterThan(2);
+    // 앞이 막혀 있으면 다른 쪽 빈자리를 찾는다 (다른 물건과 겹치지 않는다)
+    const blocked = [{ x: 0, z: 3, r: 1.2, propId: 'boxes' }];
+    const spot = findPropSpot('crate', { x: 0, z: 2 }, 0, blocked)!;
+    expect(Math.hypot(spot.x - 0, spot.z - 3)).toBeGreaterThanOrEqual(1.2 + propReach('crate') - 1e-9);
+    // 자기 자신의 원은 막지 않는다
+    expect(findPropSpot('crate', { x: 0, z: 2 }, 0, [{ x: 0, z: 2.95, r: 0.5, propId: 'crate' }])?.x).toBeCloseTo(0);
+    // 벽 앞에서 벽 쪽을 보고 있으면 벽 안이 아니라 방 안쪽에 놓는다
+    const wall = findPropSpot('crate', { x: 3.6, z: 2 }, Math.PI / 2, [])!;
+    expect(wall.x).toBeLessThanOrEqual(4 - 0.36 + 1e-9);
+  });
+
   it('돌린 각도를 읽는다', async () => {
     const { normalizeTurn } = await import('../src/atelier3d/decor');
     const decor = normalizeDecor({ props: { stool: { x: 0, z: 0, r: Math.PI * 2 + 0.5 }, pouf: { x: 2, z: 0, r: 'a' }, basket: { x: -2, z: -1, r: 0 } } });

@@ -88,6 +88,51 @@
   background: #ffeede;
 }
 
+/* ── 가구 추가 창 ─────────────────────────────── */
+
+.furniture__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 4px 0 14px;
+}
+
+.furniture__item {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 12px 6px 10px;
+  border-radius: 14px;
+  border: 2px solid #ecd9c2;
+  background: #fffaf2;
+  color: #5b4636;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.furniture__item:hover,
+.furniture__item:focus-visible {
+  border-color: #f4a24c;
+  background: #fff1df;
+}
+
+.furniture__icon {
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.furniture__state {
+  font-size: 12px;
+  font-weight: 600;
+  color: #a08a76;
+}
+
+.furniture__item--gone .furniture__state {
+  color: #e0608f;
+}
+
 /* 고른 물건 위의 돌리기 버튼 */
 .atelier3d__turn {
   display: grid;

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 
 interface AtelierMenuProps {
+  /** "가구 추가" 를 골랐을 때 */
+  onAddFurniture(): void;
   /** "방 배치 초기화" 를 골랐을 때 (확인은 받는 쪽이 묻는다) */
   onResetLayout(): void;
 }
 
 /** 화실 왼쪽 위의 메뉴 버튼과 펼쳐지는 메뉴 */
-export function AtelierMenu({ onResetLayout }: AtelierMenuProps) {
+export function AtelierMenu({ onAddFurniture, onResetLayout }: AtelierMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -44,6 +46,20 @@ export function AtelierMenu({ onResetLayout }: AtelierMenuProps) {
       </button>
       {open && (
         <ul className="atelier3d__menu-list" role="menu">
+          <li role="none">
+            <button
+              type="button"
+              role="menuitem"
+              className="atelier3d__menu-item"
+              data-testid="menu-add-furniture"
+              onClick={() => {
+                setOpen(false);
+                onAddFurniture();
+              }}
+            >
+              <span aria-hidden="true">🪑</span> 가구 추가
+            </button>
+          </li>
           <li role="none">
             <button
               type="button"
