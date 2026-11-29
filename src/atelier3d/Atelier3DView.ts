@@ -17,6 +17,7 @@ import {
   propPlace,
   wallPictureSize,
   type PropId,
+  type PropKind,
   type PropPlace,
   type AtelierDecor,
   type FrameKind,
@@ -83,6 +84,10 @@ const ACTIVITY_CAMERA: Partial<Record<Activity, CameraPose>> = {
 };
 /** 물건 위에 뜨는 활동 표시: 그 물건을 고른 동안에는 숨겨 돌리기 버튼과 겹치지 않게 한다 */
 const SPOT_PROP: Partial<Record<Hotspot3DId, PropId>> = { easel: 'easel', stool: 'stool', window: 'tea-table', plant: 'plant-stand', bookshelf: 'bookshelf', palette: 'desk' };
+/** 치우기 버튼을 보여 줄 물건: 쓰임이 없는 물건과 가구 추가로 늘린 복사본 */
+function canRemoveProp(id: string): boolean {
+  return isPropCopy(id) || PROP_INFO[propKind(id)!].removable === true;
+}
 /** 활동하는 동안 쓰고 있어 옮기지 않는 물건 */
 const IN_USE: Record<Activity, PropId[]> = { paint: ['stool', 'easel'], tea: ['tea-cushion', 'tea-table'], read: ['pouf', 'bookshelf'] };
 const ACTIVITY_SPOT: Record<Activity, Hotspot3DId> = { paint: 'stool', tea: 'window', read: 'bookshelf' };
@@ -229,7 +234,7 @@ export class Atelier3DView {
   private props: Partial<Record<string, PropPlace>> = {};
   /** 물건을 끌고 있는 중. offset 은 누른 바닥 점과 물건 가운데의 차이 */
   /** 가구 추가 창에 보여 줄 가구 그림 (한 번 그려 두고 다시 쓴다) */
-  private furnitureImages: Partial<Record<PropId, string>> | null = null;
+  private readonly furnitureImages = new Map<PropKind, string>();
   /** 고른 물건: 한 번 더 누르면 돌아가고, 누른 채 끌면 옮겨진다 */
   private selectedProp: string | null = null;
   private propDrag: { pointer: number; id: string; x: number; y: number; moved: boolean; offset: { x: number; z: number } } | null = null;
@@ -606,7 +611,7 @@ export class Atelier3DView {
   /** 치우기 버튼: 처음 누르면 색이 바뀌고, 한 번 더 누르면 고른 물건을 치운다 */
   private pressRemove(): void {
     const id = this.selectedProp;
-    if (!id || !PROP_INFO[propKind(id)!].removable) return;
+    if (!id || !canRemoveProp(id)) return;
     if (!this.removeArmed) {
       this.setRemoveArmed(true);
       return;
@@ -662,9 +667,10 @@ export class Atelier3DView {
    * 처음부터 있던 것을 치워 두었으면 그것을 꺼내고, 아니면 복사본을 새로 만든다. 놓은 가구는 골라 둔다.
    * @returns 'placed' 놓았다, 'no-room' 가까이에 자리가 없다, 'full' 복사본을 더 만들 수 없다
    */
-  addFurnitureNearCharacter(kind: PropId): 'placed' | 'no-room' | 'full' {
+  addFurnitureNearCharacter(kind: PropKind): 'placed' | 'no-room' | 'full' {
     const keys = this.room.propKeys();
     const revive = keys.includes(kind) && this.props[kind]?.gone === true;
+    // 의자·방석처럼 쓰임이 있는 물건도 복사본은 꾸밈으로만 놓인다
     if (!revive && keys.filter(isPropCopy).length >= MAX_PROP_COPIES) return 'full';
     const turn = revive ? this.room.propPosition(kind).r : 0;
     const spot = findPropSpot(kind, this.position, this.heading, this.room.obstacles, turn);
@@ -680,55 +686,85 @@ export class Atelier3DView {
   }
 
   /**
-   * 가구 추가 창에 보여 줄 가구 그림: 실제 모형을 화실과 같은 빛과 외곽선으로 비스듬히 위에서 그린다.
-   * 처음 한 번만 그리고, 그리지 못하면 빈 모음을 돌려준다 (창은 글자 그림으로 대신한다).
+   * 가구 추가 창에 보여 줄 가구 그림: 실제 모형을 화실과 같은 빛과 외곽선으로 비스듬히 그린다.
+   * 화면이 멈추지 않게 한 번에 몇 개씩 나눠 그리고, 하나 그릴 때마다 onImage 로 알린다.
+   * 이미 그린 것은 바로 알린다. 돌려주는 함수를 부르면 그리기를 멈춘다.
    */
-  furnitureImageUrls(kinds: readonly PropId[]): Partial<Record<PropId, string>> {
-    if (this.furnitureImages) return this.furnitureImages;
-    const out: Partial<Record<PropId, string>> = {};
+  drawFurnitureImages(kinds: readonly PropKind[], onImage: (kind: PropKind, url: string) => void): () => void {
+    for (const kind of kinds) {
+      const url = this.furnitureImages.get(kind);
+      if (url) onImage(kind, url);
+    }
+    const todo = kinds.filter((kind) => !this.furnitureImages.has(kind));
+    if (todo.length === 0) return () => {};
+    let stopped = false;
     let renderer: THREE.WebGLRenderer | null = null;
+    const finish = () => {
+      stopped = true;
+      renderer?.dispose();
+      renderer?.forceContextLoss();
+      renderer = null;
+    };
     try {
-      const SIZE = 192;
       renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true, alpha: true, preserveDrawingBuffer: true });
       configureRenderer(renderer);
       renderer.shadowMap.enabled = false;
       renderer.setPixelRatio(1);
-      renderer.setSize(SIZE, SIZE, false);
+      renderer.setSize(192, 192, false);
       renderer.setClearColor(0x000000, 0);
-      const outline = createOutline(renderer);
-      const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 60);
-      for (const kind of kinds) {
-        const model = this.room.makePropModel(kind);
-        if (!model) continue;
-        const scene = new THREE.Scene();
-        scene.add(new THREE.HemisphereLight(0xfff6e8, 0xe9c9a4, 1.25), new THREE.AmbientLight(0xfff3e4, 0.55));
-        const sun = new THREE.DirectionalLight(0xffe2b0, 2.4);
-        sun.position.set(2, 4, 3);
-        scene.add(sun, model);
-        // 모형 전체가 들어오게 비스듬히 위 앞에서 본다
-        const box = new THREE.Box3().setFromObject(model);
-        const center = box.getCenter(new THREE.Vector3());
-        const radius = box.getSize(new THREE.Vector3()).length() / 2;
-        // 감싸는 공보다 조금 당겨서 모형이 칸을 채우게 한다
-        const distance = (radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 0.78;
-        // 납작한 깔개는 위에서, 나머지는 옆모습이 보이게 조금 낮게
-        const up = kind === 'rug' ? 0.9 : 0.5;
-        camera.position.copy(center).add(new THREE.Vector3(0.75, up, 1.1).normalize().multiplyScalar(distance));
-        camera.lookAt(center);
-        // 외곽선 효과는 화면을 지우지 않고 겹쳐 그리므로 가구마다 먼저 지운다
-        renderer.autoClear = true;
-        renderer.clear();
-        outline.render(scene, camera);
-        out[kind] = renderer.domElement.toDataURL('image/png');
-      }
     } catch (e) {
       console.warn('가구 그림을 그리지 못했습니다.', e);
-    } finally {
-      renderer?.dispose();
-      renderer?.forceContextLoss();
+      finish();
+      return () => {};
     }
-    this.furnitureImages = out;
-    return out;
+    const outline = createOutline(renderer);
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 60);
+    const draw = (kind: PropKind): string | null => {
+      const model = this.room.makePropModel(kind);
+      if (!model || !renderer) return null;
+      const scene = new THREE.Scene();
+      scene.add(new THREE.HemisphereLight(0xfff6e8, 0xe9c9a4, 1.25), new THREE.AmbientLight(0xfff3e4, 0.55));
+      const sun = new THREE.DirectionalLight(0xffe2b0, 2.4);
+      sun.position.set(2, 4, 3);
+      scene.add(sun, model);
+      // 모형 전체가 들어오게 비스듬히 앞에서 본다 (감싸는 공보다 조금 당겨 칸을 채운다)
+      const box = new THREE.Box3().setFromObject(model);
+      const center = box.getCenter(new THREE.Vector3());
+      const radius = box.getSize(new THREE.Vector3()).length() / 2;
+      const distance = (radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 0.78;
+      // 납작한 깔개는 위에서, 나머지는 옆모습이 보이게 조금 낮게
+      const up = PROP_INFO[kind].holdToSelect ? 0.9 : 0.5;
+      camera.position.copy(center).add(new THREE.Vector3(0.75, up, 1.1).normalize().multiplyScalar(distance));
+      camera.lookAt(center);
+      // 외곽선 효과는 화면을 지우지 않고 겹쳐 그리므로 가구마다 먼저 지운다
+      renderer.autoClear = true;
+      renderer.clear();
+      outline.render(scene, camera);
+      return renderer.domElement.toDataURL('image/png');
+    };
+    let next = 0;
+    const step = () => {
+      if (stopped || this.destroyed) return finish();
+      // 한 번에 넷씩
+      for (let n = 0; n < 4 && next < todo.length; n++, next++) {
+        const kind = todo[next];
+        try {
+          const url = draw(kind);
+          if (url) {
+            this.furnitureImages.set(kind, url);
+            onImage(kind, url);
+          }
+        } catch (e) {
+          console.warn('가구 그림을 그리지 못했습니다.', kind, e);
+        }
+      }
+      if (next < todo.length) requestAnimationFrame(step);
+      else finish();
+    };
+    requestAnimationFrame(step);
+    return () => {
+      stopped = true;
+    };
   }
 
   /** 물건의 지금 자리와 각도를 알린다 (저장은 받는 쪽이 한다) */
@@ -1396,7 +1432,7 @@ export class Atelier3DView {
     if (id && g && !this.propDrag?.moved) {
       const p = new THREE.Vector3(g.position.x, this.selectedTop + 0.3, g.position.z).project(this.camera);
       if (p.z <= 1) {
-        const removable = PROP_INFO[propKind(id)!].removable === true;
+        const removable = canRemoveProp(id);
         const gap = removable ? 30 : 0;
         const x = Math.min(width - 32 - gap, Math.max(32 + gap, (p.x * 0.5 + 0.5) * width));
         const y = Math.min(height - 32, Math.max(72, (-p.y * 0.5 + 0.5) * height));

@@ -174,6 +174,40 @@ export const PROP_IDS = [
   'rug',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];
+/**
+ * 처음 화실에는 없고 가구 추가로만 놓는 가구와 화분.
+ * 화실에 놓으면 복사본("sofa--k3f9a")처럼 저장한다.
+ */
+export const EXTRA_KINDS = [
+  'plant-tall',
+  'cactus',
+  'flower-pot',
+  'tulip-box',
+  'mini-tree',
+  'floor-lamp',
+  'armchair',
+  'sofa',
+  'side-table',
+  'book-stack',
+  'drawer',
+  'bean-bag',
+  'round-rug',
+  'globe',
+  'canvas-stack',
+  'paint-bucket',
+  'watering-can',
+  'yarn-basket',
+  'small-easel',
+  'radio',
+  'teddy',
+  'wood-stool',
+  'coat-stand',
+  'cat-bed',
+] as const;
+export type ExtraKind = (typeof EXTRA_KINDS)[number];
+/** 물건의 종류: 처음부터 있던 물건 + 가구 추가로만 놓는 것 */
+export type PropKind = PropId | ExtraKind;
+export const ALL_PROP_KINDS: readonly PropKind[] = [...PROP_IDS, ...EXTRA_KINDS];
 /** 바닥 위의 자리 (방 가운데가 0). r 은 돌린 각도 (라디안, 없으면 0). gone 이면 치운 물건 (방 배치 초기화로 돌아온다). */
 export interface PropPlace {
   x: number;
@@ -196,19 +230,27 @@ export interface PropInfo {
   circles: PropCircle[];
   /** 끌지 않고 꾹 눌러야 고를 수 있다 (바닥처럼 넓어서 톡 누르면 그 위로 걷는다) */
   holdToSelect?: boolean;
-  /** 치울 수 있다: 앉거나 누르는 쓰임이 없는 물건 */
+  /** 치울 수 있다: 앉거나 누르는 쓰임이 없는 물건 (복사본은 늘 치울 수 있다) */
   removable?: boolean;
+  /** 가구 추가로 하나 더 놓을 수 있다 (의자·방석의 복사본은 앉는 쓰임 없이 꾸밈으로만 놓인다) */
+  copyable?: boolean;
+  /** 가구 추가 창의 갈래 */
+  group?: 'furniture' | 'plant' | 'small';
 }
 const ROUND = (r: number): PropCircle[] => [{ x: 0, z: 0, r }];
+/** 가구 추가로만 놓는 것: 늘 늘릴 수 있고, 처음 자리는 없다 */
+function extra(label: string, group: PropInfo['group'], half: [number, number], circles: PropCircle[]): PropInfo {
+  return { label, home: { x: 0, z: 0 }, half, circles, copyable: true, group };
+}
 /** 물건마다 처음 자리, 차지하는 바닥, 부딪히는 원 */
-export const PROP_INFO: Record<PropId, PropInfo> = {
-  boxes: { label: '상자', home: { x: -3.5, z: -0.75 }, half: [0.32, 0.25], circles: ROUND(0.5), removable: true },
-  'plant-big': { label: '큰 화분', home: { x: -3.45, z: 0.55 }, half: [0.33, 0.33], circles: ROUND(0.55), removable: true },
-  crate: { label: '나무 상자', home: { x: -3.5, z: 1.85 }, half: [0.36, 0.26], circles: ROUND(0.5), removable: true },
-  basket: { label: '바구니', home: { x: -2.45, z: -1.55 }, half: [0.32, 0.32], circles: ROUND(0.42), removable: true },
+export const PROP_INFO: Record<PropKind, PropInfo> = {
+  boxes: { label: '상자', home: { x: -3.5, z: -0.75 }, half: [0.32, 0.25], circles: ROUND(0.5), removable: true, copyable: true, group: 'small' },
+  'plant-big': { label: '큰 화분', home: { x: -3.45, z: 0.55 }, half: [0.33, 0.33], circles: ROUND(0.55), removable: true, copyable: true, group: 'plant' },
+  crate: { label: '나무 상자', home: { x: -3.5, z: 1.85 }, half: [0.36, 0.26], circles: ROUND(0.5), removable: true, copyable: true, group: 'small' },
+  basket: { label: '바구니', home: { x: -2.45, z: -1.55 }, half: [0.32, 0.32], circles: ROUND(0.42), removable: true, copyable: true, group: 'small' },
   // 이젤(-0.35, -1.55, 0.24 돌림) 정면으로 1.32 앞
-  stool: { label: '의자', home: { x: -0.35 + Math.sin(0.24) * 1.32, z: -1.55 + Math.cos(0.24) * 1.32 }, half: [0.33, 0.33], circles: ROUND(0.42) },
-  pouf: { label: '방석', home: { x: 2.95, z: 0.35 }, half: [0.47, 0.47], circles: ROUND(0.5) },
+  stool: { label: '의자', home: { x: -0.35 + Math.sin(0.24) * 1.32, z: -1.55 + Math.cos(0.24) * 1.32 }, half: [0.33, 0.33], circles: ROUND(0.42), copyable: true, group: 'furniture' },
+  pouf: { label: '방석', home: { x: 2.95, z: 0.35 }, half: [0.47, 0.47], circles: ROUND(0.5), copyable: true, group: 'furniture' },
   easel: { label: '이젤', home: { x: -0.35, z: -1.55 }, half: [0.7, 0.55], circles: [{ x: 0, z: -0.1, r: 0.85 }] },
   desk: {
     label: '책상',
@@ -219,10 +261,10 @@ export const PROP_INFO: Record<PropId, PropInfo> = {
       { x: 0.65, z: -0.03, r: 0.85 },
     ],
   },
-  cart: { label: '물감 수레', home: { x: 1.2, z: -2.48 }, half: [0.35, 0.24], circles: ROUND(0.5), removable: true },
+  cart: { label: '물감 수레', home: { x: 1.2, z: -2.48 }, half: [0.35, 0.24], circles: ROUND(0.5), removable: true, copyable: true, group: 'furniture' },
   'plant-stand': { label: '화분 받침대', home: { x: 0.5, z: -2.58 }, half: [0.25, 0.25], circles: ROUND(0.4) },
   'tea-table': { label: '찻상', home: { x: 2.15, z: -2.28 }, half: [0.4, 0.4], circles: ROUND(0.52) },
-  'tea-cushion': { label: '찻상 방석', home: { x: 2.15, z: -1.52 }, half: [0.35, 0.35], circles: [] },
+  'tea-cushion': { label: '찻상 방석', home: { x: 2.15, z: -1.52 }, half: [0.35, 0.35], circles: [], copyable: true, group: 'furniture' },
   bookshelf: {
     label: '책장',
     home: { x: 3.73, z: -1.65 },
@@ -232,7 +274,35 @@ export const PROP_INFO: Record<PropId, PropInfo> = {
       { x: 0.07, z: 0.5, r: 0.62 },
     ],
   },
-  rug: { label: '깔개', home: { x: 0.35, z: 0.05 }, half: [2.0, 1.4], circles: [], holdToSelect: true, removable: true },
+  rug: { label: '깔개', home: { x: 0.35, z: 0.05 }, half: [2.0, 1.4], circles: [], holdToSelect: true, removable: true, copyable: true, group: 'furniture' },
+  // ── 가구 추가로만 놓는 것 (처음 자리는 쓰지 않는다) ──
+  'plant-tall': extra('고무나무', 'plant', [0.3, 0.3], ROUND(0.38)),
+  cactus: extra('선인장', 'plant', [0.2, 0.2], ROUND(0.3)),
+  'flower-pot': extra('꽃 화분', 'plant', [0.22, 0.22], ROUND(0.3)),
+  'tulip-box': extra('튤립 화단', 'plant', [0.4, 0.17], ROUND(0.4)),
+  'mini-tree': extra('작은 나무', 'plant', [0.32, 0.32], ROUND(0.4)),
+  'floor-lamp': extra('스탠드 조명', 'furniture', [0.24, 0.24], ROUND(0.3)),
+  armchair: extra('안락의자', 'furniture', [0.46, 0.42], ROUND(0.55)),
+  sofa: extra('소파', 'furniture', [0.95, 0.42], [
+    { x: -0.5, z: 0, r: 0.5 },
+    { x: 0.5, z: 0, r: 0.5 },
+  ]),
+  'side-table': extra('사이드 테이블', 'furniture', [0.3, 0.3], ROUND(0.36)),
+  'book-stack': extra('책 더미', 'small', [0.22, 0.18], ROUND(0.28)),
+  drawer: extra('서랍장', 'furniture', [0.46, 0.25], ROUND(0.5)),
+  'bean-bag': extra('빈백', 'furniture', [0.46, 0.46], ROUND(0.5)),
+  'round-rug': { ...extra('둥근 깔개', 'furniture', [0.9, 0.9], []), holdToSelect: true },
+  globe: extra('지구본', 'small', [0.2, 0.2], ROUND(0.28)),
+  'canvas-stack': extra('캔버스 더미', 'small', [0.38, 0.22], ROUND(0.42)),
+  'paint-bucket': extra('물감 통', 'small', [0.18, 0.18], ROUND(0.24)),
+  'watering-can': extra('물뿌리개', 'small', [0.26, 0.13], ROUND(0.25)),
+  'yarn-basket': extra('털실 바구니', 'small', [0.28, 0.28], ROUND(0.34)),
+  'small-easel': extra('작은 이젤', 'small', [0.32, 0.3], ROUND(0.38)),
+  radio: extra('라디오', 'small', [0.22, 0.1], ROUND(0.24)),
+  teddy: extra('곰 인형', 'small', [0.22, 0.2], ROUND(0.28)),
+  'wood-stool': extra('나무 스툴', 'furniture', [0.24, 0.24], ROUND(0.3)),
+  'coat-stand': extra('옷걸이', 'furniture', [0.28, 0.28], ROUND(0.32)),
+  'cat-bed': extra('고양이 방석', 'small', [0.36, 0.36], ROUND(0.4)),
 };
 /** 물건을 놓을 수 있는 바닥 (방의 벽 안쪽). 물건이 차지하는 직사각형이 이 안에 들어가야 한다. */
 export const PROP_FLOOR = { minX: -4, maxX: 4, minZ: -3, maxZ: 7.5 } as const;
@@ -249,7 +319,7 @@ export function normalizeTurn(r: number): number {
 }
 
 /** 돌린 물건이 차지하는 바닥의 반 너비·반 깊이 (방의 x·z 방향) */
-export function propExtent(id: PropId, turn = 0): { hx: number; hz: number } {
+export function propExtent(id: PropKind, turn = 0): { hx: number; hz: number } {
   const [w, d] = PROP_INFO[id].half;
   const c = Math.abs(Math.cos(turn));
   const s = Math.abs(Math.sin(turn));
@@ -264,7 +334,7 @@ export function propLocalToRoom(x: number, z: number, turn: number, dx: number, 
 }
 
 /** 물건이 바닥 밖이나 벽 속, 문 앞으로 들어가지 않게 자리를 고친다 (각도는 따로) */
-export function clampProp(id: PropId, x: number, z: number, turn = 0): PropPlace {
+export function clampProp(id: PropKind, x: number, z: number, turn = 0): PropPlace {
   const { hx, hz } = propExtent(id, turn);
   // 방보다 큰 쪽은 가운데에 둔다
   const fit = (v: number, min: number, max: number) => (min > max ? (min + max) / 2 : Math.min(max, Math.max(min, v)));
@@ -289,7 +359,7 @@ export function clampProp(id: PropId, x: number, z: number, turn = 0): PropPlace
 }
 
 /** 물건이 부딪히는 원들을 모두 감싸는 반지름 (물건 가운데 기준) */
-export function propReach(id: PropId): number {
+export function propReach(id: PropKind): number {
   return PROP_INFO[id].circles.reduce((m, c) => Math.max(m, Math.hypot(c.x, c.z) + c.r), 0);
 }
 
@@ -300,7 +370,7 @@ export function propReach(id: PropId): number {
  * @param obstacles 다른 물건과 가구의 원 (propId 가 같은 것은 자기 자신이라 뺀다)
  */
 export function findPropSpot(
-  id: PropId,
+  id: PropKind,
   from: { x: number; z: number },
   heading: number,
   obstacles: readonly { x: number; z: number; r: number; propId?: string }[],
@@ -327,16 +397,16 @@ export function findPropSpot(
 }
 
 /** 가구 추가로 늘린 복사본은 모두 이만큼까지 */
-export const MAX_PROP_COPIES = 24;
+export const MAX_PROP_COPIES = 40;
 const COPY_KEY = /^([a-z-]+?)--([a-z0-9]{1,12})$/;
 
 /** 물건 열쇠의 종류: 처음부터 있던 물건은 그대로, 복사본("crate--k3f9a")은 앞의 종류. 모르는 열쇠면 null. */
-export function propKind(key: string): PropId | null {
+export function propKind(key: string): PropKind | null {
   if ((PROP_IDS as readonly string[]).includes(key)) return key as PropId;
   const m = COPY_KEY.exec(key);
   if (!m) return null;
-  const kind = m[1] as PropId;
-  return (PROP_IDS as readonly string[]).includes(kind) && PROP_INFO[kind].removable ? kind : null;
+  const kind = m[1] as PropKind;
+  return (ALL_PROP_KINDS as readonly string[]).includes(kind) && PROP_INFO[kind].copyable ? kind : null;
 }
 
 /** 가구 추가로 늘린 복사본인가 */
@@ -350,7 +420,7 @@ export function propCopyKeys(decor: AtelierDecor): string[] {
 }
 
 /** 새 복사본의 열쇠 (겹치지 않게) */
-export function newPropCopyKey(kind: PropId, taken: Iterable<string>): string {
+export function newPropCopyKey(kind: PropKind, taken: Iterable<string>): string {
   const used = new Set(taken);
   for (;;) {
     const key = `${kind}--${Math.random().toString(36).slice(2, 8)}`;

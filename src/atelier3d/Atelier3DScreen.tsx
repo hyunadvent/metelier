@@ -18,7 +18,7 @@ import { BUILTIN_PAINTINGS } from '../coloring/builtinPaintings';
 import { ConfirmDialog } from '../coloring/dialogs';
 import { AtelierMenu } from './AtelierMenu';
 import { FURNITURE_IDS, FurnitureDialog } from './FurnitureDialog';
-import type { PropId } from './decor';
+import type { PropKind } from './decor';
 import '../atelier/atelier.css';
 import './atelier3d.css';
 
@@ -162,7 +162,13 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
 
   /** 가구 추가 창이 열려 있다 */
   const [furnitureOpen, setFurnitureOpen] = useState(false);
-  const addFurniture = (id: PropId) => {
+  /** 가구 추가 창의 가구 그림 (창을 열면 그리기 시작한다) */
+  const [furnitureImages, setFurnitureImages] = useState<Partial<Record<PropKind, string>>>({});
+  useEffect(() => {
+    if (!furnitureOpen) return;
+    return viewRef.current?.drawFurnitureImages(FURNITURE_IDS, (kind, url) => setFurnitureImages((prev) => (prev[kind] === url ? prev : { ...prev, [kind]: url })));
+  }, [furnitureOpen]);
+  const addFurniture = (id: PropKind) => {
     setFurnitureOpen(false);
     const result = viewRef.current?.addFurnitureNearCharacter(id);
     if (result === 'placed') setToast('옆에 놓았어요. 끌어서 옮기거나 ⟳ 로 돌려 보세요');
@@ -268,7 +274,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
       {furnitureOpen && (
         <FurnitureDialog
           decor={decor}
-          images={viewRef.current?.furnitureImageUrls(FURNITURE_IDS)}
+          images={furnitureImages}
           onPick={addFurniture}
           onClose={() => setFurnitureOpen(false)}
         />

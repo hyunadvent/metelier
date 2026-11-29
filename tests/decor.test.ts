@@ -240,11 +240,14 @@ describe('옮길 수 있는 물건', () => {
     expect(wall.x).toBeLessThanOrEqual(4 - 0.36 + 1e-9);
   });
 
-  it('가구 복사본은 치울 수 있는 종류만, 정해진 수까지 읽는다', async () => {
+  it('가구 복사본은 늘릴 수 있는 종류만, 정해진 수까지 읽는다', async () => {
     const { propKind, isPropCopy, newPropCopyKey, MAX_PROP_COPIES } = await import('../src/atelier3d/decor');
     expect(propKind('plant-big--k3f9a')).toBe('plant-big');
     expect(propKind('easel--k3f9a')).toBeNull();
-    expect(propKind('sofa--k3f9a')).toBeNull();
+    expect(propKind('piano--k3f9a')).toBeNull();
+    // 가구 추가로만 놓는 것과 의자·방석도 복사본이 된다
+    expect(propKind('sofa--k3f9a')).toBe('sofa');
+    expect(propKind('stool--k3f9a')).toBe('stool');
     expect(isPropCopy('crate')).toBe(false);
     const key = newPropCopyKey('rug', ['rug--aaaaaa']);
     expect(propKind(key)).toBe('rug');
@@ -255,6 +258,20 @@ describe('옮길 수 있는 물건', () => {
     // 복사본은 치운 표시 없이 읽는다 (치우면 지운다)
     expect(props['crate--x2']?.gone).toBeUndefined();
     expect(Object.keys(props).filter(isPropCopy).length).toBe(MAX_PROP_COPIES);
+  });
+
+  it('가구 추가 목록은 20가지가 넘고, 모두 바닥 안에 들어가는 크기다', async () => {
+    const { ALL_PROP_KINDS, EXTRA_KINDS, PROP_INFO } = await import('../src/atelier3d/decor');
+    const list = ALL_PROP_KINDS.filter((k) => PROP_INFO[k].copyable);
+    expect(EXTRA_KINDS.length).toBeGreaterThanOrEqual(20);
+    expect(list).toContain('stool');
+    expect(list).toContain('pouf');
+    for (const k of list) {
+      expect(PROP_INFO[k].group, k).toBeTruthy();
+      expect(PROP_INFO[k].half[0], k).toBeLessThan(2.1);
+    }
+    // 쓰임이 있는 의자는 늘릴 수는 있지만 원래 것은 치울 수 없다
+    expect(PROP_INFO.stool.removable).toBeFalsy();
   });
 
   it('돌린 각도를 읽는다', async () => {

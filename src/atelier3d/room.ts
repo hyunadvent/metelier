@@ -11,6 +11,7 @@ import {
   PROP_INFO,
   propPlace,
   type PropId,
+  type PropKind,
   FRAME_BORDER,
   wallPictureSize,
   type AtelierDecor,
@@ -112,7 +113,7 @@ export interface AtelierRoom extends WalkArea {
   /** 지금 화실에 있는 물건들의 열쇠 (복사본 포함) */
   propKeys(): string[];
   /** 가구 모형을 하나 따로 만든다 (화실에 놓지 않는다. 가구 추가 창의 그림을 그리는 데 쓴다). 만들 수 없는 종류면 null. */
-  makePropModel(kind: PropId): THREE.Group | null;
+  makePropModel(kind: PropKind): THREE.Group | null;
   /** 옮길 수 있는 물건들 (누른 곳 찾기에 쓴다). 물건마다 userData.propId 가 있다. */
   propObjects: THREE.Object3D[];
   /** 고른 물건을 살짝 들어 올리고 바닥에 고리를 둘러 보여 준다. null 이면 내려놓는다. */
@@ -744,19 +745,21 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   propContact(easelHolder, 1.7, 1.5);
 
   // ── 의자: 캔버스 정면에 놓는다 ─────────────────
-  const stool = propGroup('stool');
-  // 통통한 방석
-  turned(smoothProfile([[0, 0.47], [0.2, 0.47], [0.3, 0.485], [0.325, 0.53], [0.3, 0.575], [0.2, 0.595], [0, 0.6]]), fabric(0xfff3df), 0, 0, 0, stool);
-  cylinder(0.29, 0.27, 0.05, WOOD, 0, 0.45, 0, stool);
-  for (let k = 0; k < 4; k++) {
-    const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
-    const leg = cylinder(0.03, 0.036, 0.46, WOOD_DARK, Math.cos(a) * 0.21, 0.22, Math.sin(a) * 0.21, stool);
-    leg.rotation.set(Math.sin(a) * 0.13, 0, -Math.cos(a) * 0.13);
-  }
-  const brace = add(new THREE.TorusGeometry(0.2, 0.014, 6, 24), mat(WOOD_DARK), stool);
-  brace.rotation.x = Math.PI / 2;
-  brace.position.y = 0.17;
-  propContact(stool, 0.95, 0.95);
+  const makeStool = (stool: THREE.Group) => {
+    // 통통한 방석
+    turned(smoothProfile([[0, 0.47], [0.2, 0.47], [0.3, 0.485], [0.325, 0.53], [0.3, 0.575], [0.2, 0.595], [0, 0.6]]), fabric(0xfff3df), 0, 0, 0, stool);
+    cylinder(0.29, 0.27, 0.05, WOOD, 0, 0.45, 0, stool);
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      const leg = cylinder(0.03, 0.036, 0.46, WOOD_DARK, Math.cos(a) * 0.21, 0.22, Math.sin(a) * 0.21, stool);
+      leg.rotation.set(Math.sin(a) * 0.13, 0, -Math.cos(a) * 0.13);
+    }
+    const brace = add(new THREE.TorusGeometry(0.2, 0.014, 6, 24), mat(WOOD_DARK), stool);
+    brace.rotation.x = Math.PI / 2;
+    brace.position.y = 0.17;
+    propContact(stool, 0.95, 0.95);
+  };
+  makeStool(propGroup('stool'));
 
   // ── 깔개 ───────────────────────────────────────
   // 윗면에만 무늬를 입힌다 (상자의 면 순서: +x, -x, +y, -y, +z, -z)
@@ -793,25 +796,6 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     propContact(cart, 1.0, 0.8);
   };
   makeCart(propGroup('cart'));
-  /** 여러 개 놓을 수 있는 가구를 만드는 함수 (가구 추가로 늘린 복사본도 이걸로 만든다) */
-  const PROP_MAKERS: Partial<Record<PropId, (g: THREE.Group) => void>> = {
-    boxes: makeBoxes,
-    'plant-big': makeBigPlant,
-    crate: makeCrate,
-    basket: makeBasket,
-    cart: makeCart,
-    rug: makeRug,
-  };
-  /** 복사본을 하나 만든다 (부딪히는 원은 propObstacles 쪽에서 붙인다) */
-  const buildCopy = (key: string): THREE.Group | null => {
-    const kind = propKind(key);
-    const make = kind ? PROP_MAKERS[kind] : undefined;
-    if (!make || propGroups.has(key)) return null;
-    const g = propGroup(key);
-    make(g);
-    return g;
-  };
-  for (const key of propCopyKeys(decor)) buildCopy(key);
   const stand = propGroup('plant-stand');
   turned([[0, 0.78], [0.22, 0.78], [0.25, 0.8], [0.22, 0.82], [0, 0.82]], mat(WOOD), 0, 0, 0, stand);
   turned([[0.2, 0], [0.2, 0.025], [0.05, 0.06], [0.03, 0.4], [0.045, 0.74], [0.09, 0.78], [0, 0.78]], mat(WOOD_DARK), 0, 0, 0, stand);
@@ -911,10 +895,12 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   spout.rotation.z = -0.9;
   propContact(tea, 0.9, 0.9);
   // 찻상 앞 방석: 창을 바라보고 앉는 자리
-  const zabuton = propGroup('tea-cushion');
-  turned(smoothProfile([[0, 0], [0.26, 0.004], [0.34, 0.03], [0.35, 0.07], [0.3, 0.1], [0.1, 0.11], [0, 0.105]]), fabric(0xf9c5d8), 0, 0, 0, zabuton);
-  ball(0.03, 0xe58aa0, 0, 0.105, 0, zabuton).scale.y = 0.4;
-  propContact(zabuton, 0.9, 0.9);
+  const makeZabuton = (zabuton: THREE.Group) => {
+    turned(smoothProfile([[0, 0], [0.26, 0.004], [0.34, 0.03], [0.35, 0.07], [0.3, 0.1], [0.1, 0.11], [0, 0.105]]), fabric(0xf9c5d8), 0, 0, 0, zabuton);
+    ball(0.03, 0xe58aa0, 0, 0.105, 0, zabuton).scale.y = 0.4;
+    propContact(zabuton, 0.9, 0.9);
+  };
+  makeZabuton(propGroup('tea-cushion'));
 
   // ── 책장 (오른쪽 벽) ───────────────────────────
   const shelf = propGroup('bookshelf');
@@ -982,10 +968,12 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   propContact(shelf, 1.0, 2.3);
 
   // ── 방석 ───────────────────────────────────────
-  const pouf = propGroup('pouf');
-  turned(smoothProfile([[0, 0], [0.3, 0.005], [0.43, 0.05], [0.47, 0.14], [0.42, 0.24], [0.28, 0.29], [0.06, 0.285], [0, 0.27]]), fabric(0xf9d65c), 0, 0, 0, pouf);
-  ball(0.045, 0xe9bd3e, 0, 0.275, 0, pouf).scale.y = 0.45;
-  propContact(pouf, 1.25, 1.25);
+  const makePouf = (pouf: THREE.Group) => {
+    turned(smoothProfile([[0, 0], [0.3, 0.005], [0.43, 0.05], [0.47, 0.14], [0.42, 0.24], [0.28, 0.29], [0.06, 0.285], [0, 0.27]]), fabric(0xf9d65c), 0, 0, 0, pouf);
+    ball(0.045, 0xe9bd3e, 0, 0.275, 0, pouf).scale.y = 0.45;
+    propContact(pouf, 1.25, 1.25);
+  };
+  makePouf(propGroup('pouf'));
 
   // ── 문 (앞벽) ──────────────────────────────────
   const door = addGroup(DOOR_X, 0, front, group);
@@ -1249,6 +1237,375 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   sun.shadow.blurSamples = 16;
   group.add(sun, sun.target);
 
+  // ── 가구 추가로만 놓는 가구와 화분 (모두 바닥 가운데가 0, 앞이 +z) ──
+  /** 천을 씌운 둥근 상자 (소파, 의자) */
+  const softBox = (w: number, h: number, d: number, color: number, x: number, y: number, z: number, parent: THREE.Object3D, radius = 0.06) =>
+    at(add(roundedBox(w, h, d, radius), fabric(color), parent), x, y, z);
+  /** 흙이 담긴 화분 */
+  const potWithSoil = (r: number, h: number, color: number, parent: THREE.Object3D) => {
+    turned(
+      [[0, 0], [r * 0.76, 0], [r * 0.8, h * 0.06], [r, h * 0.88], [r * 1.07, h * 0.9], [r * 1.07, h], [r * 0.93, h], [r * 0.9, h * 0.94], [0, h * 0.94]],
+      mat(color, { roughness: 0.7 }),
+      0, 0, 0, parent,
+    );
+    cylinder(r * 0.88, r * 0.88, 0.02, 0x7a5a3f, 0, h * 0.9, 0, parent).castShadow = false;
+  };
+  /** 길쭉한 잎 하나: 줄기 끝 (x, y, z) 에서 a 쪽으로 뻗고 lift 만큼 들린다 */
+  const leafAt = (x: number, y: number, z: number, a: number, len: number, width: number, lift: number, color: number, parent: THREE.Object3D) => {
+    const leaf = ball(1, color, x + Math.cos(a) * len * 0.8, y, z + Math.sin(a) * len * 0.8, parent);
+    leaf.scale.set(len, 0.03, width);
+    leaf.rotation.set(0, -a, lift);
+    return leaf;
+  };
+  /** 다리 넷 */
+  const legs = (w: number, d: number, h: number, r: number, color: number, parent: THREE.Object3D) => {
+    for (const [lx, lz] of [[-w, -d], [w, -d], [-w, d], [w, d]]) cylinder(r, r * 0.8, h, color, lx, h / 2, lz, parent);
+  };
+
+  function extraMakers(): Partial<Record<PropKind, (g: THREE.Group) => void>> {
+    return {
+      // 고무나무: 테라코타 화분에 줄기 하나, 넓은 잎이 층층이
+      'plant-tall': (g) => {
+        potWithSoil(0.22, 0.4, 0xd98e5f, g);
+        cylinder(0.022, 0.03, 1.05, 0x7d5f43, 0, 0.88, 0, g);
+        for (let k = 0; k < 12; k++) {
+          const a = k * 2.3;
+          const y = 0.62 + k * 0.085;
+          leafAt(Math.cos(a) * 0.03, y, Math.sin(a) * 0.03, a, 0.2 - k * 0.006, 0.09, 0.35, LEAF[k % LEAF.length], g);
+        }
+        propContact(g, 0.8, 0.8);
+      },
+      // 선인장: 통통한 몸통에 팔 둘, 꼭대기에 분홍 꽃
+      cactus: (g) => {
+        potWithSoil(0.17, 0.24, 0xe07b53, g);
+        const body = ball(0.12, 0x5f9e57, 0, 0.44, 0, g);
+        body.scale.set(1, 1.75, 1);
+        for (const side of [-1, 1]) {
+          cylinder(0.035, 0.035, 0.12, 0x5f9e57, side * 0.14, 0.42 + (side > 0 ? 0.05 : 0), 0, g).rotation.z = side * -Math.PI / 2;
+          const arm = ball(0.05, 0x6aa85a, side * 0.2, 0.5 + (side > 0 ? 0.05 : 0), 0, g);
+          arm.scale.set(1, 1.8, 1);
+        }
+        ball(0.035, 0xf48fb1, 0, 0.66, 0, g).scale.y = 0.6;
+        propContact(g, 0.6, 0.6);
+      },
+      // 꽃 화분: 줄기 끝마다 동글동글한 꽃
+      'flower-pot': (g) => {
+        potWithSoil(0.18, 0.26, 0xf4a6b8, g);
+        const colors = [0xf48fb1, 0xf9d65c, 0xffffff, 0xb388eb, 0xf4a24c];
+        for (let k = 0; k < 7; k++) {
+          const a = k * 2.4;
+          const r = k === 0 ? 0 : 0.09;
+          const x = Math.cos(a) * r;
+          const z = Math.sin(a) * r;
+          const h = 0.18 + (k % 3) * 0.06;
+          cylinder(0.008, 0.008, h, 0x6aa85a, x, 0.24 + h / 2, z, g);
+          ball(0.05, colors[k % colors.length], x, 0.24 + h + 0.02, z, g).scale.y = 0.7;
+          ball(0.018, 0xf9d65c, x, 0.24 + h + 0.05, z, g);
+          leafAt(x, 0.3, z, a, 0.08, 0.035, 0.5, LEAF[k % LEAF.length], g);
+        }
+        propContact(g, 0.6, 0.6);
+      },
+      // 튤립 화단: 나무 상자에 튤립 다섯 송이
+      'tulip-box': (g) => {
+        box(0.78, 0.24, 0.3, WOOD_LIGHT, 0, 0.12, 0, g, 0.02);
+        box(0.72, 0.03, 0.24, 0x7a5a3f, 0, 0.235, 0, g, 0.01).castShadow = false;
+        [0xf48fb1, 0xf9d65c, 0xe2574c, 0xffffff, 0xb388eb].forEach((c, k) => {
+          const x = -0.28 + k * 0.14;
+          const h = 0.22 + (k % 2) * 0.06;
+          cylinder(0.009, 0.009, h, 0x6aa85a, x, 0.24 + h / 2, 0, g);
+          turned([[0, 0], [0.04, 0.01], [0.05, 0.05], [0.045, 0.09], [0.03, 0.1], [0, 0.07]], mat(c), x, 0.23 + h, 0, g);
+          leafAt(x, 0.3, 0, k % 2 ? Math.PI / 2 : -Math.PI / 2, 0.09, 0.03, 0.9, LEAF[k % LEAF.length], g);
+        });
+        propContact(g, 1.0, 0.55);
+      },
+      // 작은 나무: 하얀 화분에 줄기와 동그란 잎 뭉치
+      'mini-tree': (g) => {
+        potWithSoil(0.2, 0.3, CREAM, g);
+        cylinder(0.03, 0.045, 0.55, 0x8a6a4a, 0, 0.55, 0, g);
+        [
+          [0, 0.98, 0, 0.24],
+          [-0.15, 0.86, 0.06, 0.17],
+          [0.15, 0.88, -0.04, 0.18],
+          [0.02, 0.85, 0.16, 0.15],
+        ].forEach(([x, y, z, r], k) => ball(r, LEAF[k % LEAF.length], x, y, z, g));
+        propContact(g, 0.75, 0.75);
+      },
+      // 스탠드 조명: 받침, 기둥, 따뜻하게 빛나는 갓
+      'floor-lamp': (g) => {
+        cylinder(0.17, 0.19, 0.04, WOOD_DARK, 0, 0.02, 0, g);
+        cylinder(0.016, 0.016, 1.42, 0xcfa575, 0, 0.73, 0, g);
+        turned([[0.21, 1.38], [0.13, 1.68], [0.125, 1.68], [0.2, 1.38]], mat(0xfff1d6, { side: THREE.DoubleSide, emissive: 0xffd9a0, emissiveIntensity: 0.55 }), 0, 0, 0, g);
+        ball(0.05, 0xfff3c4, 0, 1.45, 0, g).material = mat(0xfff3c4, { emissive: 0xffd98a, emissiveIntensity: 1.4 });
+        propContact(g, 0.6, 0.6);
+      },
+      // 안락의자: 분홍 천 의자
+      armchair: (g) => {
+        legs(0.33, 0.28, 0.1, 0.025, WOOD_DARK, g);
+        softBox(0.86, 0.22, 0.74, 0xf3b6c8, 0, 0.21, 0, g);
+        softBox(0.64, 0.12, 0.6, 0xf9c5d8, 0, 0.37, 0.04, g, 0.05);
+        softBox(0.86, 0.6, 0.18, 0xf3b6c8, 0, 0.6, -0.28, g);
+        for (const side of [-1, 1]) softBox(0.15, 0.36, 0.74, 0xf3b6c8, side * 0.36, 0.44, 0, g, 0.06);
+        propContact(g, 1.15, 1.05);
+      },
+      // 소파: 하늘색 2인용
+      sofa: (g) => {
+        legs(0.82, 0.3, 0.1, 0.025, WOOD_DARK, g);
+        softBox(1.86, 0.22, 0.8, 0x9fc5e8, 0, 0.21, 0, g);
+        for (const x of [-0.42, 0.42]) softBox(0.8, 0.13, 0.62, 0xb7d6f0, x, 0.38, 0.05, g, 0.05);
+        softBox(1.86, 0.58, 0.2, 0x9fc5e8, 0, 0.6, -0.3, g);
+        for (const side of [-1, 1]) softBox(0.16, 0.36, 0.8, 0x9fc5e8, side * 0.85, 0.44, 0, g, 0.06);
+        // 쿠션 하나
+        softBox(0.3, 0.28, 0.1, 0xf9d65c, -0.58, 0.55, -0.15, g, 0.05).rotation.z = 0.15;
+        propContact(g, 2.2, 1.1);
+      },
+      // 사이드 테이블: 둥근 상판에 작은 꽃병과 책
+      'side-table': (g) => {
+        cylinder(0.17, 0.19, 0.03, WOOD_DARK, 0, 0.015, 0, g);
+        cylinder(0.025, 0.03, 0.5, WOOD_DARK, 0, 0.27, 0, g);
+        cylinder(0.3, 0.29, 0.04, WOOD, 0, 0.54, 0, g);
+        turned([[0, 0], [0.04, 0], [0.05, 0.05], [0.03, 0.12], [0.035, 0.15], [0, 0.15]], mat(0x9fd3d6, { roughness: 0.3 }), -0.1, 0.56, 0, g);
+        ball(0.03, 0xf48fb1, -0.1, 0.74, 0, g);
+        box(0.16, 0.03, 0.12, 0xb388eb, 0.1, 0.575, 0.03, g, 0.005).rotation.y = 0.3;
+        propContact(g, 0.75, 0.75);
+      },
+      // 책 더미
+      'book-stack': (g) => {
+        let y = 0;
+        [0x6fb7e9, 0xf48fb1, 0xf9d65c, 0x7cb86a, 0xb388eb, 0xf4a24c].forEach((c, k) => {
+          const h = 0.05 + (k % 3) * 0.012;
+          const book = box(0.34 - k * 0.025, h, 0.25 - k * 0.012, c, 0, y + h / 2, 0, g, 0.008);
+          book.rotation.y = (k % 2 ? 1 : -1) * (0.08 + k * 0.03);
+          // 책장 사이로 보이는 종이 (책 안쪽 좌표)
+          box(0.32 - k * 0.025, h * 0.7, 0.01, 0xfff8e7, 0, 0, (0.25 - k * 0.012) / 2, book, 0.002).castShadow = false;
+          y += h;
+        });
+        propContact(g, 0.55, 0.45);
+      },
+      // 서랍장: 서랍 셋에 손잡이, 위에 작은 화분
+      drawer: (g) => {
+        legs(0.38, 0.17, 0.08, 0.025, WOOD_DARK, g);
+        box(0.9, 0.72, 0.46, WOOD_LIGHT, 0, 0.44, 0, g, 0.025);
+        for (const y of [0.2, 0.44, 0.68]) {
+          box(0.8, 0.2, 0.03, 0xfff3df, 0, y, 0.235, g, 0.012);
+          ball(0.022, WOOD_DARK, 0, y, 0.26, g);
+        }
+        plant(0.27, 0.8, 0, 0.32, g, 8);
+        propContact(g, 1.1, 0.7);
+      },
+      // 빈백: 몽실한 보라 쿠션
+      'bean-bag': (g) => {
+        turned(smoothProfile([[0, 0], [0.38, 0.01], [0.47, 0.14], [0.44, 0.32], [0.3, 0.46], [0.12, 0.47], [0, 0.42]]), fabric(0xc7a5ee), 0, 0, 0, g);
+        ball(0.2, 0xb995e6, 0.02, 0.44, -0.16, g).scale.set(1.6, 0.6, 0.9);
+        propContact(g, 1.1, 1.1);
+      },
+      // 둥근 깔개: 노랑·하양·분홍 동심원
+      'round-rug': (g) => {
+        const ring = (r: number, h: number, color: number) => {
+          const m = at(add(new THREE.CylinderGeometry(r, r, h, 48), mat(color, { roughness: 1 }), g), 0, h / 2, 0);
+          m.castShadow = false;
+        };
+        ring(0.9, 0.014, 0xf9d65c);
+        ring(0.66, 0.016, 0xfff3df);
+        ring(0.36, 0.018, 0xf48fb1);
+      },
+      // 지구본: 나무 받침 위의 파란 공
+      globe: (g) => {
+        cylinder(0.12, 0.14, 0.04, WOOD_DARK, 0, 0.02, 0, g);
+        cylinder(0.015, 0.015, 0.36, WOOD_DARK, 0, 0.2, 0, g);
+        const holder = addGroup(0, 0.5, 0, g);
+        holder.rotation.z = 0.4;
+        ball(0.17, 0x6fb7e9, 0, 0, 0, holder);
+        [[0.4, 0.3], [2.2, -0.2], [3.6, 0.5], [5, -0.4]].forEach(([lon, lat]) => {
+          const land = ball(0.07, 0x7cb86a, Math.cos(lon) * Math.cos(lat) * 0.15, Math.sin(lat) * 0.15, Math.sin(lon) * Math.cos(lat) * 0.15, holder);
+          land.scale.set(1, 0.6, 1);
+        });
+        const hoop = add(new THREE.TorusGeometry(0.2, 0.01, 6, 32, Math.PI * 1.2), mat(0xcfa575), holder);
+        hoop.rotation.y = Math.PI / 2;
+        hoop.rotation.z = -Math.PI * 0.6;
+        propContact(g, 0.5, 0.5);
+      },
+      // 캔버스 더미: 벽에 기대 놓은 그림 셋
+      'canvas-stack': (g) => {
+        [
+          [0, 0.62, 0.48, -0.12, 0x9fc5e8],
+          [0.06, 0.52, 0.42, -0.04, 0xf9c5d8],
+          [-0.08, 0.44, 0.36, 0.04, 0xf9d65c],
+        ].forEach(([x, w, h, z, c]) => {
+          const canvas = addGroup(x, 0, z, g);
+          canvas.rotation.x = -0.16;
+          box(w, h, 0.03, 0xfffdf8, 0, h / 2, 0, canvas, 0.006);
+          box(w * 0.8, h * 0.7, 0.01, c, 0, h / 2, 0.018, canvas, 0.004).castShadow = false;
+          ball(h * 0.12, 0xffffff, w * 0.18, h * 0.62, 0.022, canvas).scale.z = 0.2;
+        });
+        propContact(g, 0.9, 0.55);
+      },
+      // 물감 통: 흘러내린 물감 자국
+      'paint-bucket': (g) => {
+        turned([[0, 0], [0.12, 0], [0.14, 0.26], [0.13, 0.26], [0.115, 0.02], [0, 0.02]], mat(0xf4f1ea, { side: THREE.DoubleSide, roughness: 0.5 }), 0, 0, 0, g);
+        cylinder(0.125, 0.125, 0.01, 0x6fb7e9, 0, 0.23, 0, g).castShadow = false;
+        for (const a of [0.3, 1.4, 2.6]) box(0.04, 0.09, 0.01, 0x6fb7e9, Math.cos(a) * 0.137, 0.21, Math.sin(a) * 0.137, g, 0.005).rotation.y = -a + Math.PI / 2;
+        const handle = add(new THREE.TorusGeometry(0.13, 0.006, 6, 24, Math.PI), mat(0x9a9a9a), g);
+        handle.position.y = 0.26;
+        // 붓 하나
+        const brush = addGroup(0.03, 0.2, 0, g);
+        brush.rotation.z = -0.35;
+        cylinder(0.008, 0.008, 0.26, WOOD_DARK, 0, 0.13, 0, brush);
+        propContact(g, 0.45, 0.45);
+      },
+      // 물뿌리개
+      'watering-can': (g) => {
+        turned([[0, 0], [0.11, 0], [0.12, 0.02], [0.12, 0.18], [0.1, 0.2], [0, 0.2]], mat(0x8fd3c1, { roughness: 0.45 }), 0, 0, 0, g);
+        const spout = cylinder(0.012, 0.024, 0.26, 0x8fd3c1, 0.16, 0.16, 0, g);
+        spout.rotation.z = -0.9;
+        cylinder(0.035, 0.02, 0.04, 0x7cc4b2, 0.27, 0.25, 0, g).rotation.z = -0.9;
+        const handle = add(new THREE.TorusGeometry(0.08, 0.012, 8, 20, Math.PI), mat(0x7cc4b2), g);
+        handle.position.set(-0.04, 0.2, 0);
+        propContact(g, 0.55, 0.35);
+      },
+      // 털실 바구니: 털실 뭉치와 뜨개바늘
+      'yarn-basket': (g) => {
+        turned([[0, 0], [0.2, 0], [0.22, 0.02], [0.26, 0.2], [0.27, 0.22], [0.25, 0.22], [0.235, 0.03], [0, 0.03]], mat(0xcfa26b, { map: linen }), 0, 0, 0, g);
+        [
+          [-0.08, 0.2, 0.02, 0xf48fb1],
+          [0.08, 0.21, -0.03, 0x9fc5e8],
+          [0, 0.24, 0.09, 0xf9d65c],
+          [0.02, 0.27, -0.06, 0xffffff],
+        ].forEach(([x, y, z, c]) => ball(0.085, c, x, y, z, g).material = fabric(c));
+        for (const side of [-1, 1]) {
+          const needle = cylinder(0.006, 0.006, 0.36, 0xcfd4dc, side * 0.03, 0.36, 0, g);
+          needle.rotation.z = side * 0.35;
+        }
+        propContact(g, 0.65, 0.65);
+      },
+      // 작은 이젤: 세 다리 위에 작은 그림
+      'small-easel': (g) => {
+        for (const side of [-1, 1]) {
+          const leg = box(0.04, 0.9, 0.04, WOOD, side * 0.16, 0.45, 0.04, g, 0.008);
+          leg.rotation.set(-0.08, 0, side * -0.16);
+        }
+        const back = box(0.04, 0.9, 0.04, WOOD_DARK, 0, 0.43, -0.16, g, 0.008);
+        back.rotation.x = 0.3;
+        box(0.42, 0.03, 0.08, WOOD, 0, 0.36, 0.08, g, 0.008);
+        const art = addGroup(0, 0.38, 0.06, g);
+        art.rotation.x = -0.1;
+        box(0.4, 0.32, 0.025, 0xfffdf8, 0, 0.16, 0, art, 0.005);
+        box(0.32, 0.12, 0.01, 0x9fd3a0, 0, 0.08, 0.015, art, 0.003).castShadow = false;
+        ball(0.05, 0xf9d65c, 0.09, 0.23, 0.016, art).scale.z = 0.2;
+        propContact(g, 0.7, 0.6);
+      },
+      // 라디오: 주황 몸통, 스피커, 손잡이
+      radio: (g) => {
+        box(0.42, 0.24, 0.16, 0xf4a24c, 0, 0.12, 0, g, 0.04);
+        const speaker = cylinder(0.075, 0.075, 0.02, 0xfff3df, -0.08, 0.12, 0.08, g);
+        speaker.rotation.x = Math.PI / 2;
+        for (const y of [0.16, 0.12, 0.08]) box(0.1, 0.012, 0.01, 0xd98e3f, 0.1, y, 0.082, g, 0.003).castShadow = false;
+        const dial = cylinder(0.02, 0.02, 0.02, 0x8a6a4a, 0.16, 0.19, 0.08, g);
+        dial.rotation.x = Math.PI / 2;
+        const handle = add(new THREE.TorusGeometry(0.13, 0.012, 6, 20, Math.PI), mat(0x8a6a4a), g);
+        handle.position.y = 0.24;
+        const antenna = cylinder(0.004, 0.004, 0.3, 0xcfd4dc, 0.17, 0.36, 0, g);
+        antenna.rotation.z = -0.4;
+        propContact(g, 0.55, 0.35);
+      },
+      // 곰 인형
+      teddy: (g) => {
+        const fur = fabric(0xd9a56c);
+        const part = (r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+          const m = ball(r, 0xd9a56c, x, y, z, g);
+          m.material = fur;
+          m.scale.set(sx, sy, sz);
+          return m;
+        };
+        part(0.14, 0, 0.15, 0, 1, 1.05, 0.9);
+        part(0.11, 0, 0.36, 0.01);
+        for (const side of [-1, 1]) {
+          part(0.04, side * 0.08, 0.45, 0);
+          part(0.05, side * 0.13, 0.2, 0.05, 1, 1.4, 1);
+          part(0.055, side * 0.08, 0.05, 0.1, 1, 0.8, 1.3);
+          ball(0.012, 0x3b2a20, side * 0.04, 0.39, 0.1, g);
+        }
+        ball(0.045, 0xfff3df, 0, 0.34, 0.1, g).scale.z = 0.7;
+        ball(0.015, 0x3b2a20, 0, 0.35, 0.135, g);
+        // 리본
+        for (const side of [-1, 1]) ball(0.03, 0xf48fb1, side * 0.035, 0.27, 0.09, g).scale.set(1.3, 0.8, 0.6);
+        propContact(g, 0.5, 0.45);
+      },
+      // 나무 스툴: 다리 셋
+      'wood-stool': (g) => {
+        cylinder(0.2, 0.19, 0.05, WOOD, 0, 0.47, 0, g);
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3) * Math.PI * 2;
+          const leg = cylinder(0.022, 0.028, 0.48, WOOD_DARK, Math.cos(a) * 0.13, 0.23, Math.sin(a) * 0.13, g);
+          leg.rotation.set(Math.sin(a) * 0.15, 0, -Math.cos(a) * 0.15);
+        }
+        propContact(g, 0.6, 0.6);
+      },
+      // 옷걸이: 기둥 위에 고리, 모자와 목도리
+      'coat-stand': (g) => {
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3) * Math.PI * 2;
+          const foot = box(0.3, 0.03, 0.04, WOOD_DARK, Math.cos(a) * 0.13, 0.03, Math.sin(a) * 0.13, g, 0.01);
+          foot.rotation.y = -a;
+        }
+        cylinder(0.022, 0.026, 1.6, WOOD, 0, 0.82, 0, g);
+        for (let k = 0; k < 4; k++) {
+          const a = (k / 4) * Math.PI * 2;
+          const hook = cylinder(0.01, 0.01, 0.14, WOOD_DARK, Math.cos(a) * 0.06, 1.52, Math.sin(a) * 0.06, g);
+          hook.rotation.set(Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9);
+        }
+        ball(0.03, WOOD_DARK, 0, 1.64, 0, g);
+        // 밀짚모자와 분홍 목도리
+        turned([[0, 0], [0.17, 0], [0.17, 0.01], [0.09, 0.015], [0.08, 0.08], [0, 0.085]], mat(0xf2d38a), 0.1, 1.5, 0, g).rotation.z = -0.4;
+        const scarf = box(0.08, 0.5, 0.02, 0xf48fb1, -0.08, 1.25, 0.03, g, 0.01);
+        scarf.material = fabric(0xf48fb1);
+        scarf.rotation.z = 0.12;
+        propContact(g, 0.6, 0.6);
+      },
+      // 고양이 방석: 동그란 방석에 잠든 고양이
+      'cat-bed': (g) => {
+        const rim = add(new THREE.TorusGeometry(0.27, 0.09, 10, 32), fabric(0xf9c5d8), g);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.y = 0.09;
+        cylinder(0.27, 0.27, 0.06, 0xfff3df, 0, 0.04, 0, g).material = fabric(0xfff3df);
+        const cat = addGroup(0, 0.1, 0, g);
+        const body = ball(0.13, 0xb9b4ad, 0, 0.06, 0, cat);
+        body.scale.set(1.2, 0.6, 0.9);
+        ball(0.075, 0xb9b4ad, 0.13, 0.08, 0.05, cat);
+        for (const side of [-1, 1]) {
+          const ear = add(new THREE.ConeGeometry(0.025, 0.05, 8), mat(0xb9b4ad), cat);
+          ear.position.set(0.14 + side * 0.03, 0.15, 0.05 - side * 0.02);
+        }
+        const tail = add(new THREE.TorusGeometry(0.12, 0.022, 6, 16, Math.PI), mat(0xa9a39b), cat);
+        tail.rotation.x = Math.PI / 2;
+        tail.position.set(-0.02, 0.03, 0.02);
+        propContact(g, 0.8, 0.8);
+      },
+    };
+  }
+
+  /** 여러 개 놓을 수 있는 가구를 만드는 함수 (가구 추가로 늘린 복사본도 이걸로 만든다) */
+  const PROP_MAKERS: Partial<Record<PropKind, (g: THREE.Group) => void>> = {
+    boxes: makeBoxes,
+    'plant-big': makeBigPlant,
+    crate: makeCrate,
+    basket: makeBasket,
+    cart: makeCart,
+    rug: makeRug,
+    stool: makeStool,
+    pouf: makePouf,
+    'tea-cushion': makeZabuton,
+    ...extraMakers(),
+  };
+  /** 복사본을 하나 만든다 (부딪히는 원은 propObstacles 쪽에서 붙인다) */
+  const buildCopy = (key: string): THREE.Group | null => {
+    const kind = propKind(key);
+    const make = kind ? PROP_MAKERS[kind] : undefined;
+    if (!make || propGroups.has(key)) return null;
+    const g = propGroup(key);
+    make(g);
+    return g;
+  };
+  for (const key of propCopyKeys(decor)) buildCopy(key);
   /** 옮길 수 있는 물건의 장애물 (물건을 옮기면 같이 옮긴다) */
   const circlesOf = (key: string) => PROP_INFO[propKind(key)!].circles.map((local) => ({ x: 0, z: 0, r: local.r, propId: key, local }));
   const propObstacles = [...propGroups.keys()].flatMap(circlesOf);
@@ -1363,7 +1720,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     propKeys() {
       return [...propGroups.keys()];
     },
-    makePropModel(kind: PropId) {
+    makePropModel(kind: PropKind) {
       const make = PROP_MAKERS[kind];
       if (!make) return null;
       const g = new THREE.Group();

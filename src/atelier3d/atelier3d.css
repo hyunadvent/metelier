@@ -90,11 +90,29 @@
 
 /* ── 가구 추가 창 ─────────────────────────────── */
 
+.furniture__scroll {
+  max-height: min(58vh, 520px);
+  overflow-y: auto;
+  margin: 4px -6px 14px;
+  padding: 0 6px;
+  overscroll-behavior: contain;
+}
+
+.furniture__group + .furniture__group {
+  margin-top: 14px;
+}
+
+.furniture__group-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #8a735f;
+}
+
 .furniture__list {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 10px;
-  margin: 4px 0 14px;
 }
 
 .furniture__item {
@@ -136,8 +154,11 @@
   color: #a08a76;
 }
 
-.furniture__item--gone .furniture__state {
-  color: #e0608f;
+.furniture__icon {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
 }
 
 /* 고른 물건 위의 돌리기 버튼 */
