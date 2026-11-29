@@ -5,10 +5,14 @@ interface AtelierMenuProps {
   onAddFurniture(): void;
   /** "방 배치 초기화" 를 골랐을 때 (확인은 받는 쪽이 묻는다) */
   onResetLayout(): void;
+  /** 액션 아이콘을 숨겨 둔 상태인가 */
+  iconsHidden: boolean;
+  /** 액션 아이콘 숨기기 / 보이기 */
+  onToggleIcons(): void;
 }
 
 /** 화실 왼쪽 위의 메뉴 버튼과 펼쳐지는 메뉴 */
-export function AtelierMenu({ onAddFurniture, onResetLayout }: AtelierMenuProps) {
+export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onToggleIcons }: AtelierMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -72,6 +76,20 @@ export function AtelierMenu({ onAddFurniture, onResetLayout }: AtelierMenuProps)
               }}
             >
               <span aria-hidden="true">🔄</span> 방 배치 초기화
+            </button>
+          </li>
+          <li role="none">
+            <button
+              type="button"
+              role="menuitem"
+              className="atelier3d__menu-item"
+              data-testid="menu-toggle-icons"
+              onClick={() => {
+                setOpen(false);
+                onToggleIcons();
+              }}
+            >
+              <span aria-hidden="true">{iconsHidden ? '👀' : '🙈'}</span> {iconsHidden ? '액션 아이콘 보이기' : '액션 아이콘 숨기기'}
             </button>
           </li>
         </ul>

@@ -80,6 +80,7 @@
   font-size: 15px;
   font-weight: 700;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -161,22 +162,17 @@
   height: 88px;
 }
 
+/* 메뉴의 "액션 아이콘 숨기기": 아이콘을 모두 감춘다 (누를 수도 없다) */
+.atelier3d__spots--hidden {
+  visibility: hidden;
+}
+
 /* 고른 물건 위의 돌리기 버튼 */
 .atelier3d__turn {
   display: grid;
   place-items: center;
   border-color: #ff8fb8;
   color: #e0608f;
-}
-
-/* 고른 의자·소파 위의 앉기 버튼 */
-.atelier3d__sit {
-  display: grid;
-  place-items: center;
-  border-color: #f4a24c;
-  color: #b76a1f;
-  font-size: 14px;
-  font-weight: 800;
 }
 
 /* 고른 물건 위의 치우기 버튼: 한 번 누르면 빨개진다 */

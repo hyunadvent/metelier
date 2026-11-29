@@ -154,12 +154,18 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
       setError('이 브라우저에서는 3D 화실을 열 수 없습니다 (WebGL 필요).');
     }
     viewRef.current = view;
+    view?.setActionIconsHidden(iconsHiddenRef.current);
     return () => {
       view?.destroy();
       viewRef.current = null;
     };
   }, [startSeated]);
 
+  /** 액션 아이콘을 숨겨 두었다 (스크린샷용. 화실에 다시 들어오면 보인다) */
+  const [iconsHidden, setIconsHidden] = useState(false);
+  const iconsHiddenRef = useRef(iconsHidden);
+  iconsHiddenRef.current = iconsHidden;
+  useEffect(() => viewRef.current?.setActionIconsHidden(iconsHidden), [iconsHidden]);
   /** 가구 추가 창이 열려 있다 */
   const [furnitureOpen, setFurnitureOpen] = useState(false);
   /** 가구 추가 창의 가구 그림 (창을 열면 그리기 시작한다) */
@@ -269,6 +275,8 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
             if (!needLoginRef.current('가구를 놓으려면 로그인해 주세요. 바꾼 배치는 계정에 저장돼요.')) setFurnitureOpen(true);
           }}
           onResetLayout={() => setAskResetLayout(true)}
+          iconsHidden={iconsHidden}
+          onToggleIcons={() => setIconsHidden((v) => !v)}
         />
       </header>
       {furnitureOpen && (

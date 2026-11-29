@@ -92,7 +92,9 @@ function canRemoveProp(id: string): boolean {
 /** 활동하는 동안 쓰고 있어 옮기지 않는 물건 */
 const IN_USE: Record<Activity, PropId[]> = { paint: ['stool', 'easel'], tea: ['tea-cushion', 'tea-table'], read: ['pouf', 'bookshelf'], rest: [] };
 const ACTIVITY_SPOT: Partial<Record<Activity, Hotspot3DId>> = { paint: 'stool', tea: 'window', read: 'bookshelf' };
-/** 앉기 버튼을 보여 줄 물건: 가구 추가로 놓은 앉을 수 있는 가구 (원래 의자·방석은 활동 표시로 앉는다) */
+/** 앉을 수 있는 가구 위에 뜨는 표시 */
+const SEAT_ICON: Partial<Record<PropKind, string>> = { stool: '🪑', pouf: '🪑', 'tea-cushion': '🪑', armchair: '🛋️', sofa: '🛋️', 'bean-bag': '😌' };
+/** 앉기 표시를 보여 줄 물건: 가구 추가로 놓은 앉을 수 있는 가구 (원래 의자·방석은 활동 표시로 앉는다) */
 function canSitOnProp(id: string): boolean {
   return isPropCopy(id) && PROP_INFO[propKind(id)!].seat !== undefined;
 }
@@ -188,9 +190,8 @@ export class Atelier3DView {
   private readonly removeButton = document.createElement('button');
   private removeArmed = false;
   private removeStyle = '';
-  /** 고른 물건 위에 뜨는 앉기 버튼 (앉을 수 있는 가구만) */
-  private readonly sitButton = document.createElement('button');
-  private sitStyle = '';
+  /** 가구 추가로 놓은 앉을 수 있는 가구마다 위에 늘 떠 있는 앉기 표시 (누르면 가서 앉는다) */
+  private readonly seatSpots = new Map<string, { el: HTMLButtonElement; top: number; style: string }>();
   /** 쉬려고 앉은 가구 (앉아 있는 동안 옮기지 않는다) */
   private restProp: string | null = null;
   /** 고른 벽 그림 위에 뜨는 치우기 버튼 (물건과 같이 두 번 눌러 치운다) */
@@ -334,16 +335,7 @@ export class Atelier3DView {
     this.removeButton.style.display = 'none';
     this.removeButton.addEventListener('click', () => this.pressRemove());
     this.spotLayer.appendChild(this.removeButton);
-    this.sitButton.className = 'atelier3d__spot atelier3d__sit';
-    this.sitButton.type = 'button';
-    this.sitButton.dataset.testid = 'prop-sit';
-    this.sitButton.setAttribute('aria-label', '앉기');
-    this.sitButton.textContent = '앉기';
-    this.sitButton.style.display = 'none';
-    this.sitButton.addEventListener('click', () => {
-      if (this.selectedProp) this.sitOnProp(this.selectedProp);
-    });
-    this.spotLayer.appendChild(this.sitButton);
+    this.syncSeatSpots();
     this.setRemoveArmed(false);
     this.wallRemoveButton.className = 'atelier3d__spot atelier3d__remove';
     this.wallRemoveButton.type = 'button';
@@ -387,6 +379,7 @@ export class Atelier3DView {
     if (this.restProp && !decor.props?.[this.restProp]) this.standUp();
     for (const key of this.room.propKeys()) if (isPropCopy(key) && !decor.props?.[key]) this.room.removePropCopy(key);
     for (const key of propCopyKeys(decor)) this.room.addPropCopy(key);
+    this.syncSeatSpots();
     for (const id of this.room.propKeys()) {
       const at = propPlace(decor, id);
       this.room.moveProp(id, at.x, at.z, at.r ?? 0);
@@ -641,6 +634,7 @@ export class Atelier3DView {
     if (isPropCopy(id)) {
       // 복사본은 아예 지운다
       this.room.removePropCopy(id);
+      this.syncSeatSpots();
       this.shadowDirty = true;
       const rest = { ...this.props };
       delete rest[id];
@@ -699,6 +693,7 @@ export class Atelier3DView {
     const id = revive ? kind : newPropCopyKey(kind, keys);
     if (revive) this.room.setPropGone(id, false);
     else this.room.addPropCopy(id);
+    this.syncSeatSpots();
     this.room.moveProp(id, spot.x, spot.z, turn);
     this.shadowDirty = true;
     this.saveProp(id);
@@ -1470,28 +1465,19 @@ export class Atelier3DView {
   private placeTurnButton(width: number, height: number): void {
     let turn = 'none';
     let remove = 'none';
-    let sit = 'none';
     const id = this.selectedProp;
     const g = id ? this.room.propObjects.find((o) => o.userData.propId === id) : undefined;
     if (id && g && !this.propDrag?.moved) {
       const p = new THREE.Vector3(g.position.x, this.selectedTop + 0.3, g.position.z).project(this.camera);
       if (p.z <= 1) {
         const removable = canRemoveProp(id);
-        const sittable = canSitOnProp(id);
-        // 버튼마다 60px 씩: [앉기] [돌리기] [치우기]
-        const slots = 1 + (removable ? 1 : 0) + (sittable ? 1 : 0);
-        const half = ((slots - 1) * 60) / 2;
+        // 버튼마다 60px 씩: [돌리기] [치우기]
+        const half = removable ? 30 : 0;
         const x = Math.min(width - 32 - half, Math.max(32 + half, (p.x * 0.5 + 0.5) * width));
         const y = Math.min(height - 32, Math.max(72, (-p.y * 0.5 + 0.5) * height));
         const at = (dx: number) => `translate(${Math.round(x + dx)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
-        let slot = -half;
-        if (sittable) {
-          sit = at(slot);
-          slot += 60;
-        }
-        turn = at(slot);
-        slot += 60;
-        if (removable) remove = at(slot);
+        turn = at(-half);
+        if (removable) remove = at(half);
       }
     }
     const place = (el: HTMLButtonElement, transform: string) => {
@@ -1508,10 +1494,6 @@ export class Atelier3DView {
     if (remove !== this.removeStyle) {
       this.removeStyle = remove;
       place(this.removeButton, remove);
-    }
-    if (sit !== this.sitStyle) {
-      this.sitStyle = sit;
-      place(this.sitButton, sit);
     }
     let wallRemove = 'none';
     const wallId = this.wallSelection;
@@ -1530,11 +1512,64 @@ export class Atelier3DView {
     }
   }
 
+  /** 앉을 수 있는 가구의 앉기 표시를 지금 화실의 가구에 맞춘다 (늘거나 줄었을 때 부른다) */
+  private syncSeatSpots(): void {
+    const keys = new Set(this.room.propKeys().filter(canSitOnProp));
+    for (const [key, spot] of this.seatSpots) {
+      if (keys.has(key)) continue;
+      spot.el.remove();
+      this.seatSpots.delete(key);
+    }
+    for (const key of keys) {
+      if (this.seatSpots.has(key)) continue;
+      const kind = propKind(key)!;
+      const el = document.createElement('button');
+      el.className = 'atelier3d__spot';
+      el.type = 'button';
+      el.textContent = SEAT_ICON[kind] ?? '🪑';
+      el.setAttribute('aria-label', `${PROP_INFO[kind].label}에 앉기`);
+      el.dataset.seatSpot = key;
+      el.style.display = 'none';
+      el.addEventListener('click', () => this.sitOnProp(key));
+      this.spotLayer.appendChild(el);
+      this.seatSpots.set(key, { el, top: this.propTop(key), style: 'none' });
+    }
+  }
+
+  /**
+   * 화면에 뜨는 액션 아이콘(활동 표시, 앉기 표시, 돌리기·치우기 버튼)을 모두 숨기거나 다시 보인다.
+   * 스크린샷을 찍을 때 쓴다. 숨겨도 캔버스를 누르면 색칠하기를 할 수 있다.
+   */
+  setActionIconsHidden(hidden: boolean): void {
+    this.spotLayer.classList.toggle('atelier3d__spots--hidden', hidden);
+  }
+
+  /** 앉기 표시를 가구 위에 놓는다. 앉아 있는 가구나 고른 가구(돌리기·치우기 버튼이 뜬다)는 숨긴다. */
+  private placeSeatSpots(width: number, height: number): void {
+    for (const [key, spot] of this.seatSpots) {
+      const g = this.room.propObjects.find((o) => o.userData.propId === key);
+      let transform = 'none';
+      const busy = key === this.restProp || key === this.selectedProp || !g?.visible;
+      if (g && !busy) {
+        const p = new THREE.Vector3(g.position.x, spot.top + 0.28, g.position.z).project(this.camera);
+        if (p.z <= 1) transform = `translate(${Math.round((p.x * 0.5 + 0.5) * width)}px, ${Math.round((-p.y * 0.5 + 0.5) * height)}px) translate(-50%, -50%)`;
+      }
+      if (transform === spot.style) continue;
+      spot.style = transform;
+      if (transform === 'none') spot.el.style.display = 'none';
+      else {
+        spot.el.style.display = '';
+        spot.el.style.transform = transform;
+      }
+    }
+  }
+
   /** 활동 표시 버튼을 3D 위치에 맞춰 화면에 놓는다. */
   private placeSpots(): void {
     const width = this.host.clientWidth;
     const height = this.host.clientHeight;
     this.placeTurnButton(width, height);
+    this.placeSeatSpots(width, height);
     const pulse = 1 + 0.1 * Math.sin(this.time * 4);
     for (const { hotspot, el } of this.spots) {
       const p = hotspot.position.clone().project(this.camera);
