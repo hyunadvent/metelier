@@ -26,6 +26,68 @@
   pointer-events: auto;
 }
 
+/* ── 왼쪽 위 메뉴 ─────────────────────────────── */
+
+.atelier3d__menu {
+  position: relative;
+  pointer-events: auto;
+}
+
+.atelier3d__menu-button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #ecd9c2;
+  background: #fffaf2;
+  color: #5b4636;
+  box-shadow: 0 3px 0 #e3c9aa;
+  cursor: pointer;
+}
+
+.atelier3d__menu-button[aria-expanded='true'] {
+  background: #ffeede;
+}
+
+.atelier3d__menu-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 180px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 16px;
+  border: 2px solid #ecd9c2;
+  background: #fffaf2;
+  box-shadow: 0 6px 18px rgb(91 70 54 / 22%);
+  z-index: 5;
+}
+
+.atelier3d__menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: #5b4636;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.atelier3d__menu-item:hover,
+.atelier3d__menu-item:focus-visible {
+  background: #ffeede;
+}
+
 /* 고른 물건 위의 돌리기 버튼 */
 .atelier3d__turn {
   display: grid;
@@ -331,6 +393,11 @@
   .atelier3d .atelier__pill {
     padding: 7px 13px;
     font-size: 15px;
+  }
+
+  .atelier3d__menu-button {
+    width: 40px;
+    height: 40px;
   }
 
   .atelier3d__account {

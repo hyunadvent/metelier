@@ -321,6 +321,7 @@ export class Atelier3DView {
 
   /** 서버에서 받은 꾸밈을 화실에 다시 보여 준다 (화분과 그림 벽). */
   applyDecor(decor: AtelierDecor): void {
+    this.selectProp(null);
     this.props = { ...(decor.props ?? {}) };
     for (const id of PROP_IDS) {
       const at = propPlace(decor, id);

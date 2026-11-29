@@ -1,0 +1,65 @@
+import { useEffect, useRef, useState } from 'react';
+
+interface AtelierMenuProps {
+  /** "방 배치 초기화" 를 골랐을 때 (확인은 받는 쪽이 묻는다) */
+  onResetLayout(): void;
+}
+
+/** 화실 왼쪽 위의 메뉴 버튼과 펼쳐지는 메뉴 */
+export function AtelierMenu({ onResetLayout }: AtelierMenuProps) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+
+  // 메뉴 밖을 누르거나 Esc 를 누르면 닫는다
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="atelier3d__menu" ref={root}>
+      <button
+        type="button"
+        className="atelier3d__menu-button"
+        aria-label="메뉴"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        data-testid="atelier-menu"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+      </button>
+      {open && (
+        <ul className="atelier3d__menu-list" role="menu">
+          <li role="none">
+            <button
+              type="button"
+              role="menuitem"
+              className="atelier3d__menu-item"
+              data-testid="menu-reset-layout"
+              onClick={() => {
+                setOpen(false);
+                onResetLayout();
+              }}
+            >
+              <span aria-hidden="true">🔄</span> 방 배치 초기화
+            </button>
+          </li>
+        </ul>
+      )}
+    </div>
+  );
+}

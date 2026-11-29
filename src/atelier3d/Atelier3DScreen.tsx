@@ -15,6 +15,8 @@ import { PaletteDialog } from './PaletteDialog';
 import { PhotoDialog } from '../photo/PhotoDialog';
 import { listStoredPaintings, type StoredPaintingSummary } from '../storage/db';
 import { BUILTIN_PAINTINGS } from '../coloring/builtinPaintings';
+import { ConfirmDialog } from '../coloring/dialogs';
+import { AtelierMenu } from './AtelierMenu';
 import '../atelier/atelier.css';
 import './atelier3d.css';
 
@@ -155,6 +157,21 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     };
   }, [startSeated]);
 
+  /** 방 배치 초기화를 물어보는 중 */
+  const [askResetLayout, setAskResetLayout] = useState(false);
+  /** 옮기고 돌린 물건을 모두 처음 자리로 돌린다 (그림·화분·물감은 그대로) */
+  const resetLayout = () => {
+    setAskResetLayout(false);
+    setDecor((previous) => {
+      const next = { ...previous };
+      delete next.props;
+      saveDecor(next);
+      viewRef.current?.applyDecor(next);
+      return next;
+    });
+    setToast('방 배치를 처음으로 돌렸어요');
+  };
+
   /** 화분을 바꾸고 저장한다. 색칠 화면 배경도 같은 저장값을 읽는다. */
   const choosePlant = (slot: PlantSlot, kind: PlantKind) => {
     const next = { ...decor, plants: { ...decor.plants, [slot]: kind } };
@@ -229,8 +246,17 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     <div className="atelier atelier3d" data-seated={activity === 'paint'} data-activity={activity ?? 'none'} data-touch={touch}>
       <div className="atelier__canvas" ref={hostRef} />
       <header className="atelier__top">
-        <div className="atelier__pill">Metelier</div>
+        <AtelierMenu onResetLayout={() => setAskResetLayout(true)} />
       </header>
+      {askResetLayout && (
+        <ConfirmDialog
+          title="방 배치를 초기화하시겠습니까?"
+          text="옮기거나 돌린 물건이 모두 처음 자리로 돌아가요."
+          confirmLabel="확인"
+          onClose={() => setAskResetLayout(false)}
+          onConfirm={resetLayout}
+        />
+      )}
       <div className="atelier3d__account">
         <UserButton />
       </div>
