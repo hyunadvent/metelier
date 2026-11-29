@@ -10,7 +10,8 @@ import { listStoredPaintings, type StoredPaintingSummary } from '../storage/db';
 import { useHintsDone } from '../app/useHintsDone';
 import { useAuth } from '../auth/AuthContext';
 import { brushScale, onPaintBuff, paintBuffLeft } from '../app/paintBuff';
-import { CompleteDialog, ConfirmDialog, GalleryDialog } from './dialogs';
+import { CompleteDialog, ConfirmDialog, GalleryDialog, PainterDialog } from './dialogs';
+import { clearHabits, HabitRecorder, judgePainter, loadHabits, saveHabits } from './habits';
 import { hexToRgb, isCustomTool, loadPainting, type LoadedPainting, type PaintingMeta, type Tool } from './painting';
 import { onRemoteApplied } from '../storage/changes';
 import { restoreSession, saveSession } from './persistence';
@@ -23,7 +24,7 @@ const WHEEL_SENSITIVITY = 0.0015;
 /** 칠이 바뀐 뒤 이만큼 기다렸다가 저장한다. */
 const SAVE_DELAY_MS = 1200;
 
-type DialogKind = 'complete' | 'gallery' | 'reset' | null;
+type DialogKind = 'complete' | 'painter' | 'gallery' | 'reset' | null;
 
 interface ColoringScreenProps {
   paintingId: string;
@@ -107,6 +108,31 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   /** 필요한 곳을 모두 칠한 물감 번호 (칠한 칸 수가 바뀔 때마다 다시 센다) */
   const filledCount = progress.filled;
   const done = useMemo(() => (view && filledCount >= 0 ? view.finishedColors() : new Set<number>()), [view, filledCount]);
+  /** 색칠 습관 ("나는 어떤 화가?"). 그림마다 이 브라우저에 저장한다. */
+  const habitsRef = useRef<HabitRecorder | null>(null);
+  /** 이번에 열었을 때 이미 다 칠해져 있던 물감 (다 칠한 순서에 넣지 않는다) */
+  const doneAtOpen = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    if (!view) return;
+    const recorder = new HabitRecorder(loadHabits(paintingId));
+    habitsRef.current = recorder;
+    view.habits = recorder;
+    doneAtOpen.current = null;
+    return () => {
+      saveHabits(paintingId, recorder.stats);
+      view.habits = null;
+      if (habitsRef.current === recorder) habitsRef.current = null;
+    };
+  }, [view, paintingId]);
+  useEffect(() => {
+    const recorder = habitsRef.current;
+    if (!recorder || !view) return;
+    if (doneAtOpen.current === null) {
+      doneAtOpen.current = new Set(done);
+      return;
+    }
+    for (const n of done) if (!doneAtOpen.current.has(n)) recorder.colorDone(n);
+  }, [done, view]);
 
   // ── 3D 화실 배경 (이젤 앞 시점) ────────────────────
   useEffect(() => {
@@ -196,10 +222,11 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
       window.clearTimeout(saveTimer.current);
       saveTimer.current = null;
     }
+    if (habitsRef.current) saveHabits(paintingId, habitsRef.current.stats);
     if (!view || !meta || !dirtyRef.current) return Promise.resolve();
     dirtyRef.current = false;
     return saveSession(view, meta, completedRef.current).catch((e) => console.warn('그림을 저장하지 못했습니다.', e));
-  }, [view, meta]);
+  }, [view, meta, paintingId]);
 
   useEffect(() => {
     onChangeRef.current = () => {
@@ -232,8 +259,9 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   }, [progress, view, saveNow]);
 
   // 완성 화면에 보여 줄 작품 이미지
+  const showArtwork = dialog === 'complete' || dialog === 'painter';
   useEffect(() => {
-    if (dialog !== 'complete' || !view) return;
+    if (!showArtwork || !view) return;
     let cancelled = false;
     let url: string | null = null;
     view
@@ -249,7 +277,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
       if (url) URL.revokeObjectURL(url);
       setArtworkUrl(null);
     };
-  }, [dialog, view]);
+  }, [showArtwork, view]);
 
   const paperRect = useCallback(() => paperRef.current?.paper ?? null, []);
 
@@ -290,7 +318,8 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   }, [settings, view]);
 
   const pickTool = useCallback(
-    (next: Tool) => {
+    (next: Tool, how: 'tap' | 'dip' = 'tap') => {
+      habitsRef.current?.pick(how, next);
       setTool(next);
       sound.dip();
       if (next !== 'eraser') markHint('dip');
@@ -528,10 +557,23 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
             </div>
           )}
 
-          <Brush view={view} palette={meta.palette} tool={tool} onDip={pickTool} onEmptyStroke={shakePalette} onPaint={onPaint} cue={brushCue} />
+          <Brush view={view} palette={meta.palette} tool={tool} onDip={(t) => pickTool(t, 'dip')} onEmptyStroke={shakePalette} onPaint={onPaint} cue={brushCue} />
 
           {dialog === 'complete' && (
-            <CompleteDialog artworkUrl={artworkUrl} onClose={closeDialog} onGallery={() => setDialog('gallery')} />
+            <CompleteDialog artworkUrl={artworkUrl} onClose={closeDialog} onGallery={() => setDialog('gallery')} onPainter={() => setDialog('painter')} />
+          )}
+          {dialog === 'painter' && (
+            <PainterDialog
+              artworkUrl={artworkUrl}
+              title={meta.title}
+              result={judgePainter(habitsRef.current?.stats ?? loadHabits(paintingId), {
+                regions: progress.total,
+                colors: meta.palette.length,
+                id: paintingId,
+              })}
+              onClose={closeDialog}
+              onGallery={() => setDialog('gallery')}
+            />
           )}
           {dialog === 'gallery' && <GalleryDialog onClose={closeDialog} />}
           {askExit && onExit && (
@@ -577,6 +619,11 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
               onConfirm={() => {
                 completedRef.current = false;
                 view.clear();
+                // 처음부터 다시 칠하면 습관도 처음부터 센다
+                clearHabits(paintingId);
+                const fresh = new HabitRecorder(loadHabits(paintingId));
+                habitsRef.current = fresh;
+                view.habits = fresh;
                 setDialog(null);
               }}
             />

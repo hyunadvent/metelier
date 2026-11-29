@@ -789,3 +789,112 @@ button.pill {
     gap: 6px;
   }
 }
+
+/* ── 나는 어떤 화가? ─────────────────────────── */
+.button--painter {
+  width: 100%;
+  margin: 4px 0 10px;
+  border-color: #b388eb;
+  background: linear-gradient(90deg, #f6ecff, #fff3e0);
+  color: #5b3d8a;
+  font-weight: 800;
+}
+
+.painter-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 2px solid #ecd9c2;
+  background: #fffaf2;
+  text-align: center;
+}
+
+.painter-card__art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #fffdf8;
+}
+
+.painter-card__title {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #9a8573;
+}
+
+.painter-card__name {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  color: #4a382b;
+  word-break: keep-all;
+}
+
+.painter-card__code {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #b388eb;
+  color: #fff;
+  font-size: 13px;
+  vertical-align: 2px;
+}
+
+.painter-card__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #5b4636;
+  word-break: keep-all;
+}
+
+.painter-card__who {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #8a6420;
+}
+
+.painter-axes {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.painter-axes__row {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #9a8573;
+}
+
+.painter-axes__side {
+  text-align: center;
+}
+
+.painter-axes__side--on {
+  color: #5b3d8a;
+  font-weight: 800;
+}
+
+.painter-axes__bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: #f1e6d6;
+}
+
+.painter-axes__fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: #b388eb;
+}

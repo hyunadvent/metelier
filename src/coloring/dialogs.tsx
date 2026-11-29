@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { listGallery } from '../storage/db';
+import type { PainterResult } from './habits';
+import { PAINTER_AXES } from './painterTypes';
 
 function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
   useEffect(() => {
@@ -26,6 +28,8 @@ export function CompleteDialog(props: {
   artworkUrl: string | null;
   onClose(): void;
   onGallery(): void;
+  /** 주면 "나는 어떤 화가?" 버튼이 생긴다 */
+  onPainter?(): void;
 }) {
   return (
     <Dialog title="완성했어요!" onClose={props.onClose}>
@@ -48,9 +52,60 @@ export function CompleteDialog(props: {
         <div className="dialog__artwork dialog__artwork--loading" />
       )}
       <p className="dialog__text">작품이 갤러리에 저장되었어요.</p>
+      {props.onPainter && (
+        <button className="button button--painter" data-testid="painter-button" onClick={props.onPainter}>
+          🎨 나는 어떤 화가?
+        </button>
+      )}
       <div className="dialog__actions">
         <button className="button" onClick={props.onClose}>
           계속 칠하기
+        </button>
+        <button className="button button--primary" onClick={props.onGallery}>
+          갤러리 보기
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * "나는 어떤 화가?" 결과: 완성한 그림 카드 아래에 화가 유형과 설명, 그리고 네 축이 어느 쪽으로 기울었는지.
+ */
+export function PainterDialog(props: { artworkUrl: string | null; title: string; result: PainterResult; onClose(): void; onGallery(): void }) {
+  const { type, axes } = props.result;
+  return (
+    <Dialog title="나는 어떤 화가?" onClose={props.onClose}>
+      <div className="painter-card" data-testid="painter-card" data-type={type.code}>
+        {props.artworkUrl ? (
+          <img className="painter-card__art" src={props.artworkUrl} alt={`${props.title} 완성 그림`} />
+        ) : (
+          <div className="painter-card__art dialog__artwork--loading" />
+        )}
+        <p className="painter-card__title">「{props.title}」</p>
+        <p className="painter-card__name">
+          <span className="painter-card__code">{type.code}</span> {type.name}
+        </p>
+        <p className="painter-card__text">{type.description}</p>
+        <p className="painter-card__who">누가 있나? : {type.who}</p>
+      </div>
+      <ul className="painter-axes" aria-label="색칠 습관">
+        {PAINTER_AXES.map((axis) => {
+          const v = axes[axis.key];
+          return (
+            <li key={axis.key} className="painter-axes__row" title={axis.hint}>
+              <span className={`painter-axes__side${v > 0 ? ' painter-axes__side--on' : ''}`}>{axis.plusLabel}</span>
+              <span className="painter-axes__bar">
+                <span className="painter-axes__fill" style={{ left: `${50 - Math.max(0, v) * 50}%`, right: `${50 + Math.min(0, v) * 50}%` }} />
+              </span>
+              <span className={`painter-axes__side${v <= 0 ? ' painter-axes__side--on' : ''}`}>{axis.minusLabel}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="dialog__actions">
+        <button className="button" onClick={props.onClose}>
+          닫기
         </button>
         <button className="button button--primary" onClick={props.onGallery}>
           갤러리 보기

@@ -6,6 +6,7 @@ import { PaintEngine, type Brush } from '../engine/PaintEngine';
 import { finishedColors } from '../finishedColors';
 import { createLowContrastOutline } from './lowContrastOutline';
 import { isLowContrast } from '../contrast';
+import type { HabitRecorder } from '../habits';
 import { hexToRgb, type LoadedPainting } from '../painting';
 import { clampPlacement, clampZoom, fitScale, scaleAround, type Placement, type Rect } from './viewport';
 
@@ -81,6 +82,11 @@ export class ColoringView {
   private readonly tileCols: number;
   /** 칠 레이어 (흰색처럼 잘 안 보이는 색으로 칠하는 동안 테두리 효과를 건다) */
   private paintLayer!: Container;
+  /** 색칠 습관을 적는 곳 ("나는 어떤 화가?"). 없으면 적지 않는다. */
+  habits: HabitRecorder | null = null;
+  /** 지금 칠하고 있는 칸 (붓질 중이 아니면 0) */
+  private strokeRegion = 0;
+  private erasing = false;
   /** 지금 붓의 색이 종이 위에서 잘 안 보이는가 */
   private lowContrast = false;
   /** 잘 안 보이는 색을 칠하는 동안 칠한 곳 둘레에 그리는 테두리 (WebGL 이 아니면 없다) */
@@ -190,6 +196,7 @@ export class ColoringView {
   setBrush(brush: Brush | null): void {
     this.engine.setBrush(brush);
     this.lowContrast = brush?.kind === 'paint' && isLowContrast(brush.color);
+    this.erasing = brush?.kind === 'erase';
   }
 
   /** 잘 안 보이는 색으로 칠하는 동안만 칠한 곳 둘레에 테두리를 보인다 */
@@ -207,8 +214,12 @@ export class ColoringView {
   /** 화면 좌표에서 스트로크를 시작한다. 칠할 칸이 없으면 false. */
   beginStrokeAt(clientX: number, clientY: number): boolean {
     const p = this.toWorld(clientX, clientY);
+    const under = this.engine.regionAt(p.x, p.y);
+    const wasFilled = under !== 0 && this.engine.isFilled(under);
     const started = this.engine.beginStroke(p.x, p.y) !== 0;
     if (started) {
+      this.strokeRegion = under;
+      this.habits?.strokeStart({ erase: this.erasing, overpaint: wasFilled });
       this.flush();
       if (this.lowContrast) this.showOutline(true);
     }
@@ -218,6 +229,11 @@ export class ColoringView {
   strokeToClient(clientX: number, clientY: number): void {
     const p = this.toWorld(clientX, clientY);
     this.engine.strokeTo(p.x, p.y);
+    if (this.habits && this.strokeRegion !== 0) {
+      // 칠하던 칸 밖으로 붓 끝이 나갔는가 (선 위는 빼고 센다)
+      const here = this.engine.regionAt(p.x, p.y);
+      this.habits.sample(here !== 0 && here !== this.strokeRegion);
+    }
   }
 
   /**
@@ -229,6 +245,8 @@ export class ColoringView {
   }
 
   endStroke(): void {
+    if (this.strokeRegion !== 0) this.habits?.strokeEnd();
+    this.strokeRegion = 0;
     this.engine.endStroke();
     this.flush();
     this.showOutline(false);
@@ -243,12 +261,14 @@ export class ColoringView {
 
   undo(): void {
     if (!this.engine.undo()) return;
+    this.habits?.undo();
     this.flush();
     this.notifyChange();
   }
 
   redo(): void {
     if (!this.engine.redo()) return;
+    this.habits?.redo();
     this.flush();
     this.notifyChange();
   }
