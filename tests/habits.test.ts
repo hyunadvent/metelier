@@ -59,3 +59,25 @@ describe('나는 어떤 화가?', () => {
     expect(rec.stats.doneOrder).toEqual([1]);
   });
 });
+
+describe('받은 결과 기억', () => {
+  it('처음 받은 결과를 저장하고, 다시 읽으면 같은 화가가 나온다', async () => {
+    const store = new Map<string, string>();
+    (globalThis as { localStorage?: unknown }).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    };
+    const { loadHabits, saveHabits, savedPainter, emptyHabits: empty } = await import('../src/coloring/habits');
+    expect(savedPainter(loadHabits('duck-pond'))).toBeNull();
+    const stats = { ...empty(), result: { code: 'INFJ' as const, axes: { EI: -0.4, SN: 0.2, TF: -0.6, JP: 0.3 } } };
+    saveHabits('duck-pond', stats);
+    const again = savedPainter(loadHabits('duck-pond'));
+    expect(again?.type.code).toBe('INFJ');
+    expect(again?.axes.TF).toBeCloseTo(-0.6);
+    // 이상한 값은 버린다
+    store.set('metelier.habits.penguins', JSON.stringify({ ...empty(), result: { code: 'XXXX' } }));
+    expect(savedPainter(loadHabits('penguins'))).toBeNull();
+    delete (globalThis as { localStorage?: unknown }).localStorage;
+  });
+});

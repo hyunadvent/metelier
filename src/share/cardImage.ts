@@ -95,26 +95,14 @@ export async function renderPainterCard(options: { artwork: Blob | null; title: 
   ctx.fillText('나는 어떤 화가?', W / 2, y);
   y += 80;
 
-  // 유형: 네 글자 꼬리표 + 이름
-  ctx.font = `800 58px ${FONT}`;
-  const name = options.type.name;
-  const nameWidth = ctx.measureText(name).width;
-  ctx.font = `800 34px ${FONT}`;
-  const code = options.type.code;
-  const codeWidth = ctx.measureText(code).width + 36;
-  const total = codeWidth + 18 + nameWidth;
-  const left = (W - total) / 2;
-  ctx.fillStyle = '#b388eb';
-  roundRect(ctx, left, y - 46, codeWidth, 56, 28);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'left';
-  ctx.fillText(code, left + 18, y - 6);
+  // 유형 이름 (안쪽에서 쓰는 네 글자 유형은 보여 주지 않는다)
   ctx.fillStyle = '#4a382b';
   ctx.font = `800 58px ${FONT}`;
-  ctx.fillText(name, left + codeWidth + 18, y);
-  ctx.textAlign = 'center';
-  y += 76;
+  for (const line of wrap(ctx, options.type.name, W - 200).slice(0, 2)) {
+    ctx.fillText(line, W / 2, y);
+    y += 68;
+  }
+  y += 8;
 
   // 설명
   ctx.fillStyle = '#5b4636';

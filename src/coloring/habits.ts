@@ -26,6 +26,8 @@ export interface HabitStats {
   switches: number;
   /** 다 칠한 물감 번호의 순서 */
   doneOrder: number[];
+  /** "나는 어떤 화가?" 를 처음 열었을 때의 결과. 한 번 받은 결과는 바뀌지 않는다 (다시 열거나 공유할 때 같게). */
+  result?: { code: PainterCode; axes: Record<PainterAxisKey, number> };
 }
 
 /** 붓질 사이가 이보다 길면 쉬었다고 본다 */
@@ -184,10 +186,28 @@ export function loadHabits(paintingId: string): HabitStats {
       dips: num(raw.dips, 0),
       switches: num(raw.switches, 0),
       doneOrder: Array.isArray(raw.doneOrder) ? raw.doneOrder.filter((n): n is number => typeof n === 'number').slice(0, 64) : base.doneOrder,
+      ...(parseResult(raw.result) ? { result: parseResult(raw.result)! } : {}),
     };
   } catch {
     return emptyHabits();
   }
+}
+
+function parseResult(raw: unknown): HabitStats['result'] | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const v = raw as { code?: unknown; axes?: unknown };
+  if (typeof v.code !== 'string' || !(v.code in PAINTER_TYPES)) return null;
+  const axes = {} as Record<PainterAxisKey, number>;
+  for (const axis of PAINTER_AXES) {
+    const n = (v.axes as Record<string, unknown> | undefined)?.[axis.key];
+    axes[axis.key] = typeof n === 'number' && Number.isFinite(n) ? Math.max(-1, Math.min(1, n)) : 0;
+  }
+  return { code: v.code as PainterCode, axes };
+}
+
+/** 이미 받은 "나는 어떤 화가?" 결과. 아직 열어 보지 않았으면 null */
+export function savedPainter(stats: HabitStats): PainterResult | null {
+  return stats.result ? { type: PAINTER_TYPES[stats.result.code], axes: stats.result.axes } : null;
 }
 
 export function saveHabits(paintingId: string, stats: HabitStats): void {

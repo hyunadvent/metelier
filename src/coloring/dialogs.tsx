@@ -102,7 +102,7 @@ export function PainterDialog(props: {
         )}
         <p className="painter-card__title">「{props.title}」</p>
         <p className="painter-card__name">
-          <span className="painter-card__code">{type.code}</span> {type.name}
+          {type.name}
         </p>
         <p className="painter-card__text">{type.description}</p>
         <p className="painter-card__who">누가 있나? : {type.who}</p>
@@ -146,7 +146,7 @@ export function SharedCardDialog(props: { shared: SharedCard; onPlay(paintingId:
         {painting && <img className="painter-card__art" src={builtinThumbnail(painting.id)} alt={`${painting.title} 완성 예시`} />}
         {painting && <p className="painter-card__title">친구가 칠한 그림 「{painting.title}」</p>}
         <p className="painter-card__name">
-          <span className="painter-card__code">{type.code}</span> {type.name}
+          {type.name}
         </p>
         <p className="painter-card__text">{type.description}</p>
         <p className="painter-card__who">누가 있나? : {type.who}</p>

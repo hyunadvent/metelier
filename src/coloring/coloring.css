@@ -833,15 +833,6 @@ button.pill {
   word-break: keep-all;
 }
 
-.painter-card__code {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: #b388eb;
-  color: #fff;
-  font-size: 13px;
-  vertical-align: 2px;
-}
 
 .painter-card__text {
   margin: 0;
@@ -947,4 +938,23 @@ button.pill {
   font-size: 13px;
   color: #4a382b;
   background: #fff;
+}
+
+/* 위쪽의 공유 버튼 (나는 어떤 화가? 결과를 받은 완성 그림) */
+.icon-button--share {
+  border-color: #b388eb;
+  background: #f6ecff;
+  color: #5b3d8a;
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  /* 세로 휴대폰: 윗줄이 넘치지 않게 글자는 숨기고 아이콘만 */
+  .coloring__top .icon-button--share .icon-button__label {
+    display: none;
+  }
+  .coloring__top .icon-button--share {
+    width: 42px;
+    padding: 0;
+    justify-content: center;
+  }
 }

@@ -11,7 +11,7 @@ import { useHintsDone } from '../app/useHintsDone';
 import { useAuth } from '../auth/AuthContext';
 import { brushScale, onPaintBuff, paintBuffLeft } from '../app/paintBuff';
 import { CompleteDialog, ConfirmDialog, GalleryDialog, PainterDialog } from './dialogs';
-import { clearHabits, HabitRecorder, judgePainter, loadHabits, saveHabits } from './habits';
+import { clearHabits, HabitRecorder, judgePainter, loadHabits, saveHabits, savedPainter, type PainterResult } from './habits';
 import { hexToRgb, isCustomTool, loadPainting, type LoadedPainting, type PaintingMeta, type Tool } from './painting';
 import { onRemoteApplied } from '../storage/changes';
 import { restoreSession, saveSession } from './persistence';
@@ -53,6 +53,10 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   const hostRef = useRef<HTMLDivElement>(null);
   const paletteRef = useRef<HTMLElement>(null);
   const completedRef = useRef(false);
+  /** 다 칠한 그림인가 (위쪽의 공유 버튼을 보일지 정한다) */
+  const [isComplete, setIsComplete] = useState(false);
+  /** 이미 받은 "나는 어떤 화가?" 결과 */
+  const [painterResult, setPainterResult] = useState<PainterResult | null>(null);
   const filledRef = useRef(0);
   const saveTimer = useRef<number | null>(null);
   const onChangeRef = useRef<() => void>(() => {});
@@ -117,6 +121,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
     const recorder = new HabitRecorder(loadHabits(paintingId));
     habitsRef.current = recorder;
     view.habits = recorder;
+    setPainterResult(savedPainter(recorder.stats));
     doneAtOpen.current = null;
     return () => {
       saveHabits(paintingId, recorder.stats);
@@ -198,6 +203,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           return;
         }
         completedRef.current = completed;
+        setIsComplete(completed);
         filledRef.current = v.engine.filledCount();
         setView(v);
         setPainting(loaded);
@@ -252,6 +258,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
     filledRef.current = progress.filled;
     if (progress.filled === progress.total && !completedRef.current) {
       completedRef.current = true;
+      setIsComplete(true);
       sound.complete();
       setDialog('complete');
       void saveNow();
@@ -369,6 +376,18 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
 
   const closeDialog = useCallback(() => setDialog(null), []);
 
+  /** "나는 어떤 화가?" 를 연다. 처음 열 때 결과를 정해 저장하고, 그 뒤로는 같은 결과를 보여 준다. */
+  const openPainter = () => {
+    if (!painterResult && meta) {
+      const stats = habitsRef.current?.stats ?? loadHabits(paintingId);
+      const result = judgePainter(stats, { regions: progress.total, colors: meta.palette.length, id: paintingId });
+      stats.result = { code: result.type.code, axes: result.axes };
+      saveHabits(paintingId, stats);
+      setPainterResult(result);
+    }
+    setDialog('painter');
+  };
+
   const toggle = (key: keyof Settings) => (
     <label className="settings__row">
       <span>{{ sound: '효과음', numbers: '번호 표시' }[key]}</span>
@@ -450,6 +469,18 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
             >
               👁
             </button>
+            {isComplete && painterResult && (
+              <button
+                className="icon-button icon-button--labeled icon-button--share"
+                aria-label="나는 어떤 화가? 공유하기"
+                title="나는 어떤 화가? 공유하기"
+                data-testid="top-share"
+                onClick={() => setDialog('painter')}
+              >
+                <span aria-hidden="true">📤</span>
+                <span className="icon-button__label">공유</span>
+              </button>
+            )}
             <button className="icon-button" aria-label="내 갤러리" onClick={() => setDialog('gallery')}>
               🖼
             </button>
@@ -560,18 +591,14 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           <Brush view={view} palette={meta.palette} tool={tool} onDip={(t) => pickTool(t, 'dip')} onEmptyStroke={shakePalette} onPaint={onPaint} cue={brushCue} />
 
           {dialog === 'complete' && (
-            <CompleteDialog artworkUrl={artworkUrl} onClose={closeDialog} onGallery={() => setDialog('gallery')} onPainter={() => setDialog('painter')} />
+            <CompleteDialog artworkUrl={artworkUrl} onClose={closeDialog} onGallery={() => setDialog('gallery')} onPainter={openPainter} />
           )}
-          {dialog === 'painter' && (
+          {dialog === 'painter' && painterResult && (
             <PainterDialog
               artworkUrl={artworkUrl}
               title={meta.title}
               paintingId={paintingId}
-              result={judgePainter(habitsRef.current?.stats ?? loadHabits(paintingId), {
-                regions: progress.total,
-                colors: meta.palette.length,
-                id: paintingId,
-              })}
+              result={painterResult}
               onClose={closeDialog}
               onGallery={() => setDialog('gallery')}
             />
@@ -619,6 +646,8 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
               onClose={closeDialog}
               onConfirm={() => {
                 completedRef.current = false;
+                setIsComplete(false);
+                setPainterResult(null);
                 view.clear();
                 // 처음부터 다시 칠하면 습관도 처음부터 센다
                 clearHabits(paintingId);
