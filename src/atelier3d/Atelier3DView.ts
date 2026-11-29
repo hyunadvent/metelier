@@ -933,8 +933,10 @@ export class Atelier3DView {
           this.events.onWallChange(this.wall);
         }
       } else {
-        this.selectWallPicture(p.id);
-        this.events.onWallPictureSelect(p.id);
+        // 고른 그림을 다시 톡 누르면 고르기를 푼다
+        const next = this.wallSelection === p.id ? null : p.id;
+        this.selectWallPicture(next);
+        this.events.onWallPictureSelect(next);
       }
       return;
     }
