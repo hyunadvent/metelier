@@ -173,6 +173,10 @@ export class Atelier3DView {
   private readonly removeButton = document.createElement('button');
   private removeArmed = false;
   private removeStyle = '';
+  /** 고른 벽 그림 위에 뜨는 치우기 버튼 (물건과 같이 두 번 눌러 치운다) */
+  private readonly wallRemoveButton = document.createElement('button');
+  private wallRemoveArmed = false;
+  private wallRemoveStyle = '';
   /** 고른 물건의 꼭대기 높이 (돌리기 버튼을 그 위에 띄운다) */
   private selectedTop = 0;
   private turnStyle = '';
@@ -308,6 +312,14 @@ export class Atelier3DView {
     this.removeButton.addEventListener('click', () => this.pressRemove());
     this.spotLayer.appendChild(this.removeButton);
     this.setRemoveArmed(false);
+    this.wallRemoveButton.className = 'atelier3d__spot atelier3d__remove';
+    this.wallRemoveButton.type = 'button';
+    this.wallRemoveButton.dataset.testid = 'wall-remove-icon';
+    this.wallRemoveButton.innerHTML = this.removeButton.innerHTML;
+    this.wallRemoveButton.style.display = 'none';
+    this.wallRemoveButton.addEventListener('click', () => this.pressWallRemove());
+    this.spotLayer.appendChild(this.wallRemoveButton);
+    this.setWallRemoveArmed(false);
 
     if (options.startSeated) {
       this.position = { ...this.room.seats.paint.approach };
@@ -493,6 +505,7 @@ export class Atelier3DView {
 
   /** 고른 그림을 살짝 앞으로 내밀어 보여 준다. null 이면 풀기. */
   selectWallPicture(id: string | null): void {
+    if (this.wallSelection !== id) this.setWallRemoveArmed(false);
     this.wallSelection = id;
     this.room.highlightWallPicture(id);
     this.shadowDirty = true;
@@ -596,6 +609,24 @@ export class Atelier3DView {
     this.props = { ...this.props, [id]: { x: round(at.x), z: round(at.z), ...(turn ? { r: turn } : {}), gone: true } };
     this.events.onPropsChange?.(this.props);
     this.events.onPropRemoved?.(id);
+  }
+
+  /** 벽 그림 치우기 버튼: 처음 누르면 색이 바뀌고, 한 번 더 누르면 고른 그림을 벽에서 내린다 */
+  private pressWallRemove(): void {
+    const id = this.wallSelection;
+    if (!id) return;
+    if (!this.wallRemoveArmed) {
+      this.setWallRemoveArmed(true);
+      return;
+    }
+    this.removeWallPicture(id);
+    this.events.onWallPictureSelect(null);
+  }
+
+  private setWallRemoveArmed(armed: boolean): void {
+    this.wallRemoveArmed = armed;
+    this.wallRemoveButton.classList.toggle('atelier3d__remove--armed', armed);
+    this.wallRemoveButton.setAttribute('aria-label', armed ? '한 번 더 누르면 그림을 내려요' : '그림 내리기');
   }
 
   private setRemoveArmed(armed: boolean): void {
@@ -974,6 +1005,7 @@ export class Atelier3DView {
     if (p && e.pointerId === p.pointer) {
       this.pictureDrag = null;
       if (p.moved) {
+        this.setWallRemoveArmed(false);
         const rect = this.room.wallPictureRect(p.id);
         if (rect) {
           this.wall = this.wall.map((w) => (w.id === p.id ? { ...w, z: rect.z, y: rect.y } : w));
@@ -1291,6 +1323,21 @@ export class Atelier3DView {
     if (remove !== this.removeStyle) {
       this.removeStyle = remove;
       place(this.removeButton, remove);
+    }
+    let wallRemove = 'none';
+    const wallId = this.wallSelection;
+    const rect = wallId && !this.pictureDrag?.moved ? this.room.wallPictureRect(wallId) : null;
+    if (rect) {
+      const q = new THREE.Vector3(this.room.galleryWallX + 0.1, rect.y + rect.h / 2 + 0.2, rect.z).project(this.camera);
+      if (q.z <= 1) {
+        const x = Math.min(width - 32, Math.max(32, (q.x * 0.5 + 0.5) * width));
+        const y = Math.min(height - 32, Math.max(72, (-q.y * 0.5 + 0.5) * height));
+        wallRemove = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
+      }
+    }
+    if (wallRemove !== this.wallRemoveStyle) {
+      this.wallRemoveStyle = wallRemove;
+      place(this.wallRemoveButton, wallRemove);
     }
   }
 
