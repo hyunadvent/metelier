@@ -958,3 +958,22 @@ button.pill {
     justify-content: center;
   }
 }
+
+/* 휴대폰의 공유 버튼: 두 개를 나란히, 글자가 줄바꿈되지 않게 */
+.share__row--two {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.share__row .button {
+  white-space: nowrap;
+}
+
+/* 꾹 눌러 저장할 카드 */
+.share__preview {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+  border: 2px solid #ecd9c2;
+  -webkit-touch-callout: default;
+  user-select: auto;
+}

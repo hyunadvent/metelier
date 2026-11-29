@@ -29,3 +29,11 @@ describe('공유 링크', () => {
     expect(shareText('INFJ')).not.toMatch(/INFJ/);
   });
 });
+
+describe('앱 안의 브라우저', () => {
+  it('카카오톡 안의 브라우저를 알아본다', async () => {
+    const { isInAppBrowser } = await import('../src/share/ShareButtons');
+    expect(isInAppBrowser('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36 KAKAOTALK 10.4.5')).toBe(true);
+    expect(isInAppBrowser('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36')).toBe(false);
+  });
+});
