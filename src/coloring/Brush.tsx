@@ -77,14 +77,17 @@ interface BrushProps {
 export interface BrushHandle {
   /**
    * 캔버스를 눌렀다(down), 끌었다(move), 뗐다(up/cancel).
-   * 누른 곳으로 붓끝을 옮기고, 붓에 물감(또는 지우개)이 묻어 있으면 그대로 칠한다.
+   * 지금은 늘 false: 캔버스를 누르고 끄는 손가락은 그림을 옮기는 데 쓴다 (칠하기는 붓을 끌어서 한다).
    * @returns 붓이 칠하기로 받았으면 true (캔버스는 그 손가락으로 화면을 옮기지 않는다)
    */
   canvasPointer(phase: 'down' | 'move' | 'up' | 'cancel', clientX: number, clientY: number): boolean;
+  /**
+   * 캔버스를 끌지 않고 톡 눌렀다. 아직 칠하지 않은 칸이면 붓끝을 그 자리로 옮기기만 한다 (칠하지 않는다).
+   * @returns 붓을 옮겼으면 true
+   */
+  canvasTap(clientX: number, clientY: number): boolean;
 }
 
-/** 캔버스를 눌러 칠할 때의 포인터 표시 (붓 자체를 누른 포인터와 섞이지 않게) */
-const CANVAS_POINTER = -2;
 
 /**
  * 화면 위에 놓인 붓.
@@ -305,43 +308,16 @@ export function Brush({ view, palette, tool, onDip, onEmptyStroke, onPaint, cue 
     pressTuft(false);
   };
 
-  // 캔버스를 누르면: 그 자리로 붓끝을 옮기고, 물감이 묻어 있으면 바로 칠한다 (물감 누르기 → 칸 누르기로 칠하기)
-  const canvasPointer: BrushHandle['canvasPointer'] = (phase, clientX, clientY) => {
-    const d = drag.current;
-    if (phase === 'down') {
-      if (d.mode !== 'idle') return false;
-      // 붓은 칠할 때만 따라온다. 깨끗한 붓이거나, 이미 다 칠한 칸(지우개는 아직 칠하지 않은 칸)·선 위를 누르면
-      // 붓은 그 자리에 그대로 두고 그 손가락으로 그림을 옮긴다.
-      if (tool === null || !view.canPaintAt(clientX, clientY, tool === 'eraser')) return false;
-      moveTo(clientX, clientY);
-      drag.current = { mode: 'paint', pointerId: CANVAS_POINTER, dx: 0, dy: 0, stroking: false };
-      rootRef.current?.setAttribute('data-dragging', 'true');
-      rootRef.current?.setAttribute('data-painting', 'true');
-      setAngle(PAINTING_ANGLE);
-      pressTuft(true);
-      drag.current.stroking = view.beginStrokeAt(pos.current.x, pos.current.y);
-      if (drag.current.stroking) onPaint?.();
-      view.commitStroke();
-      return true;
-    }
-    if (d.mode !== 'paint' || d.pointerId !== CANVAS_POINTER) return false;
-    if (phase === 'move') {
-      moveTo(clientX, clientY);
-      const { x, y } = pos.current;
-      if (d.stroking) view.strokeToClient(x, y);
-      else if ((d.stroking = view.beginStrokeAt(x, y))) onPaint?.();
-      view.commitStroke();
-      return true;
-    }
-    view.endStroke();
-    setAngle(ANGLE);
-    drag.current = { mode: 'idle', pointerId: -1, dx: 0, dy: 0, stroking: false };
-    rootRef.current?.removeAttribute('data-dragging');
-    rootRef.current?.removeAttribute('data-painting');
-    pressTuft(false);
+  // 캔버스를 누르고 끄는 것은 그림 옮기기다 (붓은 받지 않는다). 칠하기는 붓을 끌어서 한다.
+  const canvasPointer: BrushHandle['canvasPointer'] = () => false;
+  // 캔버스를 톡 누르면: 아직 칠하지 않은 칸이면 그 자리로 붓끝만 옮긴다 (칠하지 않는다)
+  const canvasTap: BrushHandle['canvasTap'] = (clientX, clientY) => {
+    if (drag.current.mode !== 'idle') return false;
+    if (tool === null || !view.canPaintAt(clientX, clientY, tool === 'eraser')) return false;
+    moveTo(clientX, clientY);
     return true;
   };
-  if (handleRef) handleRef.current = { canvasPointer };
+  if (handleRef) handleRef.current = { canvasPointer, canvasTap };
 
   const bristle =
     tool === null || tool === 'eraser'

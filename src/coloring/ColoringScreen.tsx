@@ -183,8 +183,9 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           onZoom: () => {},
           onHistory: (undo, redo) => setHistory({ undo, redo }),
           onChange: () => onChangeRef.current(),
-          // 캔버스를 누르면 붓에게 넘긴다: 그 자리로 붓끝이 옮겨 가고, 물감이 묻어 있으면 바로 칠한다
+          // 캔버스를 누르고 끌면 그림을 옮기고, 끌지 않고 톡 누르면 아직 칠하지 않은 칸으로 붓끝만 옮긴다
           onCanvasPointer: (phase, x, y) => brushHandle.current?.canvasPointer(phase, x, y) ?? false,
+          onCanvasTap: (x, y) => brushHandle.current?.canvasTap(x, y) ?? false,
           onLayout: (paper, width, height) => {
             paperRef.current = { paper, width, height };
             backdrop3dRef.current?.place(paper, width, height);
@@ -527,7 +528,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           )}
 
           {brushCue === 'handle' && <p className="coloring__hint">반짝이는 붓 손잡이를 잡고 물감에 붓끝을 담그거나, 물감을 눌러 골라요</p>}
-          {brushCue === 'tip' && <p className="coloring__hint">원하는 칸을 누르거나 끌어서 색을 칠해요</p>}
+          {brushCue === 'tip' && <p className="coloring__hint">빈칸을 누르면 붓이 가요 · 붓끝을 끌어서 칠해요</p>}
 
           <footer className="palette" ref={paletteRef} aria-label="물감">
             {meta.palette.map((p) => (

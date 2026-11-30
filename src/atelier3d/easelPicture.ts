@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadPaintingLook } from '../coloring/painting';
+import { RETIRED_PAINTINGS } from '../coloring/builtinPaintings';
 import { listProgress, type ProgressRecord } from '../storage/db';
 import { unpackPixels } from '../storage/pixelStore';
 
@@ -30,7 +31,8 @@ export function pickEaselProgress(
 /** 마지막으로 칠한 그림을 이젤에 올릴 그림으로 만든다. 올릴 그림이 없으면 null */
 export async function loadEaselPicture(hung: ReadonlySet<string> = new Set()): Promise<EaselPicture | null> {
   const records = await listProgress();
-  const paintingId = pickEaselProgress(records, hung);
+  // 더는 고를 수 없게 뺀 그림은 이젤에 올리지 않는다
+  const paintingId = pickEaselProgress(records, new Set([...hung, ...RETIRED_PAINTINGS]));
   if (!paintingId) return null;
   const record = records.find((r) => r.paintingId === paintingId)!;
   const look = await loadPaintingLook(paintingId);

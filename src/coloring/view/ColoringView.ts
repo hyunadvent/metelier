@@ -38,7 +38,15 @@ export interface ColoringViewEvents {
    * 두 번째 손가락이 닿으면 칠하기를 끝내고(cancel) 확대·축소로 넘어간다.
    */
   onCanvasPointer?(phase: 'down' | 'move' | 'up' | 'cancel', clientX: number, clientY: number): boolean;
+  /**
+   * 캔버스를 한 손가락(또는 마우스)으로 끌지 않고 톡 눌렀다 뗐다 (끌면 그림을 옮긴다).
+   * true 를 돌려주면 붓이 받은 것이다 (이어서 두 번 눌러 확대하기와 헷갈리지 않게 한다).
+   */
+  onCanvasTap?(clientX: number, clientY: number): boolean;
 }
+
+/** 이만큼 넘게 움직이면 톡 누르기가 아니라 끌기 (화면 픽셀) */
+const TAP_SLOP = 8;
 
 /**
  * 색칠 화면의 캔버스 부분: 종이 → 칠 레이어 → 선화 → 번호.
@@ -483,11 +491,15 @@ export class ColoringView {
 
   /** 캔버스를 눌러 칠하고 있는 포인터 (없으면 -1) */
   private paintPointer = -1;
-  /** 마지막으로 캔버스를 눌러 칠한 때 (두 번 눌러 확대하기와 헷갈리지 않게) */
+  /** 마지막으로 캔버스를 눌러 붓을 옮긴 때 (두 번 눌러 확대하기와 헷갈리지 않게) */
   private lastPaintAt = 0;
+
+  /** 끌지 않고 누르고 있는 한 손가락 (톡 누르기인지 보려고). 끌거나 다른 손가락이 닿으면 null */
+  private tap: { pointer: number; x: number; y: number } | null = null;
 
   private onPointerDown = (e: PointerEvent): void => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    this.tap = this.pointers.size === 0 ? { pointer: e.pointerId, x: e.clientX, y: e.clientY } : null;
     if (this.pointers.size === 0) {
       if (this.events.onCanvasPointer?.('down', e.clientX, e.clientY)) {
         this.paintPointer = e.pointerId;
@@ -510,6 +522,7 @@ export class ColoringView {
     const prev = this.pointers.get(e.pointerId);
     if (!prev) return;
     const next = { x: e.clientX, y: e.clientY };
+    if (this.tap && this.tap.pointer === e.pointerId && Math.hypot(next.x - this.tap.x, next.y - this.tap.y) > TAP_SLOP) this.tap = null;
     if (e.pointerId === this.paintPointer) {
       // 빠르게 움직여도 끊기지 않게 프레임 사이의 중간 좌표까지 넘긴다
       const samples = e.getCoalescedEvents?.() ?? [];
@@ -539,11 +552,15 @@ export class ColoringView {
       this.events.onCanvasPointer?.(e.type === 'pointercancel' ? 'cancel' : 'up', e.clientX, e.clientY);
       this.paintPointer = -1;
     }
+    // 끌지 않고 뗐으면 톡 누르기
+    const tapped = this.tap?.pointer === e.pointerId && e.type !== 'pointercancel';
+    this.tap = null;
     this.pointers.delete(e.pointerId);
+    if (tapped && this.events.onCanvasTap?.(e.clientX, e.clientY)) this.lastPaintAt = performance.now();
   };
 
   private onDoubleClick = (e: MouseEvent): void => {
-    // 칸을 눌러 칠하던 중의 두 번 누르기는 확대가 아니다
+    // 칸을 눌러 붓을 옮기던 중의 두 번 누르기는 확대가 아니다
     if (performance.now() - this.lastPaintAt < 600) return;
     if (this.zoom > 1) this.resetZoom();
     else this.zoomAt(e.clientX, e.clientY, DOUBLE_TAP_ZOOM);
