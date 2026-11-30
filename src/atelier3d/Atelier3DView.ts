@@ -489,6 +489,26 @@ export class Atelier3DView {
   }
 
   /** 그림 벽 쪽으로 걸어가서 벽을 바라본다. */
+  /**
+   * 지금 화실 모습을 사진(JPEG)으로 찍는다. 3D 장면만 찍으므로 액션 아이콘·메뉴·프로필·안내(HTML)는 들어가지 않는다.
+   * 고른 물건이나 벽 그림의 표시는 풀고 찍는다. 긴 변이 maxSide 를 넘으면 줄인다.
+   */
+  capture(maxSide = 1600): Promise<Blob | null> {
+    this.selectProp(null);
+    this.finishWallEditing();
+    // 그린 직후 같은 차례에 옮겨야 한다 (WebGL 화면은 다음 그리기 전에 비워질 수 있다)
+    this.outline.render(this.scene, this.camera);
+    const src = this.renderer.domElement;
+    const scale = Math.min(1, maxSide / Math.max(src.width, src.height));
+    const out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(src.width * scale));
+    out.height = Math.max(1, Math.round(src.height * scale));
+    const ctx = out.getContext('2d');
+    if (!ctx) return Promise.resolve(null);
+    ctx.drawImage(src, 0, 0, out.width, out.height);
+    return new Promise((resolve) => out.toBlob((b) => resolve(b), 'image/jpeg', 0.9));
+  }
+
   focusGalleryWall(): void {
     const spot = this.room.hotspots.find((h) => h.id === 'gallery-wall')!;
     const z = Math.min(this.room.bounds.maxZ - 0.5, Math.max(-0.6, this.activity ? spot.position.z : this.position.z));

@@ -694,3 +694,38 @@
     gap: 5px;
   }
 }
+
+/* ── 스크린샷 창 ─────────────────────────────── */
+.screenshot {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+}
+
+.screenshot__image {
+  display: block;
+  width: 100%;
+  max-height: min(60vh, 520px);
+  object-fit: contain;
+  border-radius: 12px;
+  background: #f6e7d4;
+}
+
+.screenshot__link {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #e2cdb4;
+  border-radius: 10px;
+  background: #fffdf8;
+  color: #5b4636;
+  font: inherit;
+  font-size: 13px;
+}
+
+.screenshot__missing {
+  margin: 0;
+  padding: 24px 8px;
+  text-align: center;
+  color: #7a6250;
+}

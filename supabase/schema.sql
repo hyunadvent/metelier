@@ -64,3 +64,21 @@ create policy "metelier_files_update_own" on storage.objects
 create policy "metelier_files_delete_own" on storage.objects
   for delete to authenticated
   using (bucket_id = 'metelier' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ── 화실 스크린샷 공유 (공개 저장소) ─────────────────
+-- 메뉴의 스크린샷 → 공유: 찍은 사진을 맞히기 어려운 이름(영소문자·숫자 20글자.jpg)으로 올리고, 그 이름을 링크(?shot=...)에 담는다.
+-- 링크를 받은 사람은 로그인하지 않아도 사진을 본다 (공개 저장소). 목록은 누구도 볼 수 없다 (select 정책이 없다).
+-- 올리기는 로그인한 사람만, 사진(JPEG) 3MB 까지. 덮어쓸 수 없고, 지우기는 올린 사람만 한다.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('metelier-shots', 'metelier-shots', true, 3145728, array['image/jpeg'])
+on conflict (id) do update set public = true, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "metelier_shots_insert" on storage.objects;
+drop policy if exists "metelier_shots_delete_own" on storage.objects;
+
+create policy "metelier_shots_insert" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'metelier-shots' and name ~ '^[a-z0-9]{20}\.jpg$');
+create policy "metelier_shots_delete_own" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'metelier-shots' and owner_id = auth.uid()::text);

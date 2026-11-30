@@ -17,6 +17,7 @@ import { listStoredPaintings, type StoredPaintingSummary } from '../storage/db';
 import { BUILTIN_PAINTINGS } from '../coloring/builtinPaintings';
 import { ConfirmDialog } from '../coloring/dialogs';
 import { AtelierMenu } from './AtelierMenu';
+import { ScreenshotDialog } from './ScreenshotDialog';
 import { FURNITURE_IDS, FurnitureDialog } from './FurnitureDialog';
 import type { PropKind } from './decor';
 import '../atelier/atelier.css';
@@ -176,6 +177,13 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
   useEffect(() => viewRef.current?.setFirstPerson(firstPerson), [firstPerson]);
   /** 가구 추가 창이 열려 있다 */
   const [furnitureOpen, setFurnitureOpen] = useState(false);
+  /** 메뉴의 스크린샷으로 찍은 사진 (가운데 창에 보여 준다) */
+  const [screenshot, setScreenshot] = useState<Blob | null>(null);
+  const takeScreenshot = async () => {
+    const shot = await viewRef.current?.capture();
+    if (shot) setScreenshot(shot);
+    else setToast('사진을 찍지 못했어요');
+  };
   /** 가구 추가 창의 가구 그림 (창을 열면 그리기 시작한다) */
   const [furnitureImages, setFurnitureImages] = useState<Partial<Record<PropKind, string>>>({});
   useEffect(() => {
@@ -287,8 +295,12 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
           onToggleIcons={() => setIconsHidden((v) => !v)}
           firstPerson={firstPerson}
           onTogglePerson={() => setFirstPerson((v) => !v)}
+          onScreenshot={() => void takeScreenshot()}
         />
       </header>
+      {screenshot && (
+        <ScreenshotDialog image={screenshot} onClose={() => setScreenshot(null)} needLogin={(reason) => needLoginRef.current(reason)} onToast={setToast} />
+      )}
       {furnitureOpen && (
         <FurnitureDialog
           decor={decor}

@@ -3,9 +3,15 @@
  */
 
 /** 기기의 공유 창으로 카드 이미지와 링크를 보낸다. 공유 창을 쓸 수 없으면 'unsupported' */
-export async function shareWithDevice(card: Blob, text: string, url: string): Promise<'shared' | 'cancelled' | 'unsupported'> {
-  const file = new File([card], 'metelier-card.png', { type: 'image/png' });
-  const withFile = { files: [file], title: '나는 어떤 화가?', text: `${text}\n${url}` };
+export async function shareWithDevice(
+  card: Blob,
+  text: string,
+  url: string,
+  title = '나는 어떤 화가?',
+  fileName = 'metelier-card.png',
+): Promise<'shared' | 'cancelled' | 'unsupported'> {
+  const file = new File([card], fileName, { type: card.type || 'image/png' });
+  const withFile = { files: [file], title, text: `${text}\n${url}` };
   try {
     if (navigator.canShare?.(withFile)) {
       await navigator.share(withFile);
@@ -13,7 +19,7 @@ export async function shareWithDevice(card: Blob, text: string, url: string): Pr
     }
     if (navigator.share) {
       // 파일을 못 보내는 곳: 링크와 문구만
-      await navigator.share({ title: '나는 어떤 화가?', text, url });
+      await navigator.share({ title, text, url });
       return 'shared';
     }
   } catch (e) {

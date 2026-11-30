@@ -13,10 +13,12 @@ interface AtelierMenuProps {
   firstPerson: boolean;
   /** 1인칭 / 3인칭 바꾸기 */
   onTogglePerson(): void;
+  /** 지금 화면을 사진으로 찍기 */
+  onScreenshot(): void;
 }
 
 /** 화실 왼쪽 위의 메뉴 버튼과 펼쳐지는 메뉴 */
-export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onToggleIcons, firstPerson, onTogglePerson }: AtelierMenuProps) {
+export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onToggleIcons, firstPerson, onTogglePerson, onScreenshot }: AtelierMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -108,6 +110,20 @@ export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onTogg
               }}
             >
               <span aria-hidden="true">{firstPerson ? '🐰' : '👁️'}</span> {firstPerson ? '3인칭으로 보기' : '1인칭으로 보기'}
+            </button>
+          </li>
+          <li role="none">
+            <button
+              type="button"
+              role="menuitem"
+              className="atelier3d__menu-item"
+              data-testid="menu-screenshot"
+              onClick={() => {
+                setOpen(false);
+                onScreenshot();
+              }}
+            >
+              <span aria-hidden="true">📸</span> 스크린샷
             </button>
           </li>
         </ul>

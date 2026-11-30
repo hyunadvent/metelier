@@ -8,6 +8,8 @@ import { useSync } from '../sync/SyncContext';
 import { ColoringScreen } from '../coloring/ColoringScreen';
 import { ConfirmDialog, SharedCardDialog } from '../coloring/dialogs';
 import { parseShare } from '../share/shareLink';
+import { parseShot } from '../share/shotShare';
+import { SharedShotDialog } from '../atelier3d/ScreenshotDialog';
 import { useBackGuard } from './useBackGuard';
 
 const DEFAULT_PAINTING = 'swallows';
@@ -46,6 +48,14 @@ export function App() {
     const url = new URL(location.href);
     url.searchParams.delete('card');
     url.searchParams.delete('p');
+    history.replaceState(history.state, '', url.toString());
+  };
+  /** 스크린샷 공유 링크(?shot=...)로 들어왔으면 친구의 화실 사진 이름 */
+  const [sharedShot, setSharedShot] = useState(() => parseShot(location.search));
+  const closeSharedShot = () => {
+    setSharedShot(null);
+    const url = new URL(location.href);
+    url.searchParams.delete('shot');
     history.replaceState(history.state, '', url.toString());
   };
   /** 화실에서 뒤로 가기를 눌렀을 때 묻는 창 */
@@ -117,6 +127,7 @@ export function App() {
         <Atelier3DScreen startSeated={returning} onStartColoring={startColoring} />
       )}
       {leaveDialog}
+      {sharedShot && !shared && <SharedShotDialog id={sharedShot} onClose={closeSharedShot} />}
       {shared && (
         <SharedCardDialog
           shared={shared}
