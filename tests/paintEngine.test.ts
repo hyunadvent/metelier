@@ -322,6 +322,22 @@ describe('거의 다 칠하면 나머지를 채운다', () => {
     expect(at(engine, 0, 30)).toEqual([...BLUE, 255]);
   });
 
+  it('붓을 떼기 전에도, 칠하는 중에 95% 를 넘으면 바로 채운다', () => {
+    const engine = bigEngine();
+    prepaint(engine, 1);
+    engine.setBrush({ kind: 'paint', color: BLUE });
+    engine.setRadius(3);
+    engine.beginStroke(100, 50);
+    engine.strokeTo(102, 50);
+    // 아직 endStroke 를 부르지 않았다
+    expect(engine.isFilled(1)).toBe(true);
+    expect(at(engine, 0, 30)).toEqual([...BLUE, 255]);
+    engine.endStroke();
+    // 한 번 되돌리면 채운 것까지 함께 되돌아간다
+    engine.undo();
+    expect(engine.isFilled(1)).toBe(false);
+  });
+
   it('95% 에 못 미치면 채우지 않는다', () => {
     const engine = bigEngine();
     prepaint(engine, 14); // 약 7% 가 빈다

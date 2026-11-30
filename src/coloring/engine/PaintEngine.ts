@@ -220,6 +220,7 @@ export class PaintEngine {
     this.lastX = x;
     this.lastY = y;
     this.paintSegment(x, y, x, y);
+    this.autofillActive();
     return region;
   }
 
@@ -228,13 +229,24 @@ export class PaintEngine {
     this.paintSegment(this.lastX, this.lastY, x, y);
     this.lastX = x;
     this.lastY = y;
+    this.autofillActive();
+  }
+
+  /**
+   * 칠하는 중에 칸이 거의(95%) 다 칠해지면 바로 남은 곳을 채운다.
+   * 붓을 떼기를 기다리지 않아야, 다 칠한 순간 번호가 사라지고 효과음이 난다.
+   */
+  private autofillActive(): void {
+    const region = this.activeRegion;
+    if (region === 0 || this.brush?.kind !== 'paint' || this.isFilled(region)) return;
+    if (this.coverage(region) >= REGION_AUTOFILL) this.fillRemaining(region);
   }
 
   /** 스트로크를 끝내고, 바뀐 픽셀이 있으면 되돌리기 기록에 남긴다. */
   endStroke(): void {
     const region = this.activeRegion;
     this.activeRegion = 0;
-    if (region !== 0 && this.brush?.kind === 'paint') {
+    if (region !== 0 && this.brush?.kind === 'paint' && !this.isFilled(region)) {
       if (this.coverage(region) >= REGION_AUTOFILL) this.fillRemaining(region);
     }
 
