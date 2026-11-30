@@ -70,6 +70,8 @@ const WALK_SPEED = 2.6;
 const DRAG_THRESHOLD = 6;
 /** 1인칭에서 3인칭의 내려다보는 각도보다 고개를 드는 만큼 (라디안) */
 const FIRST_PERSON_LIFT = 0.38;
+/** 1인칭에서 위아래로 볼 수 있는 한계 (80도) */
+const FIRST_PERSON_PITCH = THREE.MathUtils.degToRad(80);
 /** 이만큼 누르고 있으면 꾹 누른 것 (깔개처럼 넓은 물건은 꾹 눌러 고른다) */
 const HOLD_MS = 450;
 /** 터치: 이만큼(픽셀) 끌면 가상 조이스틱이 끝까지 기운다 */
@@ -200,6 +202,8 @@ export class Atelier3DView {
   private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.1, 80);
   /** 1인칭: 카메라가 캐릭터의 머리 높이(귀 말고 머리 가운데)에서 보고, 캐릭터는 보이지 않는다 */
   private firstPerson = false;
+  /** 1인칭에서 고개를 든 각도 (라디안, 위가 +) */
+  private eyePitch = 0;
   private readonly eye = new THREE.Vector3();
   private readonly room: AtelierRoom;
   private readonly character = new Character3D();
@@ -398,8 +402,12 @@ export class Atelier3DView {
 
   /** 서버에서 받은 꾸밈을 화실에 다시 보여 준다 (화분과 그림 벽). */
   applyDecor(decor: AtelierDecor): void {
-    this.selectProp(null);
-    this.props = { ...(decor.props ?? {}) };
+    // 고른 물건은 그대로 둔다: 저장한 뒤 동기화가 끝나면 합친 꾸밈을 다시 받는데,
+    // 그때마다 고르기가 풀리면 돌리기 버튼을 누르다가 고르기가 풀린다.
+    const selected = this.selectedProp;
+    // 끄는 중인 물건은 손가락을 따라가게 둔다 (아직 저장하지 않은 자리로 되돌리지 않는다)
+    const dragging = this.propDrag?.moved ? this.propDrag.id : null;
+    this.props = { ...(decor.props ?? {}), ...(dragging && this.props[dragging] ? { [dragging]: this.props[dragging] } : {}) };
     // 복사본: 없어진 것은 치우고 새로 생긴 것은 놓는다
     if (this.restProp && !decor.props?.[this.restProp]) this.standUp();
     for (const key of this.room.propKeys()) if (isPropCopy(key) && !decor.props?.[key]) this.room.removePropCopy(key);
@@ -407,11 +415,19 @@ export class Atelier3DView {
     this.syncSeatSpots();
     for (const id of this.room.propKeys()) {
       const at = propPlace(decor, id);
-      this.room.moveProp(id, at.x, at.z, at.r ?? 0);
+      if (id !== dragging) this.room.moveProp(id, at.x, at.z, at.r ?? 0);
       this.room.setPropGone(id, at.gone === true);
       if (isLampProp(id)) this.room.setPropLight(id, at.off !== true);
     }
     this.applyStacking();
+    // 고른 물건이 없어졌거나 치워졌으면 고르기를 풀고, 남아 있으면 들어 올린 표시를 다시 붙인다
+    if (selected) {
+      if (!this.room.propKeys().includes(selected) || this.props[selected]?.gone) this.selectProp(null);
+      else {
+        this.room.highlightProp(selected);
+        this.selectedTop = this.propTop(selected);
+      }
+    }
     for (const [key, spot] of this.seatSpots) {
       if (!isLampProp(key)) continue;
       const on = this.room.isPropLightOn(key);
@@ -1240,7 +1256,7 @@ export class Atelier3DView {
       this.cameraGoal = null;
       this.azimuth -= dx * TOUCH_LOOK.azimuth;
       this.events.onControl?.('look');
-      this.polar = Math.min(CAMERA.maxPolar, Math.max(CAMERA.minPolar, this.polar - dy * TOUCH_LOOK.polar));
+      this.tiltBy(dy * TOUCH_LOOK.polar);
     } else {
       this.stick = stickFrom({ x: t.startX, y: t.startY }, { x: t.x, y: t.y }, STICK_RADIUS);
       this.showStick(t.startX, t.startY);
@@ -1329,8 +1345,14 @@ export class Atelier3DView {
     // 좌우로는 제한 없이 한 바퀴 돌 수 있다.
     this.azimuth -= dx * 0.00294;
     this.events.onControl?.('look');
-    this.polar = Math.min(CAMERA.maxPolar, Math.max(CAMERA.minPolar, this.polar - dy * 0.00245));
+    this.tiltBy(dy * 0.00245);
   };
+
+  /** 위아래로 둘러본다: 3인칭은 카메라 높이(정해 둔 범위), 1인칭은 고개를 위아래 80도까지 */
+  private tiltBy(amount: number): void {
+    if (this.firstPerson) this.eyePitch = Math.max(-FIRST_PERSON_PITCH, Math.min(FIRST_PERSON_PITCH, this.eyePitch - amount));
+    else this.polar = Math.min(CAMERA.maxPolar, Math.max(CAMERA.minPolar, this.polar - amount));
+  }
 
   private onPointerUp = (e: PointerEvent): void => {
     if (e.pointerType === 'touch' && this.touchUp(e)) return;
@@ -1502,6 +1524,8 @@ export class Atelier3DView {
 
   /** 1인칭과 3인칭을 바꾼다. 1인칭이면 캐릭터를 숨기고 머리 높이에서 본다. */
   setFirstPerson(on: boolean): void {
+    // 1인칭으로 바꾸면 3인칭에서 내려다보던 각도에서 조금 든, 거의 눈높이 앞을 본다
+    if (on && !this.firstPerson) this.eyePitch = Math.max(-FIRST_PERSON_PITCH, Math.min(FIRST_PERSON_PITCH, this.polar - Math.PI / 2 + FIRST_PERSON_LIFT));
     this.firstPerson = on;
     this.character.group.visible = !on;
     this.shadowDirty = true;
@@ -1549,8 +1573,8 @@ export class Atelier3DView {
     this.eye.x = Math.min(box.maxX, Math.max(box.minX, this.eye.x));
     this.eye.z = Math.min(box.maxZ, Math.max(box.minZ, this.eye.z));
     this.camera.position.copy(this.eye);
-    // 3인칭의 내려다보는 각도에서 조금 들어 올린다 (기본 자세에서 거의 수평)
-    const pitch = Math.max(-1.2, Math.min(0.9, this.polar - Math.PI / 2 + FIRST_PERSON_LIFT));
+    // 고개 각도 (위아래 80도까지, 처음은 거의 수평)
+    const pitch = this.eyePitch;
     const look = new THREE.Vector3(-Math.sin(this.azimuth) * Math.cos(pitch), Math.sin(pitch), -Math.cos(this.azimuth) * Math.cos(pitch));
     this.camera.lookAt(this.eye.clone().add(look));
   }
