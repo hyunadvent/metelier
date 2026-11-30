@@ -67,7 +67,7 @@ export class PaintEngine {
   private radius = 16;
   /**
    * 테두리 가까이에서 붓이 더 닿는 거리 (그림 픽셀). 0 이면 쓰지 않는다.
-   * 칸의 테두리에서 이만큼 안쪽에 있는 픽셀은 붓에서 이만큼 더 떨어져 있어도 칠한다:
+   * 붓이 테두리에서 이만큼 안쪽까지 오면, 붓에서 테두리까지 사이를 이어서 칠한다:
    * 좁은 화면에서 테두리 끝까지 칠하기 어려운 것을 돕는다 (칸 밖으로는 여전히 나가지 않는다).
    */
   private edgeReach = 0;
@@ -507,7 +507,6 @@ export class PaintEngine {
     // 테두리 가까운 픽셀은 이만큼 더 멀리까지 칠한다
     const extra = this.edgeReach;
     const edge = extra > 0 ? this.edgeDistances() : null;
-    const edgeLimit = extra * 3;
     const farReach = reach + extra;
     const farSq = farReach * farReach;
     const box = reach + extra;
@@ -548,9 +547,12 @@ export class PaintEngine {
         if (distSq < reachSq) {
           // 붓 가장자리 1px 만 부드럽게, 안쪽은 완전 불투명.
           a = Math.min(1, reach - Math.sqrt(distSq));
-        } else if (edge && distSq < farSq && edge[i] <= edgeLimit) {
-          // 붓 밖이지만 테두리에 가까운 픽셀: 테두리 쪽으로 더 칠한다 (가장자리는 부드럽게)
-          a = Math.min(1, farReach - Math.sqrt(distSq));
+        } else if (edge && distSq < farSq) {
+          // 붓 밖의 픽셀: 붓에서 이 픽셀을 지나 테두리까지 가는 길이가 붓이 더 닿는 거리 안이면 칠한다.
+          // 붓과 테두리 사이를 빈틈없이 잇는다 (테두리 띠만 따로 칠해져 고리가 생기지 않게)
+          const through = Math.sqrt(distSq) + edge[i] / 3;
+          if (through >= farReach) continue;
+          a = Math.min(1, farReach - through);
         } else continue;
 
         this.remember(i);
