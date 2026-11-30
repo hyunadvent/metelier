@@ -23,6 +23,10 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   { id: 'cute-bunny', title: '귀여운 토끼', level: 'easy' },
   // 중급: 칸 40여 개, 물감 10가지 (받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다. 비슷한 구름 음영이 많다)
   { id: 'cloud-mountain', title: '구름 위의 산', level: 'normal' },
+  // 받은 선화에 어울리는 색을 직접 골라 칠했다
+  { id: 'flower-basket', title: '꽃바구니', level: 'normal' },
+  { id: 'flower-teapot', title: '꽃무늬 주전자', level: 'normal' },
+  { id: 'bird-house', title: '새집과 작은 새', level: 'normal' },
   // 고급: 칸 500여 개, 물감 21가지 (받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다)
   { id: 'cypress-wheat', title: '사이프러스가 있는 밀밭', level: 'hard' },
 ];
