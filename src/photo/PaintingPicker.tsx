@@ -39,10 +39,12 @@ export function PaintingPicker({ builtins, photos: allPhotos, hung, onPick, onCl
 
   return (
     <div className="photo-dialog__backdrop" role="presentation">
-      <div className="photo-dialog" role="dialog" aria-modal="true" aria-label="칠할 그림 고르기" data-testid="painting-picker">
+      <div className="photo-dialog photo-dialog--scroll" role="dialog" aria-modal="true" aria-label="칠할 그림 고르기" data-testid="painting-picker">
         <button className="photo-dialog__close" aria-label="닫기" onClick={onClose}>
           ×
         </button>
+        {/* 창 안쪽만 스크롤한다 (창 전체가 스크롤되면 스크롤 막대가 둥근 모서리 밖으로 삐져나온다) */}
+        <div className="photo-dialog__scroll">
         <h2 className="photo-dialog__title">🎨 어떤 그림을 칠할까요?</h2>
         {/* 처음부터 들어 있는 그림: 초급 · 중급 · 고급으로 나눠 보여 준다 */}
         {PAINTING_LEVELS.map((level) => {
@@ -96,6 +98,7 @@ export function PaintingPicker({ builtins, photos: allPhotos, hung, onPick, onCl
         )}
         {hung.size > 0 && !hideHung && <p className="photo-dialog__count">벽에 걸린 그림은 벽에서 치우면 다시 칠할 수 있어요</p>}
         <p className="photo-dialog__count">문 옆의 카메라를 누르면 사진으로 새 그림을 만들 수 있어요</p>
+        </div>
       </div>
     </div>
   );

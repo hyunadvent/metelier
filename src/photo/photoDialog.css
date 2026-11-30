@@ -25,6 +25,23 @@
   color: #5b4636;
 }
 
+/* 창은 그대로 두고 안쪽만 스크롤한다: 스크롤 막대가 둥근 모서리 안에 들어온다 */
+.photo-dialog--scroll {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.photo-dialog__scroll {
+  display: grid;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 22px 20px;
+}
+
 .photo-dialog__title {
   margin: 0 32px 0 0;
   font-size: 19px;

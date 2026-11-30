@@ -41,10 +41,11 @@ export function WallPicker({ hung, full, onPick, onClose }: WallPickerProps) {
 
   return (
     <div className="photo-dialog__backdrop photo-dialog__backdrop--clear" role="presentation">
-      <div className="photo-dialog" role="dialog" aria-modal="true" aria-label="벽에 걸 그림 고르기" data-testid="wall-picker">
+      <div className="photo-dialog photo-dialog--scroll" role="dialog" aria-modal="true" aria-label="벽에 걸 그림 고르기" data-testid="wall-picker">
         <button className="photo-dialog__close" aria-label="닫기" onClick={onClose}>
           ×
         </button>
+        <div className="photo-dialog__scroll">
         <h2 className="photo-dialog__title">🖼️ 어떤 그림을 걸까요?</h2>
         <LoginNudge text="로그인하면 꾸민 그림 벽이 저장돼요" reason="로그인하면 꾸민 화실이 저장돼 다른 기기에서도 그대로 볼 수 있어요." />
         {items === null && <p className="photo-dialog__count">불러오는 중…</p>}
@@ -74,6 +75,7 @@ export function WallPicker({ hung, full, onPick, onClose }: WallPickerProps) {
         <p className="photo-dialog__count">
           {full ? '벽이 가득 찼어요. 걸린 그림을 눌러 치우면 새로 걸 수 있어요.' : '나무 액자에 넣어 걸어요 · 걸린 그림은 끌어서 옮길 수 있어요'}
         </p>
+        </div>
       </div>
     </div>
   );
