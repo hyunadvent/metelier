@@ -135,7 +135,7 @@ export function PainterDialog(props: {
 }
 
 /**
- * 공유 링크를 열었을 때: 친구의 화가 유형을 보여 주고 "나도 칠해 보기" 로 이끈다.
+ * 공유 링크를 열었을 때: 친구의 화가 유형을 보여 주고 "나도 색칠" 로 이끈다.
  */
 export function SharedCardDialog(props: { shared: SharedCard; onPlay(paintingId: string | null): void; onClose(): void }) {
   const type = PAINTER_TYPES[props.shared.code];
@@ -151,13 +151,12 @@ export function SharedCardDialog(props: { shared: SharedCard; onPlay(paintingId:
         <p className="painter-card__text">{type.description}</p>
         <p className="painter-card__who">누가 있나? : {type.who}</p>
       </div>
-      <p className="dialog__text">색칠하는 습관으로 16가지 화가 가운데 나는 어떤 화가인지 알려 줘요.</p>
       <div className="dialog__actions">
         <button className="button" onClick={props.onClose}>
-          화실 둘러보기
+          화실 이동
         </button>
         <button className="button button--primary" data-testid="shared-play" onClick={() => props.onPlay(painting?.id ?? null)}>
-          🎨 나도 칠해 보기
+          나도 색칠
         </button>
       </div>
     </Dialog>
