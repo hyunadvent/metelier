@@ -21,7 +21,7 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   { id: 'puppy-ball', title: '공놀이하는 강아지', level: 'easy' },
   // 중급: 칸 40여 개, 물감 10가지 (받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다. 비슷한 구름 음영이 많다)
   { id: 'cloud-mountain', title: '구름 위의 산', level: 'normal' },
-  // 고급: 칸 300여 개, 물감 20가지
+  // 고급: 칸 500여 개, 물감 21가지 (받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다)
   { id: 'cypress-wheat', title: '사이프러스가 있는 밀밭', level: 'hard' },
 ];
 
