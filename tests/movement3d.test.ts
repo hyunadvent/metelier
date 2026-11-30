@@ -70,7 +70,8 @@ describe('카메라를 방 안에 두기', () => {
   it('어느 방향으로 보아도 카메라는 상자 안에 있다', () => {
     const origin = { x: 3.2, y: 0.9, z: 2.5 };
     for (let az = -1; az <= 1; az += 0.25) {
-      for (let polar = 0.95; polar <= 1.42; polar += 0.1) {
+      // 3인칭에서 볼 수 있는 위아래 범위 (가장 높이 0.78 ~ 가장 낮게 1.6)
+      for (let polar = 0.77; polar <= 1.6; polar += 0.1) {
         const d = { x: Math.sin(polar) * Math.sin(az), y: Math.cos(polar), z: Math.sin(polar) * Math.cos(az) };
         const t = distanceInsideBox(origin, d, box, 5.3);
         const p = { x: origin.x + d.x * t, y: origin.y + d.y * t, z: origin.z + d.z * t };
@@ -78,6 +79,8 @@ describe('카메라를 방 안에 두기', () => {
         expect(p.x).toBeGreaterThanOrEqual(box.minX - 1e-9);
         expect(p.y).toBeLessThanOrEqual(box.maxY + 1e-9);
         expect(p.z).toBeLessThanOrEqual(box.maxZ + 1e-9);
+        // 가장 낮게 보아도 카메라는 바닥 위에 있다
+        expect(p.y).toBeGreaterThan(0.5);
       }
     }
   });

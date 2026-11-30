@@ -114,9 +114,13 @@ function isLampProp(id: string): boolean {
 function canSitOnProp(id: string): boolean {
   return isPropCopy(id) && PROP_INFO[propKind(id)!].seat !== undefined;
 }
+/** 3인칭 카메라가 위아래로 더 볼 수 있게 넓힌 만큼 (10도) */
+const POLAR_WIDEN = (10 * Math.PI) / 180;
 const CAMERA = {
-  minPolar: 0.95,
-  maxPolar: 1.42,
+  /** 가장 높이서 내려다볼 때 (세로에서 약 44도) */
+  minPolar: 0.95 - POLAR_WIDEN,
+  /** 가장 낮게 볼 때: 눈높이보다 살짝 아래에서 수평에 가깝게 (약 91도, 카메라는 바닥 위에 남는다) */
+  maxPolar: 1.42 + POLAR_WIDEN,
   minDistance: 2.4,
   /** 가장 멀리서 본 거리. 이보다 멀어지지 않고, 벽이나 천장에 닿으면 더 가까워진다. */
   maxDistance: 6.5,
@@ -184,7 +188,8 @@ export interface Atelier3DEvents {
 
 /**
  * 3D 화실 화면: 캐릭터를 뒤에서 따라가는 3인칭 시점.
- * - 바닥을 누르거나 WASD/방향키로 걷고, 스페이스나 캐릭터를 눌러 점프한다.
+ * - 바닥을 누르거나(마우스) WASD/방향키로 걷고, 스페이스나 캐릭터를 눌러 점프한다.
+ *   손가락으로는 바닥을 눌러도 걷지 않는다 (왼쪽을 끌어 걷는다): 뜻하지 않게 걸어가지 않게.
  * - 화면을 끌면 360도로 둘러보고, 휠로 가까이/멀리 본다. 카메라는 방 밖으로 나가지 않는다.
  * - 의자를 누르면 앉고, 앉아서 이젤을 누르면 색칠을 시작한다.
  * - 창가를 누르면 방석에 앉아 차를 마시고, 책장을 누르면 책을 골라 방석에 앉아 읽는다.
@@ -1270,8 +1275,8 @@ export class Atelier3DView {
     this.touches.delete(e.pointerId);
     const wasPinch = this.endPinchFor(e.pointerId);
     if (t.role === 'move') this.endStick();
-    // 끌지 않고 톡 누른 것: 마우스로 누른 것과 같다 (캔버스, 캐릭터 점프, 바닥으로 걷기)
-    if (!t.moved && !wasPinch && t.role !== 'idle' && this.touches.size === 0) this.tapAt(e.clientX, e.clientY, performance.now() - t.downAt >= HOLD_MS);
+    // 끌지 않고 톡 누른 것: 마우스로 누른 것과 같다 (캔버스, 캐릭터 점프, 물건 고르기). 바닥을 눌러 걷지는 않는다.
+    if (!t.moved && !wasPinch && t.role !== 'idle' && this.touches.size === 0) this.tapAt(e.clientX, e.clientY, performance.now() - t.downAt >= HOLD_MS, true);
     return true;
   }
 
@@ -1408,8 +1413,11 @@ export class Atelier3DView {
     this.events.onPropSelect?.(id);
   }
 
-  /** 끌지 않고 누른 곳: 이젤 캔버스, 캐릭터(점프), 물건(고르기), 바닥(걷기). held: 꾹 눌렀다. */
-  private tapAt(clientX: number, clientY: number, held = false): void {
+  /**
+   * 끌지 않고 누른 곳: 이젤 캔버스, 캐릭터(점프), 물건(고르기), 바닥(걷기). held: 꾹 눌렀다.
+   * touch: 손가락으로 눌렀다. 손가락으로는 바닥을 눌러도 걷지 않는다 (왼쪽을 끌어 걷는다).
+   */
+  private tapAt(clientX: number, clientY: number, held = false, touch = false): void {
     const e = { clientX, clientY };
     // 이젤 캔버스를 누르면: 올라 있는 그림을 이어서 칠하고, 비어 있으면 그림을 고른다 (이젤을 고르려면 다리를 누른다)
     if (this.isBoardAt(e.clientX, e.clientY)) {
@@ -1429,6 +1437,7 @@ export class Atelier3DView {
     }
     // 다른 곳을 누르면 고른 물건을 푼다
     this.selectProp(null);
+    if (touch) return;
     const ground = this.groundAt(e.clientX, e.clientY);
     if (ground) {
       this.walkTo(clampDestination(ground, this.room));

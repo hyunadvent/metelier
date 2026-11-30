@@ -65,7 +65,7 @@ export function hintItems({ activity, touch, easelPainting, firstPerson = false 
   } else {
     // 차 마시기, 책 읽기: 무엇을 하는지는 늘 보여 주고, 일어나는 법만 익히면 뺀다
     const doing = activity === 'tea' ? '창밖을 보며 차를 마시고 있어요' : activity === 'rest' ? '앉아서 쉬고 있어요' : '책을 읽고 있어요';
-    if (!done.has('standUp')) items.push({ action: 'standUp', text: `${doing} · 바닥을 누르면 일어나요` });
+    if (!done.has('standUp')) items.push({ action: 'standUp', text: `${doing} · ${touch ? '왼쪽을 끌면' : '바닥을 누르면'} 일어나요` });
   }
   return items;
 }

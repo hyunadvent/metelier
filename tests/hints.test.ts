@@ -26,7 +26,8 @@ describe('화실 안내 문구', () => {
 
   it('이젤에 앉아 있을 때와 차를 마실 때의 안내', () => {
     expect(actions(hintItems({ activity: 'paint', touch: false, easelPainting: false }, new Set()))).toEqual(['pick']);
-    expect(hintItems({ activity: 'tea', touch: true, easelPainting: true }, new Set())[0].text).toContain('일어나요');
+    expect(hintItems({ activity: 'tea', touch: true, easelPainting: true }, new Set())[0].text).toContain('왼쪽을 끌면 일어나요');
+    expect(hintItems({ activity: 'tea', touch: false, easelPainting: true }, new Set())[0].text).toContain('바닥을 누르면 일어나요');
     expect(hintItems({ activity: 'read', touch: true, easelPainting: true }, new Set<HintAction>(['standUp']))).toEqual([]);
   });
 });
