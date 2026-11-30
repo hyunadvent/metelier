@@ -20,6 +20,8 @@ export interface HintContext {
   touch: boolean;
   /** 이젤 캔버스에 이어 칠할 그림이 있는가 */
   easelPainting: boolean;
+  /** 1인칭으로 보는 중인가: 확대가 없고 캐릭터가 보이지 않는다 */
+  firstPerson?: boolean;
 }
 
 export interface HintItem {
@@ -42,7 +44,7 @@ const TOUCH: Record<'walk' | 'look' | 'zoom' | 'jump', string> = {
 };
 
 /** 지금 보여 줄 안내 (이미 해 본 조작은 뺀다). 비면 안내를 숨긴다. */
-export function hintItems({ activity, touch, easelPainting }: HintContext, done: ReadonlySet<HintAction>): HintItem[] {
+export function hintItems({ activity, touch, easelPainting, firstPerson = false }: HintContext, done: ReadonlySet<HintAction>): HintItem[] {
   const items: HintItem[] = [];
   const add = (action: HintAction, text: string) => {
     if (!done.has(action)) items.push({ action, text });
@@ -51,8 +53,11 @@ export function hintItems({ activity, touch, easelPainting }: HintContext, done:
     const words = touch ? TOUCH : MOUSE;
     add('walk', words.walk);
     add('look', words.look);
-    add('zoom', words.zoom);
-    add('jump', words.jump);
+    // 1인칭: 확대는 없고, 캐릭터가 보이지 않으니 누르기 점프도 없다 (스페이스 점프는 PC 에서만)
+    if (!firstPerson) {
+      add('zoom', words.zoom);
+      add('jump', words.jump);
+    } else if (!touch) add('jump', '스페이스로 점프');
     if (easelPainting) add('continue', '캔버스를 누르면 이어서 칠해요');
   } else if (activity === 'paint') {
     if (easelPainting) add('continue', '캔버스를 누르면 이어서 칠해요');

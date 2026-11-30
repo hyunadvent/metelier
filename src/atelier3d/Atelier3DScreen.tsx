@@ -272,7 +272,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const hints = hintItems({ activity, touch, easelPainting: easelPainting !== null }, hintsDone);
+  const hints = hintItems({ activity, touch, easelPainting: easelPainting !== null, firstPerson }, hintsDone);
 
   return (
     <div className="atelier atelier3d" data-seated={activity === 'paint'} data-activity={activity ?? 'none'} data-touch={touch}>
