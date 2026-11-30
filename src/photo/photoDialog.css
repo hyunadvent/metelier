@@ -210,6 +210,18 @@
 
 /* ── 이젤에서 그림 고르기 ───────────────────────── */
 
+/* 그림 고르기: 초급 · 중급 · 고급 · 내 사진 그림 */
+.painting-picker__group + .painting-picker__group {
+  margin-top: 16px;
+}
+
+.painting-picker__group-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #8a735f;
+}
+
 .painting-picker__list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));

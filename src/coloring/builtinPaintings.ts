@@ -1,14 +1,28 @@
 /** 처음부터 들어 있는 색칠 그림 (public/paintings/<id>/). 이젤의 고르는 창에 이 차례로 보인다. */
+/** 그림의 난이도: 칸 수와 물감 수로 나눈다 */
+export type PaintingLevel = 'easy' | 'normal' | 'hard';
+
+export const PAINTING_LEVELS: { id: PaintingLevel; label: string }[] = [
+  { id: 'easy', label: '초급' },
+  { id: 'normal', label: '중급' },
+  { id: 'hard', label: '고급' },
+];
+
 export interface BuiltinPainting {
   id: string;
   title: string;
+  level: PaintingLevel;
 }
 
 export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
-  { id: 'duck-pond', title: '연못의 오리 가족' },
-  { id: 'swallows', title: '하늘을 나는 제비' },
-  { id: 'penguins', title: '빙산 위의 펭귄 가족' },
-  { id: 'puppy-ball', title: '공놀이하는 강아지' },
+  { id: 'duck-pond', title: '연못의 오리 가족', level: 'easy' },
+  { id: 'swallows', title: '하늘을 나는 제비', level: 'easy' },
+  { id: 'penguins', title: '빙산 위의 펭귄 가족', level: 'easy' },
+  { id: 'puppy-ball', title: '공놀이하는 강아지', level: 'easy' },
+  // 중급: 칸 50여 개, 물감 11가지
+  { id: 'cloud-mountain', title: '구름 위의 산', level: 'normal' },
+  // 고급: 칸 300여 개, 물감 20가지
+  { id: 'cypress-wheat', title: '사이프러스가 있는 밀밭', level: 'hard' },
 ];
 
 /**

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { builtinThumbnail, type BuiltinPainting } from '../coloring/builtinPaintings';
+import { builtinThumbnail, PAINTING_LEVELS, type BuiltinPainting } from '../coloring/builtinPaintings';
 import { deleteStoredPainting, type StoredPaintingSummary } from '../storage/db';
 import './photoDialog.css';
 
@@ -44,21 +44,36 @@ export function PaintingPicker({ builtins, photos: allPhotos, hung, onPick, onCl
           ×
         </button>
         <h2 className="photo-dialog__title">🎨 어떤 그림을 칠할까요?</h2>
-        <ul className="painting-picker__list">
-          {builtins.filter((b) => shown(b.id)).map((b) => (
-            <li key={b.id} className="painting-picker__item">
-              <button
-                className="painting-picker__open"
-                data-painting={b.id}
-                disabled={hung.has(b.id)}
-                title={hung.has(b.id) ? HUNG_HINT : undefined}
-                onClick={() => onPick(b.id)}
-              >
-                <img src={builtinThumbnail(b.id)} alt="" loading="lazy" />
-                <span>{hung.has(b.id) ? '🖼️ 벽에 걸려 있어요' : b.title}</span>
-              </button>
-            </li>
-          ))}
+        {/* 처음부터 들어 있는 그림: 초급 · 중급 · 고급으로 나눠 보여 준다 */}
+        {PAINTING_LEVELS.map((level) => {
+          const list = builtins.filter((b) => b.level === level.id && shown(b.id));
+          if (list.length === 0) return null;
+          return (
+            <section key={level.id} className="painting-picker__group" data-level={level.id}>
+              <h3 className="painting-picker__group-title">{level.label}</h3>
+              <ul className="painting-picker__list">
+                {list.map((b) => (
+                  <li key={b.id} className="painting-picker__item">
+                    <button
+                      className="painting-picker__open"
+                      data-painting={b.id}
+                      disabled={hung.has(b.id)}
+                      title={hung.has(b.id) ? HUNG_HINT : undefined}
+                      onClick={() => onPick(b.id)}
+                    >
+                      <img src={builtinThumbnail(b.id)} alt="" loading="lazy" />
+                      <span>{hung.has(b.id) ? '🖼️ 벽에 걸려 있어요' : b.title}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+        {photos.length > 0 && (
+          <section className="painting-picker__group" data-level="photo">
+            <h3 className="painting-picker__group-title">내 사진 그림</h3>
+            <ul className="painting-picker__list">
           {photos.map((p) => (
             <li key={p.id} className="painting-picker__item">
               <button
@@ -76,7 +91,9 @@ export function PaintingPicker({ builtins, photos: allPhotos, hung, onPick, onCl
               </button>
             </li>
           ))}
-        </ul>
+            </ul>
+          </section>
+        )}
         {hung.size > 0 && !hideHung && <p className="photo-dialog__count">벽에 걸린 그림은 벽에서 치우면 다시 칠할 수 있어요</p>}
         <p className="photo-dialog__count">문 옆의 카메라를 누르면 사진으로 새 그림을 만들 수 있어요</p>
       </div>
