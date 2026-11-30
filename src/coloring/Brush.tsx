@@ -310,10 +310,11 @@ export function Brush({ view, palette, tool, onDip, onEmptyStroke, onPaint, cue 
 
   // 캔버스를 누르고 끄는 것은 그림 옮기기다 (붓은 받지 않는다). 칠하기는 붓을 끌어서 한다.
   const canvasPointer: BrushHandle['canvasPointer'] = () => false;
-  // 캔버스를 톡 누르면: 아직 칠하지 않은 칸이면 그 자리로 붓끝만 옮긴다 (칠하지 않는다)
+  // 캔버스를 톡 누르면: 아직 칠하지 않은 칸이면 그 자리로 붓끝만 옮긴다 (칠하지 않는다. 물감이 없는 붓도)
   const canvasTap: BrushHandle['canvasTap'] = (clientX, clientY) => {
     if (drag.current.mode !== 'idle') return false;
-    if (tool === null || !view.canPaintAt(clientX, clientY, tool === 'eraser')) return false;
+    // 붓에 물감이 없어도 옮긴다 (아직 칠하지 않은 칸으로). 지우개는 칠한 칸으로.
+    if (!view.canPaintAt(clientX, clientY, tool === 'eraser')) return false;
     moveTo(clientX, clientY);
     return true;
   };
