@@ -19,6 +19,8 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   { id: 'swallows', title: '하늘을 나는 제비', level: 'easy' },
   { id: 'penguins', title: '빙산 위의 펭귄 가족', level: 'easy' },
   { id: 'puppy-ball', title: '공놀이하는 강아지', level: 'easy' },
+  // 받은 선화에 어울리는 색을 직접 골라 칠했다 (칸 54, 물감 17)
+  { id: 'cute-bunny', title: '귀여운 토끼', level: 'easy' },
   // 중급: 칸 40여 개, 물감 10가지 (받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다. 비슷한 구름 음영이 많다)
   { id: 'cloud-mountain', title: '구름 위의 산', level: 'normal' },
   // 고급: 칸 500여 개, 물감 21가지 (받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다)
