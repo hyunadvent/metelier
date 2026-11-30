@@ -157,6 +157,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     }
     viewRef.current = view;
     view?.setActionIconsHidden(iconsHiddenRef.current);
+    if (firstPersonRef.current) view?.setFirstPerson(true);
     return () => {
       view?.destroy();
       viewRef.current = null;
@@ -168,6 +169,11 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
   const iconsHiddenRef = useRef(iconsHidden);
   iconsHiddenRef.current = iconsHidden;
   useEffect(() => viewRef.current?.setActionIconsHidden(iconsHidden), [iconsHidden]);
+  /** 1인칭으로 보는 중 (화실에 다시 들어오면 3인칭) */
+  const [firstPerson, setFirstPerson] = useState(false);
+  const firstPersonRef = useRef(firstPerson);
+  firstPersonRef.current = firstPerson;
+  useEffect(() => viewRef.current?.setFirstPerson(firstPerson), [firstPerson]);
   /** 가구 추가 창이 열려 있다 */
   const [furnitureOpen, setFurnitureOpen] = useState(false);
   /** 가구 추가 창의 가구 그림 (창을 열면 그리기 시작한다) */
@@ -279,6 +285,8 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
           onResetLayout={() => setAskResetLayout(true)}
           iconsHidden={iconsHidden}
           onToggleIcons={() => setIconsHidden((v) => !v)}
+          firstPerson={firstPerson}
+          onTogglePerson={() => setFirstPerson((v) => !v)}
         />
       </header>
       {furnitureOpen && (

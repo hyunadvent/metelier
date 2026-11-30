@@ -68,6 +68,8 @@ import {
 const WALK_SPEED = 2.6;
 /** 이만큼(픽셀) 넘게 끌면 누르기가 아니라 둘러보기로 본다. */
 const DRAG_THRESHOLD = 6;
+/** 1인칭에서 3인칭의 내려다보는 각도보다 고개를 드는 만큼 (라디안) */
+const FIRST_PERSON_LIFT = 0.38;
 /** 이만큼 누르고 있으면 꾹 누른 것 (깔개처럼 넓은 물건은 꾹 눌러 고른다) */
 const HOLD_MS = 450;
 /** 터치: 이만큼(픽셀) 끌면 가상 조이스틱이 끝까지 기운다 */
@@ -196,6 +198,9 @@ export class Atelier3DView {
   /** 이번에 앉아서 차를 마신 시간 (초) */
   private teaTime = 0;
   private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.1, 80);
+  /** 1인칭: 카메라가 캐릭터의 머리 높이(귀 말고 머리 가운데)에서 보고, 캐릭터는 보이지 않는다 */
+  private firstPerson = false;
+  private readonly eye = new THREE.Vector3();
   private readonly room: AtelierRoom;
   private readonly character = new Character3D();
   private readonly spots: { hotspot: Hotspot3D; el: HTMLButtonElement }[] = [];
@@ -614,7 +619,7 @@ export class Atelier3DView {
       true,
     )[0];
     if (!hit) return null;
-    const body = this.raycaster.intersectObject(this.character.group, true)[0];
+    const body = this.firstPerson ? undefined : this.raycaster.intersectObject(this.character.group, true)[0];
     if (body && body.distance < hit.distance) return null;
     let o: THREE.Object3D | null = hit.object;
     while (o && !o.userData.propId) o = o.parent;
@@ -1094,8 +1099,9 @@ export class Atelier3DView {
     this.events.onControl?.('jump');
   }
 
-  /** 화면의 한 점이 캐릭터 위인가. */
+  /** 화면의 한 점이 캐릭터 위인가. 1인칭에서는 캐릭터가 보이지 않으므로 늘 아니다. */
   private isCharacterAt(clientX: number, clientY: number): boolean {
+    if (this.firstPerson) return false;
     const rect = this.renderer.domElement.getBoundingClientRect();
     const base = this.character.group.position;
     const toScreen = (height: number) => {
@@ -1431,6 +1437,7 @@ export class Atelier3DView {
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
+    if (this.firstPerson) return;
     this.cameraGoal = null;
     this.distance = Math.min(CAMERA.maxDistance, Math.max(CAMERA.minDistance, this.distance * Math.exp(e.deltaY * 0.001)));
     this.events.onControl?.('zoom');
@@ -1493,7 +1500,19 @@ export class Atelier3DView {
     this.camera.updateProjectionMatrix();
   }
 
+  /** 1인칭과 3인칭을 바꾼다. 1인칭이면 캐릭터를 숨기고 머리 높이에서 본다. */
+  setFirstPerson(on: boolean): void {
+    this.firstPerson = on;
+    this.character.group.visible = !on;
+    this.shadowDirty = true;
+    this.placeCamera(1);
+  }
+
   private placeCamera(blend: number): void {
+    if (this.firstPerson) {
+      this.placeEyeCamera();
+      return;
+    }
     const seat = this.activity ? this.room.seats[this.activity].seat : null;
     const feetY = seat ? seat.y : 0;
     const focusX = seat ? seat.x : this.position.x;
@@ -1516,6 +1535,24 @@ export class Atelier3DView {
       this.lookAt.z + direction.z * distance,
     );
     this.camera.lookAt(this.lookAt);
+  }
+
+  /**
+   * 1인칭 카메라: 캐릭터 머리 가운데에서 3인칭 카메라가 바라보던 쪽을 본다.
+   * 3인칭은 위에서 내려다보므로, 1인칭은 그보다 조금 들어 눈높이 앞을 보게 한다.
+   */
+  private placeEyeCamera(): void {
+    const g = this.character.group;
+    g.updateMatrixWorld(true);
+    this.character.headPosition(this.eye);
+    const box = this.room.cameraBox;
+    this.eye.x = Math.min(box.maxX, Math.max(box.minX, this.eye.x));
+    this.eye.z = Math.min(box.maxZ, Math.max(box.minZ, this.eye.z));
+    this.camera.position.copy(this.eye);
+    // 3인칭의 내려다보는 각도에서 조금 들어 올린다 (기본 자세에서 거의 수평)
+    const pitch = Math.max(-1.2, Math.min(0.9, this.polar - Math.PI / 2 + FIRST_PERSON_LIFT));
+    const look = new THREE.Vector3(-Math.sin(this.azimuth) * Math.cos(pitch), Math.sin(pitch), -Math.cos(this.azimuth) * Math.cos(pitch));
+    this.camera.lookAt(this.eye.clone().add(look));
   }
 
   private onFrame = (now: number): void => {

@@ -9,10 +9,14 @@ interface AtelierMenuProps {
   iconsHidden: boolean;
   /** 액션 아이콘 숨기기 / 보이기 */
   onToggleIcons(): void;
+  /** 지금 1인칭으로 보고 있는가 */
+  firstPerson: boolean;
+  /** 1인칭 / 3인칭 바꾸기 */
+  onTogglePerson(): void;
 }
 
 /** 화실 왼쪽 위의 메뉴 버튼과 펼쳐지는 메뉴 */
-export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onToggleIcons }: AtelierMenuProps) {
+export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onToggleIcons, firstPerson, onTogglePerson }: AtelierMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -90,6 +94,20 @@ export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onTogg
               }}
             >
               <span aria-hidden="true">{iconsHidden ? '👀' : '🙈'}</span> {iconsHidden ? '액션 아이콘 보이기' : '액션 아이콘 숨기기'}
+            </button>
+          </li>
+          <li role="none">
+            <button
+              type="button"
+              role="menuitem"
+              className="atelier3d__menu-item"
+              data-testid="menu-toggle-person"
+              onClick={() => {
+                setOpen(false);
+                onTogglePerson();
+              }}
+            >
+              <span aria-hidden="true">{firstPerson ? '🐰' : '👁️'}</span> {firstPerson ? '3인칭으로 보기' : '1인칭으로 보기'}
             </button>
           </li>
         </ul>
