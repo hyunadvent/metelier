@@ -1,3 +1,4 @@
+import { isTouchDevice } from '../../app/device';
 import { Application, Assets, BlurFilter, Container, type Filter, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { createAtelierScene } from '../../atelier/AtelierScene';
 import { easelPlacement } from '../../atelier/geometry';
@@ -12,6 +13,8 @@ import { clampPlacement, clampZoom, fitScale, scaleAround, type Placement, type 
 
 /** 붓이 칠하는 반지름 (화면 픽셀). 확대하면 그림 기준으로는 가늘어진다. */
 export const BRUSH_SCREEN_RADIUS = 18;
+/** 손가락으로 쓰는 기기에서 테두리 가까이 붓이 더 닿는 거리 (화면 픽셀) */
+export const EDGE_REACH_SCREEN = 16;
 /** 그림 주변 여백 (화면 픽셀): 위쪽 HUD, 아래쪽 물감 바 자리. */
 const MARGIN = { top: 76, right: 24, bottom: 136, left: 24 };
 /** 더블클릭으로 확대할 때의 배율. */
@@ -334,10 +337,20 @@ export class ColoringView {
   }
 
   /** 붓이 칠하는 범위의 배율을 바꾼다 (색칠 버프) */
+  /**
+   * 붓 굵기를 그림 픽셀로 바꿔 엔진에 알린다 (화면 배율이 바뀌어도 화면 위 굵기는 같다).
+   * 손가락으로 쓰는 기기에서는 테두리 가까이에서 붓이 더 닿게 한다 (좁은 화면에서 테두리 끝까지 칠하기 쉽게).
+   */
+  private applyBrushRadius(scale: number): void {
+    const radius = (BRUSH_SCREEN_RADIUS * this.brushScale) / scale;
+    this.engine.setRadius(radius);
+    this.engine.setEdgeReach(isTouchDevice() ? (EDGE_REACH_SCREEN * this.brushScale) / scale : 0);
+  }
+
   setBrushScale(scale: number): void {
     if (scale === this.brushScale) return;
     this.brushScale = scale;
-    this.engine.setRadius((BRUSH_SCREEN_RADIUS * scale) / this.placement().scale);
+    this.applyBrushRadius(this.placement().scale);
   }
 
   resetZoom(): void {
@@ -390,7 +403,7 @@ export class ColoringView {
     const next = clampPlacement(p, this.avail(), width, height);
     this.world.scale.set(next.scale);
     this.world.position.set(next.x, next.y);
-    this.engine.setRadius((BRUSH_SCREEN_RADIUS * this.brushScale) / next.scale);
+    this.applyBrushRadius(next.scale);
     this.events.onPaperMove?.(
       { x: next.x, y: next.y, width: width * next.scale, height: height * next.scale },
       this.app.screen.width,

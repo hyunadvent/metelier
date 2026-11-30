@@ -30,6 +30,31 @@ function paintAcross(engine: PaintEngine, color: Rgb | null, radius = 3): void {
 }
 
 describe('PaintEngine', () => {
+  it('테두리 가까이 칠하면 테두리 쪽으로 더 칠해진다 (칸 밖으로는 안 나간다)', () => {
+    const engine = makeEngine();
+    engine.setBrush({ kind: 'paint', color: RED });
+    engine.setRadius(2);
+    engine.setEdgeReach(4);
+    // 칸 1 의 오른쪽 테두리(x=18)에서 4픽셀 떨어진 곳을 칠한다
+    engine.beginStroke(14.5, 10.5);
+    engine.endStroke();
+    // 붓(반지름 2) 밖이지만 테두리에 붙은 픽셀까지 칠해진다
+    expect(pixel(engine, 18, 10)[3]).toBe(255);
+    // 테두리에서 먼 쪽(붓 왼쪽 4픽셀)은 더 칠하지 않는다
+    expect(pixel(engine, 10, 10)[3]).toBe(0);
+    // 다른 칸은 그대로
+    expect(engine.coverage(2)).toBe(0);
+  });
+
+  it('테두리 돕기를 끄면 붓 굵기만큼만 칠한다', () => {
+    const engine = makeEngine();
+    engine.setBrush({ kind: 'paint', color: RED });
+    engine.setRadius(2);
+    engine.beginStroke(14.5, 10.5);
+    engine.endStroke();
+    expect(pixel(engine, 18, 10)[3]).toBe(0);
+  });
+
   it('누른 칸 안에서만 칠해진다', () => {
     const engine = makeEngine();
     paintAcross(engine, RED);

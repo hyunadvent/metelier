@@ -65,6 +65,14 @@ export class PaintEngine {
   private brush: Brush | null = null;
   /** 칸마다의 번호 색. 그림을 거의 다 칠했을 때 아직 칠하지 않은 칸을 채우는 데 쓴다. */
   private radius = 16;
+  /**
+   * 테두리 가까이에서 붓이 더 닿는 거리 (그림 픽셀). 0 이면 쓰지 않는다.
+   * 칸의 테두리에서 이만큼 안쪽에 있는 픽셀은 붓에서 이만큼 더 떨어져 있어도 칠한다:
+   * 좁은 화면에서 테두리 끝까지 칠하기 어려운 것을 돕는다 (칸 밖으로는 여전히 나가지 않는다).
+   */
+  private edgeReach = 0;
+  /** 픽셀마다 같은 칸의 테두리까지 거리 (3 = 1픽셀, 처음 쓸 때 만든다) */
+  private edgeDist: Uint16Array | null = null;
   private activeRegion = 0;
   private lastX = 0;
   private lastY = 0;
@@ -143,6 +151,55 @@ export class PaintEngine {
   /** 붓 반지름 (그림 픽셀 단위). */
   setRadius(radius: number): void {
     this.radius = Math.max(0.5, radius);
+  }
+
+  /** 테두리 가까이에서 붓이 더 닿는 거리 (그림 픽셀). 0 이면 끈다. */
+  setEdgeReach(px: number): void {
+    this.edgeReach = Math.max(0, px);
+  }
+
+  /**
+   * 픽셀마다 자기 칸의 테두리(다른 칸이나 선과 맞닿은 곳)까지의 거리를 구한다.
+   * 가로세로 3, 대각선 4 로 두 번 훑는 근사 거리 (3 이 1픽셀).
+   */
+  private edgeDistances(): Uint16Array {
+    if (this.edgeDist) return this.edgeDist;
+    const { width: w, height: h, regionIds: ids } = this;
+    const d = new Uint16Array(w * h);
+    const FAR = 65535;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        const id = ids[i];
+        const edge =
+          x === 0 || y === 0 || x === w - 1 || y === h - 1 || ids[i - 1] !== id || ids[i + 1] !== id || ids[i - w] !== id || ids[i + w] !== id;
+        d[i] = edge ? 0 : FAR;
+      }
+    }
+    const relax = (i: number, j: number, cost: number) => {
+      const v = d[j] + cost;
+      if (v < d[i]) d[i] = v;
+    };
+    for (let y = 1; y < h; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        relax(i, i - 1, 3);
+        relax(i, i - w, 3);
+        relax(i, i - w - 1, 4);
+        relax(i, i - w + 1, 4);
+      }
+    }
+    for (let y = h - 2; y >= 0; y--) {
+      for (let x = w - 2; x >= 1; x--) {
+        const i = y * w + x;
+        relax(i, i + 1, 3);
+        relax(i, i + w, 3);
+        relax(i, i + w + 1, 4);
+        relax(i, i + w - 1, 4);
+      }
+    }
+    this.edgeDist = d;
+    return d;
   }
 
   /** 해당 좌표의 칸 ID. 칸이 없거나 그림 밖이면 0. */
@@ -435,11 +492,18 @@ export class PaintEngine {
     const region = this.activeRegion;
     const reach = this.radius + 0.5;
     const reachSq = reach * reach;
+    // 테두리 가까운 픽셀은 이만큼 더 멀리까지 칠한다
+    const extra = this.edgeReach;
+    const edge = extra > 0 ? this.edgeDistances() : null;
+    const edgeLimit = extra * 3;
+    const farReach = reach + extra;
+    const farSq = farReach * farReach;
+    const box = reach + extra;
 
-    const minX = Math.max(0, Math.floor(Math.min(x0, x1) - reach));
-    const maxX = Math.min(width - 1, Math.ceil(Math.max(x0, x1) + reach));
-    const minY = Math.max(0, Math.floor(Math.min(y0, y1) - reach));
-    const maxY = Math.min(height - 1, Math.ceil(Math.max(y0, y1) + reach));
+    const minX = Math.max(0, Math.floor(Math.min(x0, x1) - box));
+    const maxX = Math.min(width - 1, Math.ceil(Math.max(x0, x1) + box));
+    const minY = Math.max(0, Math.floor(Math.min(y0, y1) - box));
+    const maxY = Math.min(height - 1, Math.ceil(Math.max(y0, y1) + box));
     if (minX > maxX || minY > maxY) return;
 
     const dx = x1 - x0;
@@ -468,9 +532,14 @@ export class PaintEngine {
         const ex = cx - (x0 + t * dx);
         const ey = cy - (y0 + t * dy);
         const distSq = ex * ex + ey * ey;
-        if (distSq >= reachSq) continue;
-        // 붓 가장자리 1px 만 부드럽게, 안쪽은 완전 불투명.
-        const a = Math.min(1, reach - Math.sqrt(distSq));
+        let a: number;
+        if (distSq < reachSq) {
+          // 붓 가장자리 1px 만 부드럽게, 안쪽은 완전 불투명.
+          a = Math.min(1, reach - Math.sqrt(distSq));
+        } else if (edge && distSq < farSq && edge[i] <= edgeLimit) {
+          // 붓 밖이지만 테두리에 가까운 픽셀: 테두리 쪽으로 더 칠한다 (가장자리는 부드럽게)
+          a = Math.min(1, farReach - Math.sqrt(distSq));
+        } else continue;
 
         this.remember(i);
 
