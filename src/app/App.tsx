@@ -10,7 +10,7 @@ import { ConfirmDialog, SharedCardDialog } from '../coloring/dialogs';
 import { parseShare } from '../share/shareLink';
 import { useBackGuard } from './useBackGuard';
 
-const DEFAULT_PAINTING = 'duck-pond';
+const DEFAULT_PAINTING = 'swallows';
 
 interface Launch {
   /** ?painting=<id>: 그 그림의 색칠 화면으로 바로 들어간다 (그림 제작 도구에서 확인할 때 쓴다). */
