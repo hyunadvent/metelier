@@ -20,6 +20,7 @@ import {
   propCopyKeys,
   propKind,
   isExhibitProp,
+  GALLERY_WALL,
   propExtent,
   PROP_INFO,
   PROP_TURN,
@@ -755,8 +756,8 @@ export class Atelier3DView {
       picture = { id: newWallId(), paintingId, frame: 'gallery-white', z: spot.z, y: spot.y };
     } else {
       const { w, h } = wallPictureSize(image.aspect);
-      // 눈높이에 건다. 벽 앞으로 가는 중이면 캐릭터가 설 자리의 앞, 아니면 화면 가운데가 가리키는 곳
-      const aim = { z: this.wallFocusZ ?? this.wallPointAt(0, 0)?.z ?? this.position.z, y: 1.95 };
+      // 누른 벽 자리에 건다. 없으면 눈높이에: 벽 앞으로 가는 중이면 캐릭터가 설 자리의 앞, 아니면 화면 가운데가 가리키는 곳
+      const aim = at ?? { z: this.wallFocusZ ?? this.wallPointAt(0, 0)?.z ?? this.position.z, y: 1.95 };
       const spot = findFreeSpot(rects, w, h, aim);
       picture = { id: newWallId(), paintingId, frame: 'wood', z: spot.z, y: spot.y };
     }
@@ -1774,11 +1775,16 @@ export class Atelier3DView {
     }
     // 다른 곳을 누르면 고른 물건을 푼다
     this.selectProp(null);
-    // 전시관 벽을 누르면: 그 자리에 걸 완성작을 고른다 (로그인해야 건다)
-    if (this.inExhibit) {
+    // 그림 벽(화실의 왼쪽 벽, 전시관의 네 벽)을 누르면: 그 자리에 걸 완성작을 고른다 (로그인해야 건다)
+    {
       const ndc = this.toNdc(clientX, clientY);
       const point = this.wallPointAt(ndc.x, ndc.y);
-      if (point && point.y > 0.2 && point.y < EXHIBIT_WALL_TOP) {
+      const onWall = point
+        ? this.inExhibit
+          ? point.y > 0.2 && point.y < EXHIBIT_WALL_TOP
+          : point.y > GALLERY_WALL.minY && point.y < GALLERY_WALL.maxY && point.z > GALLERY_WALL.minZ && point.z < GALLERY_WALL.maxZ
+        : false;
+      if (point && onWall) {
         if (this.events.canUseGalleryWall?.() === false) return;
         this.hangAt = point;
         this.events.onGalleryWall();

@@ -2,6 +2,7 @@ import type { Activity } from './room';
 
 /** 안내 문구에 나오는 조작. 한 번이라도 해 보면 그 안내는 다시 보이지 않는다. */
 export type HintAction =
+  | 'hang'
   | 'walk'
   | 'look'
   | 'zoom'
@@ -59,6 +60,7 @@ export function hintItems({ activity, touch, easelPainting, firstPerson = false 
       add('jump', words.jump);
     } else if (!touch) add('jump', '스페이스로 점프');
     if (easelPainting) add('continue', '캔버스를 누르면 이어서 칠해요');
+    add('hang', '그림 벽을 누르면 완성한 그림을 걸어요');
   } else if (activity === 'paint') {
     if (easelPainting) add('continue', '캔버스를 누르면 이어서 칠해요');
     add('pick', easelPainting ? '이젤 표시로 다른 그림 고르기' : '이젤을 눌러 색칠할 그림을 고르세요');

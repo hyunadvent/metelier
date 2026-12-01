@@ -2010,7 +2010,6 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       { id: 'window', label: '창가에서 차 마시기', icon: '☕', position: spotOf('tea-table'), available: true },
       { id: 'plant', label: '화분 바꾸기', icon: '🌱', position: spotOf('plant-stand'), available: true },
       { id: 'bookshelf', label: '책 읽기', icon: '📖', position: spotOf('bookshelf'), available: true },
-      { id: 'gallery-wall', label: '완성한 그림 걸기', icon: '🖼️', position: new THREE.Vector3(-halfW + 0.2, 2.55, 2.7), available: true },
       // 책상 위의 팔레트: 나만의 물감 만들기
       { id: 'palette', label: '나만의 물감 만들기', icon: '🖌️', position: spotOf('desk'), available: true },
       { id: 'camera', label: '사진으로 색칠 그림 만들기', icon: '📷', position: new THREE.Vector3(DOOR_X + 1.25 + 0.24, 2.08, front - 0.14), available: true },

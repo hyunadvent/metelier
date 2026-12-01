@@ -18,6 +18,8 @@ interface PaintingPickerProps {
   onChange(photos: StoredPaintingSummary[]): void;
   /** 참이면 벽에 걸린 그림은 아예 보여 주지 않는다 (고를 수 있는 그림만) */
   hideHung?: boolean;
+  /** 지금 그리고 있는 그림: 창을 열면 그 그림이 있는 탭이 먼저 보인다 */
+  current?: string | null;
 }
 
 const HUNG_HINT = '그림 벽에 걸린 그림이에요. 다시 칠하려면 벽에서 치워 주세요.';
@@ -26,7 +28,7 @@ const HUNG_HINT = '그림 벽에 걸린 그림이에요. 다시 칠하려면 벽
 type PickerTab = PaintingLevel | 'photo';
 
 /** 이젤을 눌렀을 때, 칠할 수 있는 그림이 여러 장이면 열리는 창. */
-export function PaintingPicker({ builtins, photos: allPhotos, hung, onPick, onClose, onChange, hideHung = false }: PaintingPickerProps) {
+export function PaintingPicker({ builtins, photos: allPhotos, hung, onPick, onClose, onChange, hideHung = false, current = null }: PaintingPickerProps) {
   const shown = (id: string) => !hideHung || !hung.has(id);
   const photos = allPhotos.filter((p) => shown(p.id));
   /** 지울지 한 번 더 묻는 중인 그림 */
@@ -37,7 +39,12 @@ export function PaintingPicker({ builtins, photos: allPhotos, hung, onPick, onCl
   /** 고른 탭. 처음에는 열린 난이도 가운데 가장 높은 것 */
   const [picked, setPicked] = useState<PickerTab | null>(null);
   const highest = [...locks].reverse().find((l) => l.unlocked)!.level;
-  const tab: PickerTab = picked === 'photo' && photos.length === 0 ? highest : (picked ?? highest);
+  // 처음 탭: 지금 그리는 그림이 있는 탭 (사진 그림이면 내 사진), 없으면 열린 난이도 가운데 가장 높은 것
+  const currentLevel = builtins.find((b) => b.id === current)?.level;
+  const currentTab: PickerTab | null =
+    currentLevel && locks.find((l) => l.level === currentLevel)?.unlocked ? currentLevel : current && photos.some((p) => p.id === current) ? 'photo' : null;
+  const start = currentTab ?? highest;
+  const tab: PickerTab = picked === 'photo' && photos.length === 0 ? start : (picked ?? start);
 
   const remove = async (id: string) => {
     if (asking !== id) {

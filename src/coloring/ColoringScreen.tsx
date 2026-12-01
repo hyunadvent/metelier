@@ -649,6 +649,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           {choices && onSwitchPainting && (
             <PaintingPicker
               builtins={BUILTIN_PAINTINGS}
+              current={paintingId}
               hung={new Set([...loadDecor().wall, ...(loadDecor().exhibit ?? [])].map((p) => p.paintingId).filter((id) => id !== paintingId))}
               photos={choices}
               onPick={(id) => {

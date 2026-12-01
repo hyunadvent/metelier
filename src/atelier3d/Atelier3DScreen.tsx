@@ -168,7 +168,10 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
             setToast('누른 채 끌면 옮기고, 위의 ⟳ 를 누르면 돌아가요');
           },
           onPaletteSpot: () => setPaletteOpen(true),
-          onGalleryWall: () => setWallPickerOpen(true),
+          onGalleryWall: () => {
+            markRef.current('hang');
+            setWallPickerOpen(true);
+          },
           onWallPictureSelect: setWallSelected,
           // 걷기 시작하면 그림 벽 꾸미기를 마친다 ("다 했어요" 와 같다)
           onCharacterMove: () => {
@@ -503,6 +506,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
         <PaintingPicker
           builtins={BUILTIN_PAINTINGS}
           hung={hungAll}
+          current={easelPainting}
           photos={choices}
           onPick={(id) => onStartColoring(id)}
           onClose={() => setChoices(null)}
