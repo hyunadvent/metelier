@@ -147,7 +147,7 @@ export function buildExhibition(): ExhibitionRoom {
   const lampMat = mat(0x141414, { roughness: 0.4, metalness: 0.5 });
   const glowTex = keep(radialTexture('rgba(255, 246, 225, 0.95)', 'rgba(255, 246, 225, 0)'));
   const glowMat = noOutline(keep(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, toneMapped: false })));
-  /** 벽 하나의 레일과 조명 두 개. s0: 그 벽이 시작하는 자리 */
+  /** 벽 하나의 레일과 조명 세 개. s0: 그 벽이 시작하는 자리 */
   const lightWall = (s0: number) => {
     const a = exhibitWallPoint(s0 + 0.01);
     const b = exhibitWallPoint(s0 + 7.99);
@@ -160,8 +160,8 @@ export function buildExhibition(): ExhibitionRoom {
     const len = Math.hypot(rx1 - rx0, rz1 - rz0) - 1.2;
     const rail = box(a.nx !== 0 ? 0.05 : len, 0.04, a.nx !== 0 ? len : 0.05, trackMat, (rx0 + rx1) / 2, height - 0.04, (rz0 + rz1) / 2);
     rail.castShadow = false;
-    // 문 벽은 문 양옆만 비춘다
-    const spots = s0 === 16 ? [1.9, 6.1] : [2.2, 5.8];
+    // 벽마다 세 개: 양 끝 가까이와 가운데 (문 벽의 가운데 조명은 문 위를 비춘다)
+    const spots = [1.45, 4, 6.55];
     for (const u of spots) {
       const w = exhibitWallPoint(s0 + u);
       const lx = w.x + w.nx * inset;
@@ -179,7 +179,7 @@ export function buildExhibition(): ExhibitionRoom {
       sprite.scale.setScalar(0.22);
       sprite.position.set(0, 0, 0.21);
       lamp.add(sprite);
-      const light = new THREE.SpotLight(0xfff1dc, 16, 6, 0.55, 0.65, 1.6);
+      const light = new THREE.SpotLight(0xfff1dc, 13, 6, 0.46, 0.65, 1.6);
       light.position.set(lx, height - 0.12, lz);
       light.target.position.set(w.x, 1.45, w.z);
       group.add(light, light.target);
