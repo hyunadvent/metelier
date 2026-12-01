@@ -33,10 +33,6 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   { id: 'cypress-wheat', title: '사이프러스가 있는 밀밭', level: 'hard' },
   // 받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다 (칸 620, 물감 21)
   { id: 'daisy-garden', title: '활짝 핀 데이지', level: 'hard' },
-  // 받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다 (칸 595, 물감 22)
-  { id: 'garden-peony', title: '장원 모란', level: 'hard' },
-  // 받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다 (칸 323, 물감 22)
-  { id: 'snowy-mountain', title: '눈 덮인 산', level: 'hard' },
 ];
 
 /**
