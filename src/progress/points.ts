@@ -7,12 +7,12 @@ import type { UnlockId } from '../atelier3d/decor';
  * 포인트는 따로 저장하지 않고, 완성한 작품(작품집)과 포인트로 연 것(화실 꾸밈의 unlocks)에서 그때그때 셈한다.
  * 둘 다 이미 계정에 저장·동기화되므로 기기를 바꿔도 같고, 같은 그림을 다시 완성해도 두 번 쌓이지 않는다.
  * - 얻은 포인트: 완성한 그림마다 난이도의 포인트 (초급 10, 중급 20, 고급 40). 사진으로 만든 그림은 0.
- * - 쓴 포인트: 연 것마다의 값 (전시관 80).
+ * - 쓴 포인트: 연 것마다의 값 (전시관 80, 고급 붓 60, 고흐의 붓 120).
  */
 export const LEVEL_POINTS: Record<PaintingLevel, number> = { easy: 10, normal: 20, hard: 40 };
 
 /** 포인트로 여는 것의 값 */
-export const UNLOCK_COST: Record<UnlockId, number> = { exhibition: 80 };
+export const UNLOCK_COST: Record<UnlockId, number> = { exhibition: 80, 'brush-good': 60, 'brush-gogh': 120 };
 
 /** 다음 난이도를 열려면 앞 난이도의 그림을 이만큼 완성해야 한다 */
 export const LEVEL_UNLOCK_COUNT = 2;

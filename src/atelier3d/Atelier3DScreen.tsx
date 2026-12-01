@@ -18,6 +18,8 @@ import { BUILTIN_PAINTINGS } from '../coloring/builtinPaintings';
 import { ConfirmDialog } from '../coloring/dialogs';
 import { AtelierMenu } from './AtelierMenu';
 import { ScreenshotDialog } from './ScreenshotDialog';
+import { BrushShopDialog } from './BrushShopDialog';
+import { BRUSHES, type BrushId } from '../coloring/brushes';
 import { useCompleted } from '../progress/useCompleted';
 import { summarizePoints, UNLOCK_COST } from '../progress/points';
 import { FURNITURE_IDS, FurnitureDialog } from './FurnitureDialog';
@@ -80,6 +82,25 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
   // 색칠 포인트: 완성한 그림에서 얻고, 전시관을 열 때 쓴다 (progress/points.ts)
   const completed = useCompleted();
   const points = summarizePoints(completed ?? [], decor.unlocks).points;
+  /** 붓 구매 창이 열려 있다 */
+  const [brushShopOpen, setBrushShopOpen] = useState(false);
+  /** 붓을 산다: 로그인하고 포인트가 넉넉해야 한다. 샀으면 true */
+  const buyBrush = (id: BrushId): boolean => {
+    const key = BRUSHES[id].unlock;
+    if (!key) return false;
+    if (needLoginRef.current(`붓을 사려면 로그인해 주세요. 색칠 포인트는 계정에 쌓여요.`)) return false;
+    if (points < UNLOCK_COST[key]) {
+      setToast(`🔒 색칠 포인트가 ${UNLOCK_COST[key] - points}점 모자라요 (지금 ${points}점)`);
+      return false;
+    }
+    setDecor((previous) => {
+      const next = { ...previous, unlocks: [...new Set([...(previous.unlocks ?? []), key])] };
+      saveDecor(next);
+      return next;
+    });
+    setToast(`🖌️ ${BRUSHES[id].label}를 샀어요! 색칠할 때 이 붓으로 칠해요`);
+    return true;
+  };
   /** 포인트로 전시관을 열지 묻는 중 */
   const [askUnlock, setAskUnlock] = useState(false);
   const exhibitOpen = decor.unlocks?.includes('exhibition') ?? false;
@@ -345,8 +366,10 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
           firstPerson={firstPerson}
           onTogglePerson={() => setFirstPerson((v) => !v)}
           onScreenshot={() => void takeScreenshot()}
+          onBrushShop={() => setBrushShopOpen(true)}
         />
       </header>
+      {brushShopOpen && <BrushShopDialog unlocks={decor.unlocks ?? []} points={points} onBuy={buyBrush} onClose={() => setBrushShopOpen(false)} />}
       {screenshot && (
         <ScreenshotDialog image={screenshot} onClose={() => setScreenshot(null)} needLogin={(reason) => needLoginRef.current(reason)} onToast={setToast} />
       )}

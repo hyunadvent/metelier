@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { isCustomTool, type PaletteEntry, type Tool } from './painting';
 import type { ColoringView } from './view/ColoringView';
+import type { BrushId } from './brushes';
 
 /** 붓이 기울어진 각도. 붓끝이 왼쪽 아래, 손잡이가 오른쪽 위를 향한다. */
 const ANGLE = -35;
@@ -32,6 +33,9 @@ function saveFlip(flip: boolean): void {
 }
 /** 붓의 모양 변환: 기울기, 반대로 기울였으면 좌우를 뒤집는다 (붓 끝을 기준으로) */
 const bodyTransform = (angle: number, flip: boolean) => (flip ? `scale(-1 1) rotate(${angle})` : `rotate(${angle})`);
+/** 손잡이 글씨의 가운데 (붓털 쪽 원점에서) */
+const LABEL_X = 158;
+const labelTransform = (flip: boolean) => (flip ? `translate(${LABEL_X * 2} 0) scale(-1 1)` : '');
 
 /** 붓털 모양: 평소, 그리고 종이에 대고 칠할 때 (붓 끝이 아래로 꺾여 눌린다) */
 // 붓 끝은 (-14, 0) 이다. 붓 전체를 오른쪽으로 TIP 만큼 옮겨 그려, 붓 끝이 칠하는 점(원점)에 딱 오게 한다.
@@ -53,8 +57,29 @@ interface Pot {
   r: number;
 }
 
+/** 붓 종류마다의 모양: 손잡이 색, 쇠테(페룰) 색, 손잡이에 쓴 글씨 */
+const LOOKS: Record<BrushId, { handle: string; handleEdge: string; shine: string; ferrule: string; ferruleEdge: string; ferruleLine: string; label?: string }> = {
+  basic: { handle: '#b5713c', handleEdge: '#7a4a25', shine: '#d99a63', ferrule: '#cfd4dc', ferruleEdge: '#7d8590', ferruleLine: '#9aa2ad' },
+  // 고급 붓: 짙은 손잡이에 흰 필기체 'good', 금빛 쇠테
+  good: { handle: '#4a2616', handleEdge: '#24120a', shine: '#6e3d25', ferrule: '#e0b44c', ferruleEdge: '#9c7420', ferruleLine: '#b8862b', label: 'good' },
+  // 고흐의 붓: 검은 손잡이에 필기체 'Van Gogh', 무늬가 새겨진 금빛 쇠테, 반짝이는 붓털
+  gogh: { handle: '#151517', handleEdge: '#000000', shine: '#3a3a40', ferrule: '#e3b649', ferruleEdge: '#94691b', ferruleLine: '#b8862b', label: 'Van Gogh' },
+};
+
+/** 고흐의 붓털 둘레에서 반짝이는 작은 빛들 (붓털 안쪽 좌표, 크기, 깜빡이는 때) */
+const SPARKLES: [number, number, number, number][] = [
+  [-6, -6, 3.2, 0],
+  [8, 5, 2.6, 0.35],
+  [20, -7, 3, 0.7],
+  [30, 6, 2.4, 1.05],
+  [14, -1, 2, 1.4],
+  [36, -4, 2.2, 1.75],
+];
+
 interface BrushProps {
   view: ColoringView;
+  /** 붓 종류 (기본 붓, 고급 붓, 고흐의 붓): 모양이 다르다 */
+  kind?: BrushId;
   palette: PaletteEntry[];
   /** 붓에 묻은 물감. null 이면 깨끗한 붓. */
   tool: Tool | null;
@@ -95,7 +120,10 @@ export interface BrushHandle {
  * - 붓털을 누르고 끌면 붓끝이 지나가는 자리가 칠해진다.
  * 붓의 위치는 붓털이 종이에 닿는 점(붓끝에서 조금 안쪽)을 기준으로 한다.
  */
-export function Brush({ view, palette, tool, onDip, onEmptyStroke, onPaint, cue = null, handleRef }: BrushProps) {
+export function Brush({ view, kind = 'basic', palette, tool, onDip, onEmptyStroke, onPaint, cue = null, handleRef }: BrushProps) {
+  const look = LOOKS[kind];
+  /** 손잡이 글씨: 붓을 뒤집어도 거꾸로 읽히지 않게 글씨만 다시 뒤집는다 */
+  const labelRef = useRef<SVGGElement>(null);
   const rootRef = useRef<SVGSVGElement>(null);
   const bodyRef = useRef<SVGGElement>(null);
   const flipRef = useRef(loadFlip());
@@ -160,6 +188,7 @@ export function Brush({ view, palette, tool, onDip, onEmptyStroke, onPaint, cue 
   const setAngle = (angle: number) => {
     angleRef.current = angle;
     bodyRef.current?.setAttribute('transform', bodyTransform(angle, flipRef.current));
+    labelRef.current?.setAttribute('transform', labelTransform(flipRef.current));
   };
 
   /** 손잡이 끝의 화살표: 붓을 반대 방향으로 기울인다 */
@@ -338,11 +367,30 @@ export function Brush({ view, palette, tool, onDip, onEmptyStroke, onPaint, cue 
       <g ref={bodyRef} transform={bodyTransform(ANGLE, flipRef.current)}>
         <g transform={`translate(${TIP} 0)`}>
         {/* 손잡이 */}
-        <path d="M 70 -11 L 250 -5 Q 259 0 250 5 L 70 11 Z" fill="#b5713c" stroke="#7a4a25" strokeWidth="2" />
-        <path d="M 78 -6 L 240 -2" stroke="#d99a63" strokeWidth="3" strokeLinecap="round" />
-        {/* 쇠테 */}
-        <rect x="40" y="-13" width="32" height="26" rx="4" fill="#cfd4dc" stroke="#7d8590" strokeWidth="2" />
-        <path d="M 50 -12 V 12 M 62 -12 V 12" stroke="#9aa2ad" strokeWidth="1.5" />
+        <path d="M 70 -11 L 250 -5 Q 259 0 250 5 L 70 11 Z" fill={look.handle} stroke={look.handleEdge} strokeWidth="2" />
+        <path d="M 78 -6 L 240 -2" stroke={look.shine} strokeWidth="3" strokeLinecap="round" />
+        {/* 손잡이에 쓴 상표 (필기체) */}
+        {look.label && (
+          <g ref={labelRef} transform={labelTransform(flipRef.current)}>
+            <text
+              className="brush__label"
+              x={LABEL_X}
+              y="5"
+              textAnchor="middle"
+              fontSize={kind === 'gogh' ? 13 : 15}
+              fill="#fffaf2"
+            >
+              {look.label}
+            </text>
+          </g>
+        )}
+        {/* 쇠테 (페룰) */}
+        <rect x="40" y="-13" width="32" height="26" rx="4" fill={look.ferrule} stroke={look.ferruleEdge} strokeWidth="2" />
+        <path d="M 50 -12 V 12 M 62 -12 V 12" stroke={look.ferruleLine} strokeWidth="1.5" />
+        {kind === 'gogh' && (
+          // 고흐의 붓: 쇠테에 새긴 물결과 점 무늬
+          <path d="M 42 -5 Q 46 -9 50 -5 T 58 -5 T 66 -5 T 72 -5 M 42 5 Q 46 9 50 5 T 58 5 T 66 5 T 72 5" fill="none" stroke="#8a5f17" strokeWidth="1.2" />
+        )}
         {/* 붓털: 칠하는 동안 쇠테 쪽으로 살짝 눌린다 */}
         <g className="brush__tuft">
         <path
@@ -355,6 +403,15 @@ export function Brush({ view, palette, tool, onDip, onEmptyStroke, onPaint, cue 
           strokeDasharray={tool === 'eraser' ? '5 4' : undefined}
         />
         <path ref={shineRef} d={TUFT_SHINE.rest} stroke="rgb(255 255 255 / 45%)" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+        {kind === 'gogh' &&
+          SPARKLES.map(([x, y, r, delay], k) => (
+            <path
+              key={k}
+              className="brush__sparkle"
+              style={{ animationDelay: `${delay}s`, transformOrigin: `${x}px ${y}px` }}
+              d={`M ${x} ${y - r * 2} Q ${x} ${y} ${x + r * 2} ${y} Q ${x} ${y} ${x} ${y + r * 2} Q ${x} ${y} ${x - r * 2} ${y} Q ${x} ${y} ${x} ${y - r * 2} Z`}
+            />
+          ))}
         </g>
 
         {/* 어디를 잡을지 알려 주는 깜빡임: 손잡이 테두리 */}
@@ -382,6 +439,37 @@ export function Brush({ view, palette, tool, onDip, onEmptyStroke, onPaint, cue 
         <circle className="brush__cue brush__cue--tip" cx="0" cy="0" r="15" />
         <circle className="brush__cue brush__cue--tip brush__cue--tip-dot" cx="0" cy="0" r="4" />
       </g>
+    </svg>
+  );
+}
+
+/** 붓 가게에 보여 줄 작은 붓 그림 (누르거나 끌 수 없다) */
+export function BrushPreview({ kind }: { kind: BrushId }) {
+  const look = LOOKS[kind];
+  return (
+    <svg className="brush-preview" viewBox="-20 -24 300 48" aria-hidden="true">
+      <path d="M 70 -11 L 250 -5 Q 259 0 250 5 L 70 11 Z" fill={look.handle} stroke={look.handleEdge} strokeWidth="2" />
+      <path d="M 78 -6 L 240 -2" stroke={look.shine} strokeWidth="3" strokeLinecap="round" />
+      {look.label && (
+        <text className="brush__label" x={LABEL_X} y="5" textAnchor="middle" fontSize={kind === 'gogh' ? 13 : 15} fill="#fffaf2">
+          {look.label}
+        </text>
+      )}
+      <rect x="40" y="-13" width="32" height="26" rx="4" fill={look.ferrule} stroke={look.ferruleEdge} strokeWidth="2" />
+      <path d="M 50 -12 V 12 M 62 -12 V 12" stroke={look.ferruleLine} strokeWidth="1.5" />
+      {kind === 'gogh' && (
+        <path d="M 42 -5 Q 46 -9 50 -5 T 58 -5 T 66 -5 T 72 -5 M 42 5 Q 46 9 50 5 T 58 5 T 66 5 T 72 5" fill="none" stroke="#8a5f17" strokeWidth="1.2" />
+      )}
+      <path d={TUFT.rest} transform="translate(-2 0)" fill="#f6ead8" stroke="#5b4636" strokeWidth="2" strokeLinejoin="round" />
+      {kind === 'gogh' &&
+        SPARKLES.map(([x, y, r, delay], k) => (
+          <path
+            key={k}
+            className="brush__sparkle"
+            style={{ animationDelay: `${delay}s`, transformOrigin: `${x}px ${y}px` }}
+            d={`M ${x} ${y - r * 2} Q ${x} ${y} ${x + r * 2} ${y} Q ${x} ${y} ${x} ${y + r * 2} Q ${x} ${y} ${x - r * 2} ${y} Q ${x} ${y} ${x} ${y - r * 2} Z`}
+          />
+        ))}
     </svg>
   );
 }

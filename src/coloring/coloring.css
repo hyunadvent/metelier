@@ -121,7 +121,7 @@ button.pill {
 .coloring__hint {
   position: absolute;
   left: 50%;
-  bottom: 122px;
+  bottom: 170px;
   transform: translateX(-50%);
   margin: 0;
   padding: 8px 16px;
@@ -317,7 +317,7 @@ button.pill {
 /* 좁은 화면: 붓 안내가 화면 밖으로 나가지 않게 줄을 바꾼다 */
 @media (max-width: 600px) {
   .coloring .coloring__hint {
-    bottom: 104px;
+    bottom: 148px;
     width: max-content;
     max-width: calc(100% - 24px);
     box-sizing: border-box;
@@ -988,4 +988,102 @@ button.pill {
   color: #8a4f12;
   font-size: 15px;
   font-weight: 800;
+}
+
+/* 색칠 범위 고르기: 물감 위 가운데. 고를 수 없는 범위는 흐리게 */
+.brush-sizes {
+  position: absolute;
+  left: 50%;
+  bottom: 116px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 2px solid #ecd9c2;
+  background: rgb(255 250 242 / 94%);
+  box-shadow: 0 3px 8px rgb(91 70 54 / 18%);
+}
+
+.brush-sizes__button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: none;
+  cursor: pointer;
+}
+
+.brush-sizes__button[aria-pressed='true'] {
+  border-color: #f4a24c;
+  background: #fbe3c0;
+}
+
+.brush-sizes__button:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+.brush-sizes__dot {
+  display: block;
+  border-radius: 50%;
+  background: #5b4636;
+}
+
+@media (max-width: 760px) {
+  .brush-sizes {
+    bottom: 94px;
+    gap: 4px;
+    padding: 4px 8px;
+  }
+  .brush-sizes__button {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* 고급 붓·고흐의 붓 손잡이의 필기체 상표 */
+.brush__label {
+  font-family: 'Segoe Script', 'Brush Script MT', 'Snell Roundhand', 'Apple Chancery', cursive;
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 고흐의 붓털에서 반짝이는 작은 빛 */
+.brush__sparkle {
+  fill: #fff6c8;
+  stroke: #ffffff;
+  stroke-width: 0.6;
+  pointer-events: none;
+  animation: brush-sparkle 1.8s ease-in-out infinite;
+}
+
+@keyframes brush-sparkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 0.2;
+    transform: scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brush__sparkle {
+    animation: none;
+    opacity: 0.8;
+  }
 }

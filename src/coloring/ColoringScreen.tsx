@@ -8,6 +8,7 @@ import { BUILTIN_PAINTINGS } from './builtinPaintings';
 import { loadDecor } from '../atelier3d/decor';
 import { listStoredPaintings, loadGalleryItem, type StoredPaintingSummary } from '../storage/db';
 import { pointsFor } from '../progress/points';
+import { BRUSH_SIZES, BRUSHES, loadBrushChoice, ownedBrushes, saveBrushChoice, SIZE_SCALE } from './brushes';
 import { useHintsDone } from '../app/useHintsDone';
 import { useAuth } from '../auth/AuthContext';
 import { brushScale, onPaintBuff, paintBuffLeft } from '../app/paintBuff';
@@ -74,6 +75,15 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   const brushHandle = useRef<BrushHandle | null>(null);
   const [painting, setPainting] = useState<LoadedPainting | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
+  /** 쓰는 붓과 색칠 범위 (화실 메뉴의 '붓 구매' 에서 산 붓을 고른다). 범위는 붓마다 고를 수 있는 것이 다르다. */
+  const [brushChoice, setBrushChoice] = useState(() => loadBrushChoice(ownedBrushes(loadDecor().unlocks)));
+  const brushInfo = BRUSHES[brushChoice.brush];
+  const chooseSize = (size: number) => {
+    if (!brushInfo.sizes.includes(size)) return;
+    const next = { ...brushChoice, size };
+    setBrushChoice(next);
+    saveBrushChoice(next);
+  };
   const [progress, setProgress] = useState({ filled: 0, total: 0 });
   const [history, setHistory] = useState({ undo: false, redo: false });
   const [settings, setSettings] = useState<Settings>(loadSettings);
@@ -313,11 +323,18 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
 
   const paperRect = useCallback(() => paperRef.current?.paper ?? null, []);
 
+  const brushSizeRef = useRef(brushChoice.size);
+  brushSizeRef.current = brushChoice.size;
+  useEffect(() => {
+    view?.setBrushScale(brushScale() * (SIZE_SCALE[brushChoice.size] ?? 1));
+  }, [view, brushChoice.size]);
+
   // ── 색칠 버프: 걸려 있는 동안 붓 범위 2배, 남은 시간 표시 ──
   useEffect(() => {
     const tick = () => {
       setBuffLeft(Math.ceil(paintBuffLeft() / 1000));
-      view?.setBrushScale(brushScale());
+      // 고른 색칠 범위에 색칠 버프(2배)를 곱한다
+      view?.setBrushScale(brushScale() * (SIZE_SCALE[brushSizeRef.current] ?? 1));
     };
     tick();
     const timer = window.setInterval(tick, 500);
@@ -335,13 +352,13 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
       view.setBrush(null);
     } else if (tool === 'eraser') {
       view.setBrush({ kind: 'erase' });
-    } else if (isCustomTool(tool)) {
-      view.setBrush({ kind: 'paint', color: hexToRgb(tool) });
     } else {
-      const entry = meta.palette.find((p) => p.number === tool);
-      view.setBrush(entry ? { kind: 'paint', color: hexToRgb(entry.color) } : null);
+      // 고흐의 붓은 같은 색이어도 붓자국 무늬로 칠한다
+      const style = brushChoice.brush === 'gogh' ? ('gogh' as const) : undefined;
+      const hex = isCustomTool(tool) ? tool : meta.palette.find((p) => p.number === tool)?.color;
+      view.setBrush(hex ? { kind: 'paint', color: hexToRgb(hex), ...(style ? { style } : {}) } : null);
     }
-  }, [tool, meta, view]);
+  }, [tool, meta, view, brushChoice.brush]);
 
   useEffect(() => {
     sound.setEnabled(settings.sound);
@@ -545,6 +562,27 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           {brushCue === 'handle' && <p className="coloring__hint">반짝이는 붓 손잡이를 잡고 물감에 붓끝을 담그거나, 물감을 눌러 골라요</p>}
           {brushCue === 'tip' && <p className="coloring__hint">그림을 누르면 붓이 가요 · 붓끝을 끌어서 칠해요</p>}
 
+          {/* 색칠 범위: 1~5, 붓마다 고를 수 있는 범위가 다르다 */}
+          <div className="brush-sizes" role="group" aria-label="색칠 범위" data-brush={brushChoice.brush}>
+            {BRUSH_SIZES.map((size) => {
+              const can = brushInfo.sizes.includes(size);
+              return (
+                <button
+                  key={size}
+                  type="button"
+                  className="brush-sizes__button"
+                  aria-pressed={brushChoice.size === size}
+                  disabled={!can}
+                  title={can ? `색칠 범위 ${size}` : `${brushInfo.label}로는 고를 수 없어요`}
+                  data-size={size}
+                  onClick={() => chooseSize(size)}
+                >
+                  <span className="brush-sizes__dot" style={{ width: 6 + size * 4, height: 6 + size * 4 }} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+
           <footer className="palette" ref={paletteRef} aria-label="물감">
             {meta.palette.map((p) => (
               <div
@@ -613,7 +651,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
             </div>
           )}
 
-          <Brush view={view} palette={meta.palette} tool={tool} onDip={(t) => pickTool(t, 'dip')} onEmptyStroke={shakePalette} onPaint={onPaint} cue={brushCue} handleRef={brushHandle} />
+          <Brush view={view} kind={brushChoice.brush} palette={meta.palette} tool={tool} onDip={(t) => pickTool(t, 'dip')} onEmptyStroke={shakePalette} onPaint={onPaint} cue={brushCue} handleRef={brushHandle} />
 
           {dialog === 'complete' && (
             <CompleteDialog artworkUrl={artworkUrl} points={loggedIn ? earned : 0} onClose={closeDialog} onGallery={() => setDialog('gallery')} onPainter={openPainter} />

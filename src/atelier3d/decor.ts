@@ -192,7 +192,7 @@ export interface AtelierDecor {
    * 전시관을 열기 전에는 없다.
    */
   exhibit?: WallPicture[];
-  /** 포인트로 연 것들 ('exhibition': 전시관). 한 번 열면 닫히지 않는다. */
+  /** 포인트로 연 것들 ('exhibition': 전시관, 'brush-good'·'brush-gogh': 산 붓). 한 번 열면 닫히지 않는다. */
   unlocks?: UnlockId[];
   /**
    * 옮긴 물건의 바닥 위 자리. 옮기지 않은 물건은 적지 않는다 (처음 자리에 있다).
@@ -666,7 +666,7 @@ interface WallRange {
 export const EXHIBIT_RANGE: WallRange = { minZ: 0, maxZ: 32, minY: 0.3, maxY: 3.3 };
 
 /** 포인트로 열 수 있는 것 */
-export const UNLOCK_IDS = ['exhibition'] as const;
+export const UNLOCK_IDS = ['exhibition', 'brush-good', 'brush-gogh'] as const;
 export type UnlockId = (typeof UNLOCK_IDS)[number];
 
 function parseUnlocks(raw: unknown): UnlockId[] {

@@ -803,3 +803,55 @@
   width: 32px;
   height: 32px;
 }
+
+/* 붓 구매 창 */
+.brush-shop {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.brush-shop__item {
+  display: grid;
+  grid-template-columns: 120px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 2px solid #ecd9c2;
+  background: #fff;
+}
+
+.brush-shop__item .brush-preview {
+  width: 120px;
+  height: 22px;
+}
+
+.brush-shop__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.brush-shop__text span {
+  font-size: 13px;
+  color: #8a735f;
+  word-break: keep-all;
+}
+
+.brush-shop__item .button {
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .brush-shop__item {
+    grid-template-columns: 1fr auto;
+  }
+  .brush-shop__item .brush-preview {
+    grid-column: 1 / -1;
+    width: 160px;
+    height: 28px;
+  }
+}

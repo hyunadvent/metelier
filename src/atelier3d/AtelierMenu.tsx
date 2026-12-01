@@ -15,10 +15,12 @@ interface AtelierMenuProps {
   onTogglePerson(): void;
   /** 지금 화면을 사진으로 찍기 */
   onScreenshot(): void;
+  /** 붓 구매 창 열기 */
+  onBrushShop(): void;
 }
 
 /** 화실 왼쪽 위의 메뉴 버튼과 펼쳐지는 메뉴 */
-export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onToggleIcons, firstPerson, onTogglePerson, onScreenshot }: AtelierMenuProps) {
+export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onToggleIcons, firstPerson, onTogglePerson, onScreenshot, onBrushShop }: AtelierMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -68,6 +70,20 @@ export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onTogg
               }}
             >
               <span aria-hidden="true">🪑</span> 가구 추가
+            </button>
+          </li>
+          <li role="none">
+            <button
+              type="button"
+              role="menuitem"
+              className="atelier3d__menu-item"
+              data-testid="menu-brush-shop"
+              onClick={() => {
+                setOpen(false);
+                onBrushShop();
+              }}
+            >
+              <span aria-hidden="true">🖌️</span> 붓 구매
             </button>
           </li>
           <li role="none">
