@@ -3,7 +3,7 @@ import type { WallPictureView } from './room';
 import { noOutline, pictureCorners } from './room';
 import { resizeRange } from './decor';
 import { roundedBox } from './shapes';
-import { plasterTexture, radialTexture, woodFloorTexture } from './textures';
+import { radialTexture, woodFloorTexture } from './textures';
 import type { Box3D, Ground, WalkArea } from './movement';
 import {
   clampOnExhibitWall,
@@ -46,7 +46,7 @@ export interface ExhibitionRoom extends WalkArea {
   dispose(): void;
 }
 
-const WALL = 0xf6f4f0;
+const WALL = 0xffffff;
 const CEILING = 0x2b2927;
 const TRACK = 0x1b1a19;
 const BLACK_FRAME = 0x1d1d1f;
@@ -85,10 +85,15 @@ export function buildExhibition(): ExhibitionRoom {
   const midZ = (z0 + z1) / 2;
 
   // ── 바닥, 벽, 천장 ─────────────────────────────
-  // 고동색 나무 바닥: 화실 바닥 무늬를 짙은 적갈색으로 물들이고, 살짝 윤이 나게 한다
+  // 고동색 나무 바닥: 화실 바닥 무늬를 짙은 적갈색으로 물들이고, 니스 칠한 듯한 윤기층(클리어코트)을 입혀
+  // 조명이 바닥에 반짝 비친다
   const floorTex = keep(woodFloorTexture(halfW, depth / 4.5));
-  box(halfW * 2, 0.2, depth, mat(0x4e2e22, { map: floorTex, roughness: 0.38, metalness: 0.05 }), 0, -0.1, midZ);
-  const wallMat = mat(WALL, { map: keep(plasterTexture(3, 1.3)), roughness: 0.95 });
+  const floorMat = keep(
+    new THREE.MeshPhysicalMaterial({ color: 0x4e2e22, map: floorTex, roughness: 0.42, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.12, reflectivity: 0.6 }),
+  );
+  box(halfW * 2, 0.2, depth, floorMat, 0, -0.1, midZ);
+  // 하얀 벽: 어둑한 방에서도 희게 보이도록 스스로 조금 밝힌다
+  const wallMat = mat(WALL, { roughness: 0.95, emissive: 0x464644 });
   box(halfW * 2 + 0.4, height, 0.2, wallMat, 0, height / 2, z1 + 0.1);
   box(0.2, height, depth + 0.4, wallMat, -halfW - 0.1, height / 2, midZ);
   box(0.2, height, depth + 0.4, wallMat, halfW + 0.1, height / 2, midZ);
@@ -182,6 +187,30 @@ export function buildExhibition(): ExhibitionRoom {
     }
   };
   for (const s0 of [0, 8, 16, 24]) lightWall(s0);
+  // 윤나는 바닥에 비친 벽의 밝은 빛: 조명이 비추는 벽 밑 바닥에 흐린 빛을 깐다 (진짜 반사보다 훨씬 가볍다)
+  const sheenMat = noOutline(
+    keep(
+      new THREE.MeshBasicMaterial({
+        map: keep(radialTexture('rgba(255, 228, 190, 0.3)', 'rgba(255, 228, 190, 0)')),
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+      }),
+    ),
+  );
+  const sheenGeometry = keep(new THREE.PlaneGeometry(1, 1));
+  for (const s0 of [0, 8, 16, 24]) {
+    for (const u of [1.45, 4, 6.55]) {
+      const w = exhibitWallPoint(s0 + u);
+      const sheen = new THREE.Mesh(sheenGeometry, sheenMat);
+      sheen.rotation.set(-Math.PI / 2, 0, w.turn);
+      sheen.scale.set(2.6, 1.9, 1);
+      sheen.position.set(w.x + w.nx * 0.75, 0.004, w.z + w.nz * 0.75);
+      sheen.renderOrder = 1;
+      group.add(sheen);
+    }
+  }
 
   // ── 벽 그림 ────────────────────────────────────
   /** 아크릴 판: 살짝 푸른 기가 도는 투명하고 반들거리는 판 */
@@ -189,6 +218,22 @@ export function buildExhibition(): ExhibitionRoom {
     keep(new THREE.MeshStandardMaterial({ color: 0xe6f4f8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.3, depthWrite: false })),
   );
   const screwMat = mat(0xd8dde2, { roughness: 0.25, metalness: 0.85 });
+  /** 액자 뒤 벽에 지는 흐린 그림자: 가장자리가 번진 네모 (아래로 조금 내려 그린다) */
+  const dropShadowTex = keep(
+    new THREE.CanvasTexture(
+      (() => {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const g2 = c.getContext('2d')!;
+        g2.filter = 'blur(9px)';
+        g2.fillStyle = 'rgba(25, 18, 12, 0.7)';
+        g2.fillRect(22, 22, 84, 84);
+        return c;
+      })(),
+    ),
+  );
+  const dropShadowMat = noOutline(keep(new THREE.MeshBasicMaterial({ map: dropShadowTex, transparent: true, depthWrite: false })));
   const wallGroup = new THREE.Group();
   group.add(wallGroup);
   const items = new Map<string, { group: THREE.Group; w: number; h: number; border: number; trash: { dispose(): void }[] }>();
@@ -246,6 +291,14 @@ export function buildExhibition(): ExhibitionRoom {
       part(roundedBox(w + EXHIBIT_MAT * 2, h + EXHIBIT_MAT * 2, 0.047, 0.002), mat(MAT, { roughness: 0.9 }), 0.024);
       part(new THREE.PlaneGeometry(w, h), canvasMat, 0.0485, false);
     }
+    // 액자 아래쪽으로 살짝 번지는 그림자 (위에서 비추는 조명 때문에 아래로 진다)
+    const bw = picture.frame === 'gallery-acrylic' ? w + 0.06 : w + (EXHIBIT_MAT + EXHIBIT_FRAME) * 2;
+    const bh = picture.frame === 'gallery-acrylic' ? h + 0.06 : h + (EXHIBIT_MAT + EXHIBIT_FRAME) * 2;
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(bw * 1.32, bh * 1.32), dropShadowMat);
+    trash.push(shade.geometry);
+    shade.position.set(0, -0.08 - bh * 0.04, 0.004);
+    shade.renderOrder = 1;
+    g.add(shade);
     const p = clampOnExhibitWall(picture.z, picture.y, w, h);
     g.userData.s = p.z;
     placeItem(g, p.z, p.y, 0);
