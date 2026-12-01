@@ -132,7 +132,8 @@ export function goghColor(base: readonly [number, number, number], x: number, y:
     cacheKey = key;
     cacheHsl = rgbToHsl(base[0], base[1], base[2]);
   }
-  let [h, s, l] = cacheHsl;
+  let [h, s] = cacheHsl;
+  const l = cacheHsl[2];
   if (s < 0.18) {
     // 흰색·회색: 따뜻한 크림빛과 차가운 하늘빛 붓자국을 섞는다
     h = u > 0 ? 0.11 : 0.58;
