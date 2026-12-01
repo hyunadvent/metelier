@@ -351,6 +351,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
       {furnitureOpen && (
         <FurnitureDialog
           decor={decor}
+          area={area}
           images={furnitureImages}
           onPick={addFurniture}
           onClose={() => setFurnitureOpen(false)}

@@ -251,6 +251,9 @@ export const EXTRA_KINDS = [
   'wood-stool',
   'coat-stand',
   'cat-bed',
+  // 전시관 가구 (전시관에서만 놓는다)
+  'statue-figure',
+  'statue-bust',
 ] as const;
 export type ExtraKind = (typeof EXTRA_KINDS)[number];
 /** 물건의 종류: 처음부터 있던 물건 + 가구 추가로만 놓는 것 */
@@ -287,7 +290,9 @@ export interface PropInfo {
   /** 가구 추가로 하나 더 놓을 수 있다 (의자·방석의 복사본은 앉는 쓰임 없이 꾸밈으로만 놓인다) */
   copyable?: boolean;
   /** 가구 추가 창의 갈래 */
-  group?: 'furniture' | 'plant' | 'small';
+  group?: 'furniture' | 'plant' | 'small' | 'sculpture';
+  /** 놓는 방: 없으면 화실, 'exhibit' 면 전시관 가구 (그 방의 가구 추가 창에만 나온다) */
+  area?: 'exhibit';
   /** 앉을 수 있는 가구 (가구 추가로 놓은 것): 물건 안쪽 좌표의 앉는 자리와 높이, 자세 */
   seat?: PropSeat;
   /** 켜고 끌 수 있는 조명 */
@@ -372,9 +377,21 @@ export const PROP_INFO: Record<PropKind, PropInfo> = {
   'wood-stool': { ...extra('나무 스툴', 'furniture', [0.24, 0.24], ROUND(0.3)), surface: { y: 0.5, half: [0.15, 0.15] } },
   'coat-stand': extra('옷걸이', 'furniture', [0.28, 0.28], ROUND(0.32)),
   'cat-bed': extra('고양이 방석', 'small', [0.36, 0.36], ROUND(0.4)),
+  // 전시관: 흰 받침 위의 청동 인물상, 흰 받침 위의 작은 흉상
+  'statue-figure': { ...extra('인물 조각상', 'sculpture', [0.32, 0.32], ROUND(0.42)), area: 'exhibit' },
+  'statue-bust': { ...extra('흉상 받침대', 'sculpture', [0.3, 0.3], ROUND(0.4)), area: 'exhibit' },
 };
+
+/** 전시관에 놓는 가구인가 */
+export function isExhibitProp(kind: PropKind): boolean {
+  return PROP_INFO[kind].area === 'exhibit';
+}
 /** 물건을 놓을 수 있는 바닥 (방의 벽 안쪽). 물건이 차지하는 직사각형이 이 안에 들어가야 한다. */
 export const PROP_FLOOR = { minX: -4, maxX: 4, minZ: -3, maxZ: 7.5 } as const;
+/** 전시관 바닥 (exhibitWall.ts 의 EXHIBIT 와 같은 자리: z 40~48) */
+export const EXHIBIT_PROP_FLOOR = { minX: -4, maxX: 4, minZ: 40, maxZ: 48 } as const;
+/** 전시관 문 앞: 드나드는 길 */
+export const EXHIBIT_PROP_DOOR = { minX: -0.9, maxX: 0.9, maxZ: 41.4 } as const;
 /** 문 앞: 드나드는 길이라 물건을 둘 수 없다 */
 export const PROP_DOOR = { minX: 0.6, maxX: 2.2, minZ: 5.9 } as const;
 /** 물건을 한 번 톡 누르면 이만큼 돌아간다 */
@@ -407,6 +424,26 @@ export function clampProp(id: PropKind, x: number, z: number, turn = 0): PropPla
   const { hx, hz } = propExtent(id, turn);
   // 방보다 큰 쪽은 가운데에 둔다
   const fit = (v: number, min: number, max: number) => (min > max ? (min + max) / 2 : Math.min(max, Math.max(min, v)));
+  if (isExhibitProp(id)) {
+    // 전시관: 벽 안쪽, 문 앞(-z 쪽 가운데)은 비운다
+    const F = EXHIBIT_PROP_FLOOR;
+    const D = EXHIBIT_PROP_DOOR;
+    let ex = fit(x, F.minX + hx, F.maxX - hx);
+    let ez = fit(z, F.minZ + hz, F.maxZ - hz);
+    const left = D.minX - hx;
+    const right = D.maxX + hx;
+    const bottom = D.maxZ + hz;
+    if (ex > left && ex < right && ez < bottom) {
+      const pushes = [
+        { d: ex - left, x: left, z: ez },
+        { d: right - ex, x: right, z: ez },
+        { d: bottom - ez, x: ex, z: bottom },
+      ].sort((a, b) => a.d - b.d);
+      ex = pushes[0].x;
+      ez = pushes[0].z;
+    }
+    return { x: ex, z: ez };
+  }
   let cx = fit(x, PROP_FLOOR.minX + hx, PROP_FLOOR.maxX - hx);
   let cz = fit(z, PROP_FLOOR.minZ + hz, PROP_FLOOR.maxZ - hz);
   const left = PROP_DOOR.minX - hx;

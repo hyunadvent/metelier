@@ -12,6 +12,10 @@ import {
   PICTURE_SLOTS,
   WALL_PICTURE_SIZE,
   wallPictureSize,
+  isExhibitProp,
+  EXHIBIT_PROP_FLOOR,
+  EXHIBIT_PROP_DOOR,
+  clampProp,
 } from '../src/atelier3d/decor';
 
 describe('화실 꾸밈 데이터', () => {
@@ -319,5 +323,20 @@ describe('옮길 수 있는 물건', () => {
     expect(decor.props?.pouf).toEqual({ x: 2, z: 0 });
     expect(decor.props?.basket).toEqual({ x: -2, z: -1 });
     expect(normalizeTurn(Math.PI * 2)).toBe(0);
+  });
+});
+
+describe('전시관 가구', () => {
+  it('전시관 가구는 전시관 바닥 안에만, 문 앞은 비워 둔다', () => {
+    expect(isExhibitProp('statue-figure')).toBe(true);
+    expect(isExhibitProp('sofa')).toBe(false);
+    // 화실 자리를 주면 전시관 안으로 들인다
+    const inside = clampProp('statue-bust', 0, 2);
+    expect(inside.z).toBeGreaterThanOrEqual(EXHIBIT_PROP_FLOOR.minZ);
+    // 문 바로 앞은 비킨다
+    const door = clampProp('statue-figure', 0, 40.5);
+    expect(Math.abs(door.x) > EXHIBIT_PROP_DOOR.maxX || door.z > EXHIBIT_PROP_DOOR.maxZ).toBe(true);
+    // 가운데는 그대로
+    expect(clampProp('statue-figure', 1, 44)).toEqual({ x: 1, z: 44 });
   });
 });

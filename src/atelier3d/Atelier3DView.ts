@@ -19,6 +19,7 @@ import {
   newPropCopyKey,
   propCopyKeys,
   propKind,
+  isExhibitProp,
   PROP_INFO,
   PROP_TURN,
   propPlace,
@@ -384,6 +385,10 @@ export class Atelier3DView {
     this.room = buildAtelierRoom(decor);
     this.exhibition = buildExhibition();
     this.exhibition.group.visible = false;
+    // 전시관 가구는 화실의 가구 꾸러미(고르기·옮기기·돌리기)를 함께 쓰되, 전시관 묶음에 붙여 전시관에서만 보인다.
+    // 부딪히는 원도 함께 쓴다 (두 방은 멀리 떨어져 있어 서로 막지 않는다)
+    this.exhibition.group.add(this.room.exhibitPropGroup);
+    this.exhibition.obstacles = this.room.obstacles;
     // 그림자는 매 프레임이 아니라 무언가 움직였을 때만 다시 그린다 (흐린 그림자 계산이 무겁다)
     this.renderer.shadowMap.autoUpdate = false;
     this.atelierWall = decor.wall;
@@ -911,12 +916,11 @@ export class Atelier3DView {
   /** 화면의 한 점 아래에 있는 벽 그림 */
   /** 화면의 한 점 아래에 있는 옮길 수 있는 물건 (캐릭터에 가려진 것은 빼고) */
   private propUnder(clientX: number, clientY: number): string | null {
-    if (this.inExhibit) return null;
     const ndc = this.toNdc(clientX, clientY);
     this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), this.camera);
-    // 치운 물건은 고를 수 없다
+    // 치운 물건은 고를 수 없다. 지금 있는 방의 물건만 고른다 (숨은 방의 물건도 광선에는 맞는다)
     const hit = this.raycaster.intersectObjects(
-      this.room.propObjects.filter((g) => g.visible),
+      this.room.propObjects.filter((g) => g.visible && isExhibitProp(propKind(g.userData.propId as string)!) === this.inExhibit),
       true,
     )[0];
     if (!hit) return null;
@@ -1133,6 +1137,8 @@ export class Atelier3DView {
    * @returns 'placed' 놓았다, 'no-room' 가까이에 자리가 없다, 'full' 복사본을 더 만들 수 없다
    */
   addFurnitureNearCharacter(kind: PropKind): 'placed' | 'no-room' | 'full' {
+    // 화실 가구는 화실에, 전시관 가구는 전시관에만 놓는다
+    if (isExhibitProp(kind) !== this.inExhibit) return 'no-room';
     const keys = this.room.propKeys();
     const revive = keys.includes(kind) && this.props[kind]?.gone === true;
     // 의자·방석처럼 쓰임이 있는 물건도 복사본은 꾸밈으로만 놓인다

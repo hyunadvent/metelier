@@ -4,6 +4,7 @@ import {
   clampOnWall,
   clampProp,
   isPropCopy,
+  isExhibitProp,
   propCopyKeys,
   propKind,
   propLocalToRoom,
@@ -148,6 +149,8 @@ export interface AtelierRoom extends WalkArea {
   exhibitDoorFront: Ground;
   /** 전시관을 열었는가: 닫혀 있으면 뿌연 유리에 줄을 쳐 막아 둔다 */
   setExhibitOpen(open: boolean): void;
+  /** 전시관 가구를 담은 묶음 (전시관 쪽에 붙인다) */
+  exhibitPropGroup: THREE.Group;
   /** 움직이는 것(창밖 꽃잎, 등불의 흔들림)을 한 프레임만큼 진행한다. */
   update(dt: number): void;
   dispose(): void;
@@ -583,9 +586,13 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     plane.renderOrder = 1;
     parent.add(plane);
   };
+  /** 전시관 가구는 이 묶음에 둔다: 전시관 묶음에 붙여 전시관에 있을 때만 보인다 */
+  const exhibitPropGroup = new THREE.Group();
+  exhibitPropGroup.name = 'exhibit-props';
   const propGroup = (id: string) => {
     const at = propPlace(decor, id);
-    const g = addGroup(at.x, 0, at.z, group);
+    const kind = propKind(id);
+    const g = addGroup(at.x, 0, at.z, kind && isExhibitProp(kind) ? exhibitPropGroup : group);
     g.rotation.y = at.r ?? 0;
     g.visible = !at.gone;
     g.userData.propId = id;
@@ -1687,6 +1694,51 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
         propContact(g, 0.6, 0.6);
       },
       // 옷걸이: 기둥 위에 고리, 모자와 목도리
+      // 전시관: 흰 받침 위에 선 청동 인물상 (한 팔을 높이 든 길쭉한 사람)
+      'statue-figure': (g) => {
+        const plinth = mat(0xf7f6f2, { roughness: 0.7 });
+        const bronze = mat(0x6a5038, { roughness: 0.42, metalness: 0.3 });
+        box(0.56, 0.92, 0.56, 0xf7f6f2, 0, 0.46, 0, g, 0.01).material = plinth;
+        box(0.6, 0.03, 0.6, 0xe9e7e2, 0, 0.935, 0, g, 0.006);
+        const top = 0.95;
+        // 다리 둘과 발판
+        cylinder(0.11, 0.12, 0.04, 0x3b2c22, 0, top + 0.02, 0, g).material = bronze;
+        for (const side of [-1, 1]) {
+          const leg = cylinder(0.032, 0.045, 0.62, 0x3b2c22, side * 0.05, top + 0.34, 0, g);
+          leg.material = bronze;
+          leg.rotation.z = side * 0.06;
+        }
+        // 몸통: 위로 갈수록 가늘어지는 길쭉한 몸
+        const body = turned(smoothProfile([[0, 0], [0.085, 0.02], [0.1, 0.2], [0.08, 0.42], [0.05, 0.5], [0, 0.52]]), bronze, 0, top + 0.62, 0, g);
+        body.scale.set(1, 1, 0.7);
+        // 고개를 살짝 숙인 머리
+        ball(0.065, 0x3b2c22, 0.01, top + 1.22, 0.02, g).material = bronze;
+        // 한 팔은 머리 위로 높이 들고, 한 팔은 몸 옆으로 내린다
+        const up = cylinder(0.022, 0.03, 0.52, 0x3b2c22, 0.09, top + 1.28, 0, g);
+        up.material = bronze;
+        up.rotation.z = -0.22;
+        ball(0.03, 0x3b2c22, 0.15, top + 1.54, 0, g).material = bronze;
+        const down = cylinder(0.022, 0.03, 0.46, 0x3b2c22, -0.12, top + 0.86, 0, g);
+        down.material = bronze;
+        down.rotation.z = -0.18;
+        propContact(g, 0.8, 0.8);
+      },
+      // 전시관: 흰 받침 위의 작은 청동 흉상
+      'statue-bust': (g) => {
+        const plinth = mat(0xf7f6f2, { roughness: 0.7 });
+        const bronze = mat(0x7a5d3e, { roughness: 0.4, metalness: 0.3 });
+        box(0.5, 1.02, 0.5, 0xf7f6f2, 0, 0.51, 0, g, 0.01).material = plinth;
+        const top = 1.02;
+        // 받침돌, 어깨, 목, 머리
+        box(0.2, 0.06, 0.16, 0x2a2624, 0, top + 0.03, 0, g, 0.01);
+        const shoulders = turned(smoothProfile([[0, 0], [0.13, 0], [0.12, 0.07], [0.06, 0.13], [0, 0.14]]), bronze, 0, top + 0.06, 0, g);
+        shoulders.scale.set(1, 1, 0.65);
+        cylinder(0.035, 0.04, 0.08, 0x5a4632, 0, top + 0.22, 0, g).material = bronze;
+        const head = ball(0.075, 0x5a4632, 0, top + 0.32, 0.005, g);
+        head.material = bronze;
+        head.scale.set(0.9, 1.15, 1);
+        propContact(g, 0.7, 0.7);
+      },
       'coat-stand': (g) => {
         for (let k = 0; k < 3; k++) {
           const a = (k / 3) * Math.PI * 2;
@@ -1965,6 +2017,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       { id: 'exhibit-door', label: '전시관', icon: '🏛️', position: new THREE.Vector3(EXHIBIT_DOOR.x, EXHIBIT_DOOR.height + 0.4, front - 0.15), available: true },
     ],
     exhibitDoor,
+    exhibitPropGroup,
     exhibitDoorFront: { x: EXHIBIT_DOOR.x + 0.6, z: front - 2.4 },
     setExhibitOpen,
     setPlant(slot: PlantSlot, kind: PlantKind) {
