@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { usePopupClose } from '../app/popups';
 import { useAuth } from '../auth/AuthContext';
 import { LoginNudge } from '../auth/UserButton';
 import type { PaintingMeta } from '../coloring/painting';
@@ -45,6 +46,8 @@ const MAX_TITLE = 30;
 
 /** 화실의 카메라를 눌렀을 때 열리는 창: 사진을 골라 색칠 그림으로 바꾼다. */
 export function PhotoDialog({ onClose, onSaved }: PhotoDialogProps) {
+  // 뒤로 가기로도 닫는다
+  usePopupClose(onClose);
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [level, setLevel] = useState<PhotoLevel>('normal');
   const [stage, setStage] = useState<PhotoStage | 'read' | 'pack' | null>(null);

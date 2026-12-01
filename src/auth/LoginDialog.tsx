@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { usePopupClose } from '../app/popups';
 import { LOGIN_PROVIDERS, type LoginProviderId } from './auth';
 import { useAuth } from './AuthContext';
 
@@ -24,6 +25,8 @@ function KakaoMark() {
 
 /** 로그인 화면: 지금은 구글로만 로그인한다. 카카오는 준비 중으로 보여 준다. */
 export function LoginDialog({ reason, onClose }: { reason: string; onClose(): void }) {
+  // 뒤로 가기로도 닫는다
+  usePopupClose(onClose);
   const { mode, signIn } = useAuth();
   const [busy, setBusy] = useState<LoginProviderId | null>(null);
   const [error, setError] = useState<string | null>(null);

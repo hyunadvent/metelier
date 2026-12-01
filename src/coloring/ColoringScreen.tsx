@@ -20,6 +20,7 @@ import { restoreSession, saveSession } from './persistence';
 import { loadSettings, saveSettings, type Settings } from './settings';
 import { sound } from './sound';
 import { ColoringView } from './view/ColoringView';
+import { usePopupClose } from '../app/popups';
 import './coloring.css';
 
 const WHEEL_SENSITIVITY = 0.0015;
@@ -96,6 +97,9 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   const [customColors, setCustomColors] = useState(() => loadDecor().colors ?? []);
   /** 물감 줄 오른쪽의 "내 물감" 이 펼쳐져 있는가 */
   const [customOpen, setCustomOpen] = useState(false);
+  // 설정·내 물감 패널도 뒤로 가기로 닫는다 (창들은 Dialog 가 스스로 등록한다)
+  usePopupClose(() => setSettingsOpen(false), settingsOpen);
+  usePopupClose(() => setCustomOpen(false), customOpen);
   useEffect(
     () =>
       // 다른 기기에서 만든 물감을 받아 오면 바로 보여 준다

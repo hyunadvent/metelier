@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { usePopupClose } from '../app/popups';
 import { LoginNudge } from '../auth/UserButton';
 import { MAX_CUSTOM_COLORS } from './decor';
 
@@ -16,6 +17,8 @@ interface PaletteDialogProps {
  * 만든 물감은 색칠할 때 물감 줄 오른쪽의 "내 물감" 에서 고른다.
  */
 export function PaletteDialog({ colors, onChange, onClose }: PaletteDialogProps) {
+  // 뒤로 가기로도 닫는다
+  usePopupClose(onClose);
   const [draft, setDraft] = useState('#f4a7b9');
   const full = colors.length >= MAX_CUSTOM_COLORS;
   const add = (hex: string) => {

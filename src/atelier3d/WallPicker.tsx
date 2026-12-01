@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { usePopupClose } from '../app/popups';
 import { listGallery } from '../storage/db';
 import { LoginNudge } from '../auth/UserButton';
 import '../photo/photoDialog.css';
@@ -26,6 +27,8 @@ interface WallPickerProps {
 
 /** 그림 벽의 표시를 눌렀을 때 열리는 창: 완성한 그림 가운데 벽에 걸 것을 고른다. */
 export function WallPicker({ hung, hungElsewhere, elsewhereLabel = '다른 벽', frameNote = '나무 액자에 넣어 걸어요', full, onPick, onClose }: WallPickerProps) {
+  // 뒤로 가기로도 닫는다
+  usePopupClose(onClose);
   const [items, setItems] = useState<Entry[] | null>(null);
 
   useEffect(() => {

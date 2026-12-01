@@ -6,11 +6,12 @@ import { useAuth } from '../auth/AuthContext';
 import { SaveLoginPrompt } from '../auth/SaveLoginPrompt';
 import { useSync } from '../sync/SyncContext';
 import { ColoringScreen } from '../coloring/ColoringScreen';
-import { ConfirmDialog, SharedCardDialog } from '../coloring/dialogs';
+import { ConfirmDialog, NoticeDialog, SharedCardDialog } from '../coloring/dialogs';
 import { parseShare } from '../share/shareLink';
 import { parseShot } from '../share/shotShare';
 import { SharedShotDialog } from '../atelier3d/ScreenshotDialog';
 import { LoadingScreen } from './LoadingScreen';
+import { closeTopPopup } from './popups';
 import { BOOT_TIMEOUT_MS, preloadForStart, type BootProgress } from './preload';
 import { useBackGuard } from './useBackGuard';
 
@@ -94,27 +95,40 @@ export function App() {
     url.searchParams.delete('shot');
     history.replaceState(history.state, '', url.toString());
   };
-  /** 화실에서 뒤로 가기를 눌렀을 때 묻는 창 */
-  const [confirmLeave, setConfirmLeave] = useState(false);
-  // 뒤로 가기: 화실에서는 정말 나갈지 묻고, 색칠 중에는 무시한다 (실수로 그림을 그리다 나가지 않게)
+  /** 화실에서 뒤로 가기를 눌렀을 때의 창: 나갈지 묻거나(confirm), 나갈 수 없다고 알린다(cannot) */
+  const [leavePrompt, setLeavePrompt] = useState<'confirm' | 'cannot' | null>(null);
+  // 뒤로 가기: 떠 있는 팝업이 있으면 그것부터 닫고, 화실에서는 정말 나갈지 묻고,
+  // 색칠 중에는 한 번은 넘어간다 (실수로 그림을 그리다 나가지 않게)
   /** 색칠 중에 뒤로 가기를 누른 횟수 (색칠 화면이 두 번째에 화실로 갈지 묻는다) */
   const [coloringBacks, setColoringBacks] = useState(0);
   const { leave } = useBackGuard(() => {
-    if (screen === 'atelier') setConfirmLeave(true);
+    // 어떤 팝업이든 떠 있으면 닫기만 한다
+    if (closeTopPopup()) return;
+    if (screen === 'atelier') setLeavePrompt('confirm');
     else setColoringBacks((n) => n + 1);
   }, screen === 'coloring');
-  const leaveDialog = confirmLeave && screen === 'atelier' && (
-    <ConfirmDialog
-      title="정말 나가시겠어요?"
-      text="메틀리에를 닫고 이전 페이지로 돌아가요."
-      confirmLabel="나가기"
-      onClose={() => setConfirmLeave(false)}
-      onConfirm={() => {
-        setConfirmLeave(false);
-        leave();
-      }}
-    />
-  );
+  const closeLeavePrompt = () => setLeavePrompt(null);
+  const leaveDialog =
+    screen === 'atelier' &&
+    (leavePrompt === 'confirm' ? (
+      <ConfirmDialog
+        title="정말 나가시겠어요?"
+        text="메틀리에를 닫고 이전 페이지로 돌아가요."
+        confirmLabel="나가기"
+        onClose={closeLeavePrompt}
+        onConfirm={() => {
+          setLeavePrompt(null);
+          // 나갔으면 이 화면은 사라진다. 못 나갔으면 왜 그런지 알려 준다.
+          leave(() => setLeavePrompt('cannot'));
+        }}
+      />
+    ) : leavePrompt === 'cannot' ? (
+      <NoticeDialog
+        title="창을 닫아 주세요"
+        text="메틀리에를 바로 열어서 돌아갈 이전 페이지가 없어요. 브라우저의 닫기(✕) 버튼으로 닫아 주세요."
+        onClose={closeLeavePrompt}
+      />
+    ) : null);
   const startColoring = (id: string = launch.painting ?? DEFAULT_PAINTING) => {
     setPaintingId(id);
     setScreen('coloring');

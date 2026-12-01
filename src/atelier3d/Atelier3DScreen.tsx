@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { usePopupClose } from '../app/popups';
 import { Atelier3DView, type RoomArea } from './Atelier3DView';
 import { WALL_SIZE_INFO, WALL_SIZE_KINDS, type WallPictureSizeKind, ATELIER_FRAMES, EXHIBIT_FRAMES, FRAME_INFO, FRAME_KINDS, loadDecor, MAX_WALL_PICTURES, PLANT_INFO, PLANT_KINDS, saveDecor, type PlantKind, type PlantSlot } from './decor';
 import { WallPicker } from './WallPicker';
@@ -44,6 +45,8 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
   const [decor, setDecor] = useState(loadDecor);
   /** 화분을 고르는 중인 자리. 고르는 창이 닫혀 있으면 null. */
   const [plantSlot, setPlantSlot] = useState<PlantSlot | null>(null);
+  // 화분 고르기 창도 뒤로 가기로 닫는다 (다른 팝업은 저마다 등록한다)
+  usePopupClose(() => setPlantSlot(null), plantSlot !== null);
   /** 책상 위의 팔레트를 눌러 나만의 물감을 만드는 창이 열려 있는지 */
   const [paletteOpen, setPaletteOpen] = useState(false);
   /** 카메라를 눌러 사진을 올리는 창이 열려 있는지 */

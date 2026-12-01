@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { usePopupClose } from '../app/popups';
 import { builtinThumbnail, PAINTING_LEVELS, type BuiltinPainting, type PaintingLevel } from '../coloring/builtinPaintings';
 import { levelLocks, LEVEL_POINTS } from '../progress/points';
 import { useCompleted } from '../progress/useCompleted';
@@ -29,6 +30,8 @@ type PickerTab = PaintingLevel | 'photo';
 
 /** 이젤을 눌렀을 때, 칠할 수 있는 그림이 여러 장이면 열리는 창. */
 export function PaintingPicker({ builtins, photos: allPhotos, hung, onPick, onClose, onChange, hideHung = false, current = null }: PaintingPickerProps) {
+  // 뒤로 가기로도 닫는다
+  usePopupClose(onClose);
   const shown = (id: string) => !hideHung || !hung.has(id);
   const photos = allPhotos.filter((p) => shown(p.id));
   /** 지울지 한 번 더 묻는 중인 그림 */

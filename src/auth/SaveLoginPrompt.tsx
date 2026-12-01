@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { usePopupClose } from '../app/popups';
 
 interface SaveLoginPromptProps {
   /** 로그인 화면을 연다 */
@@ -11,6 +12,8 @@ interface SaveLoginPromptProps {
 
 /** 로그인하지 않은 채 색칠을 마치고 화실로 돌아가려 할 때 띄운다. */
 export function SaveLoginPrompt({ onLogin, onSkip, onClose }: SaveLoginPromptProps) {
+  // 뒤로 가기로도 닫는다
+  usePopupClose(onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);

@@ -7,8 +7,11 @@ import { ShareButtons } from '../share/ShareButtons';
 import { renderPainterCard } from '../share/cardImage';
 import { buildShareUrl, shareText, siteBase, type SharedCard } from '../share/shareLink';
 import { isTouchDevice } from '../app/device';
+import { usePopupClose } from '../app/popups';
 
 export function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
+  // 뒤로 가기로도 닫는다
+  usePopupClose(onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -225,6 +228,20 @@ export function GalleryDialog({ onClose }: { onClose(): void }) {
       <div className="dialog__actions">
         <button className="button button--primary" onClick={onClose}>
           닫기
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** 알려 주기만 하는 창 (고를 것이 없을 때) */
+export function NoticeDialog(props: { title: string; text: string; closeLabel?: string; onClose(): void }) {
+  return (
+    <Dialog title={props.title} onClose={props.onClose}>
+      <p className="dialog__text">{props.text}</p>
+      <div className="dialog__actions">
+        <button className="button button--primary" onClick={props.onClose}>
+          {props.closeLabel ?? '알겠어요'}
         </button>
       </div>
     </Dialog>
