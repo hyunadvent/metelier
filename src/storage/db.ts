@@ -155,6 +155,12 @@ export function loadGalleryItem(paintingId: string): Promise<GalleryItem | undef
   return run<GalleryItem | undefined>(GALLERY, 'readonly', (s) => s.get(paintingId));
 }
 
+/** 완성한 그림의 ID 들 (그림 파일은 읽지 않으므로 가볍다. 포인트와 난이도 열기에 쓴다). */
+export async function listGalleryIds(): Promise<string[]> {
+  const keys = await run<IDBValidKey[]>(GALLERY, 'readonly', (s) => s.getAllKeys());
+  return keys.filter((k): k is string => typeof k === 'string');
+}
+
 /** 최근에 완성한 작품부터. */
 export async function listGallery(): Promise<GalleryItem[]> {
   const items = await run<GalleryItem[]>(GALLERY, 'readonly', (s) => s.getAll());

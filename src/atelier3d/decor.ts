@@ -32,8 +32,12 @@ export const PLANT_INFO: Record<PlantKind, { icon: string; label: string }> = {
 
 /** 고를 수 있는 액자. 새로 걸면 첫 번째(나무 액자)로 걸린다. */
 // 뒤의 여섯은 요즘 많이 쓰는 액자: 얇은 무광 검정, 밝은 원목(오크), 짙은 원목(월넛), 띄워 거는 플로팅, 장식 많은 앤티크 금, 물결 모양
-export const FRAME_KINDS = ['wood', 'white', 'gold', 'pink', 'black', 'oak', 'walnut', 'floating', 'ornate', 'wavy', 'acrylic'] as const;
+export const FRAME_KINDS = ['wood', 'white', 'gold', 'pink', 'black', 'oak', 'walnut', 'floating', 'ornate', 'wavy', 'acrylic', 'gallery-white', 'gallery-black'] as const;
 export type FrameKind = (typeof FRAME_KINDS)[number];
+/** 화실 그림 벽에서 고르는 액자 */
+export const ATELIER_FRAMES: readonly FrameKind[] = ['wood', 'white', 'gold', 'pink', 'black', 'oak', 'walnut', 'floating', 'ornate', 'wavy', 'acrylic'];
+/** 전시관에서 고르는 액자: 넓은 흰 여백(매트)을 두른 전시용 흰 액자와 검은 액자. 새로 걸면 첫 번째로 걸린다. */
+export const EXHIBIT_FRAMES: readonly FrameKind[] = ['gallery-white', 'gallery-black'];
 
 /** 액자 이름과, 고르는 버튼에 칠할 색 */
 export const FRAME_INFO: Record<FrameKind, { label: string; swatch: string }> = {
@@ -48,6 +52,8 @@ export const FRAME_INFO: Record<FrameKind, { label: string; swatch: string }> = 
   ornate: { label: '앤티크 금 액자', swatch: '#c99a3c' },
   wavy: { label: '물결 액자', swatch: '#c9b6f2' },
   acrylic: { label: '아크릴 액자', swatch: '#dff1f7' },
+  'gallery-white': { label: '전시 흰 액자', swatch: '#fbfaf7' },
+  'gallery-black': { label: '전시 검은 액자', swatch: '#1d1d1f' },
 };
 
 /**
@@ -146,6 +152,13 @@ export interface AtelierDecor {
   wall: WallPicture[];
   /** 나만의 물감 (화실 책상의 팔레트에서 만든다. 색칠할 때 "내 물감" 에서 고른다). 없으면 비어 있다. */
   colors?: string[];
+  /**
+   * 전시관 벽에 건 작품들. z 는 네 벽을 한 줄로 펼친 자리 (exhibition.ts), y 는 높이.
+   * 전시관을 열기 전에는 없다.
+   */
+  exhibit?: WallPicture[];
+  /** 포인트로 연 것들 ('exhibition': 전시관). 한 번 열면 닫히지 않는다. */
+  unlocks?: UnlockId[];
   /**
    * 옮긴 물건의 바닥 위 자리. 옮기지 않은 물건은 적지 않는다 (처음 자리에 있다).
    * 가구 추가로 늘린 복사본은 "crate--k3f9a" 처럼 종류 뒤에 이름표를 붙인 열쇠로 적는다.
@@ -565,7 +578,27 @@ export const DEFAULT_DECOR: AtelierDecor = {
 const PAINTING_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const WALL_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 
-function parseWall(raw: unknown): WallPicture[] {
+/** 벽 그림을 걸 수 있는 범위 (가운데 자리 기준. 그림 크기를 모르므로 넉넉하게) */
+interface WallRange {
+  minZ: number;
+  maxZ: number;
+  minY: number;
+  maxY: number;
+}
+
+/** 전시관 벽 (네 벽을 한 줄로 펼친 자리, exhibition.ts 와 같다) */
+export const EXHIBIT_RANGE: WallRange = { minZ: 0, maxZ: 32, minY: 0.3, maxY: 3.3 };
+
+/** 포인트로 열 수 있는 것 */
+export const UNLOCK_IDS = ['exhibition'] as const;
+export type UnlockId = (typeof UNLOCK_IDS)[number];
+
+function parseUnlocks(raw: unknown): UnlockId[] {
+  if (!Array.isArray(raw)) return [];
+  return UNLOCK_IDS.filter((id) => raw.includes(id));
+}
+
+function parseWall(raw: unknown, range: WallRange = GALLERY_WALL): WallPicture[] {
   if (!Array.isArray(raw)) return [];
   const wall: WallPicture[] = [];
   const seen = new Set<string>();
@@ -579,8 +612,8 @@ function parseWall(raw: unknown): WallPicture[] {
     const frame = (FRAME_KINDS as readonly unknown[]).includes(v.frame) ? (v.frame as FrameKind) : 'wood';
     const size = (WALL_SIZE_KINDS as readonly unknown[]).includes(v.size) && v.size !== 'medium' ? (v.size as WallPictureSizeKind) : undefined;
     // 그림의 비율을 여기서는 모르므로, 가장 작은 그림이어도 벽 안에 들도록만 고친다
-    const z = Math.min(GALLERY_WALL.maxZ, Math.max(GALLERY_WALL.minZ, v.z));
-    const y = Math.min(GALLERY_WALL.maxY, Math.max(GALLERY_WALL.minY, v.y));
+    const z = Math.min(range.maxZ, Math.max(range.minZ, v.z));
+    const y = Math.min(range.maxY, Math.max(range.minY, v.y));
     seen.add(v.id);
     wall.push({ id: v.id, paintingId: v.paintingId, frame, ...(size ? { size } : {}), z, y });
   }
@@ -606,7 +639,10 @@ function parsePicture(raw: unknown): PictureRef | null {
 
 /** 저장된 값을 믿을 수 있는 꾸밈 데이터로 고친다. 빠졌거나 잘못된 자리는 기본값으로 채운다. */
 export function normalizeDecor(raw: unknown): AtelierDecor {
-  const source = typeof raw === 'object' && raw !== null ? (raw as { pictures?: unknown; plants?: unknown; wall?: unknown; colors?: unknown; props?: unknown }) : {};
+  const source =
+    typeof raw === 'object' && raw !== null
+      ? (raw as { pictures?: unknown; plants?: unknown; wall?: unknown; colors?: unknown; props?: unknown; exhibit?: unknown; unlocks?: unknown })
+      : {};
   const saved = source.pictures ?? {};
   const pictures = { ...DEFAULT_DECOR.pictures };
   const plants = { ...DEFAULT_DECOR.plants };
@@ -624,6 +660,8 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
   }
   const colors = parseCustomColors(source.colors);
   const props = parseProps(source.props);
+  const exhibit = parseWall(source.exhibit, EXHIBIT_RANGE);
+  const unlocks = parseUnlocks(source.unlocks);
   return {
     version: 1,
     pictures,
@@ -631,6 +669,8 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
     wall: parseWall(source.wall),
     ...(colors.length ? { colors } : {}),
     ...(Object.keys(props).length ? { props } : {}),
+    ...(exhibit.length ? { exhibit } : {}),
+    ...(unlocks.length ? { unlocks } : {}),
   };
 }
 

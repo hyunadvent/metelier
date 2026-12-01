@@ -1,0 +1,74 @@
+import { BUILTIN_PAINTINGS, PAINTING_LEVELS, RETIRED_PAINTINGS, type PaintingLevel } from '../coloring/builtinPaintings';
+import type { UnlockId } from '../atelier3d/decor';
+
+/**
+ * 색칠 포인트와 난이도 열기.
+ *
+ * 포인트는 따로 저장하지 않고, 완성한 작품(작품집)과 포인트로 연 것(화실 꾸밈의 unlocks)에서 그때그때 셈한다.
+ * 둘 다 이미 계정에 저장·동기화되므로 기기를 바꿔도 같고, 같은 그림을 다시 완성해도 두 번 쌓이지 않는다.
+ * - 얻은 포인트: 완성한 그림마다 난이도의 포인트 (초급 10, 중급 20, 고급 40). 사진으로 만든 그림은 0.
+ * - 쓴 포인트: 연 것마다의 값 (전시관 80).
+ */
+export const LEVEL_POINTS: Record<PaintingLevel, number> = { easy: 10, normal: 20, hard: 40 };
+
+/** 포인트로 여는 것의 값 */
+export const UNLOCK_COST: Record<UnlockId, number> = { exhibition: 80 };
+
+/** 다음 난이도를 열려면 앞 난이도의 그림을 이만큼 완성해야 한다 */
+export const LEVEL_UNLOCK_COUNT = 2;
+
+const LEVEL_OF = new Map<string, PaintingLevel>(BUILTIN_PAINTINGS.map((p) => [p.id, p.level]));
+
+/** 그림의 난이도. 고르는 창에서 뺀 예전 그림은 모두 초급이었다. 사진 그림이나 모르는 그림은 null */
+export function levelOf(paintingId: string): PaintingLevel | null {
+  return LEVEL_OF.get(paintingId) ?? (RETIRED_PAINTINGS.has(paintingId) ? 'easy' : null);
+}
+
+/** 이 그림을 완성하면 얻는 포인트 */
+export function pointsFor(paintingId: string): number {
+  const level = levelOf(paintingId);
+  return level ? LEVEL_POINTS[level] : 0;
+}
+
+export interface PointsSummary {
+  earned: number;
+  spent: number;
+  /** 지금 쓸 수 있는 포인트 */
+  points: number;
+}
+
+export function summarizePoints(completed: Iterable<string>, unlocks: readonly UnlockId[] = []): PointsSummary {
+  let earned = 0;
+  for (const id of new Set(completed)) earned += pointsFor(id);
+  const spent = unlocks.reduce((sum, id) => sum + UNLOCK_COST[id], 0);
+  return { earned, spent, points: Math.max(0, earned - spent) };
+}
+
+/** 난이도마다 완성한 그림 수 */
+export function completedByLevel(completed: Iterable<string>): Record<PaintingLevel, number> {
+  const counts: Record<PaintingLevel, number> = { easy: 0, normal: 0, hard: 0 };
+  for (const id of new Set(completed)) {
+    const level = levelOf(id);
+    if (level) counts[level]++;
+  }
+  return counts;
+}
+
+export interface LevelLock {
+  level: PaintingLevel;
+  unlocked: boolean;
+  /** 잠겨 있으면: 앞 난이도의 이름과, 더 완성해야 할 그림 수 */
+  previousLabel?: string;
+  remaining?: number;
+}
+
+/** 초급은 늘 열려 있고, 앞 난이도의 그림을 2개 완성하면 다음 난이도가 열린다 */
+export function levelLocks(completed: Iterable<string>): LevelLock[] {
+  const counts = completedByLevel(completed);
+  return PAINTING_LEVELS.map((level, i) => {
+    if (i === 0) return { level: level.id, unlocked: true };
+    const previous = PAINTING_LEVELS[i - 1];
+    const remaining = Math.max(0, LEVEL_UNLOCK_COUNT - counts[previous.id]);
+    return remaining === 0 ? { level: level.id, unlocked: true } : { level: level.id, unlocked: false, previousLabel: previous.label, remaining };
+  });
+}

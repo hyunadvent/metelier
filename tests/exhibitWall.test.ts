@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { clampOnExhibitWall, EXHIBIT, EXHIBIT_BORDER, exhibitWallPoint, exhibitWallPointOfRay, findExhibitSpot, wallOf } from '../src/atelier3d/exhibitWall';
+
+describe('전시관 벽 자리', () => {
+  it('네 벽을 한 줄로 펼친 자리를 방 안의 점으로 바꾼다', () => {
+    expect(exhibitWallPoint(4)).toMatchObject({ x: 0, z: EXHIBIT.z1, nz: -1 });
+    expect(exhibitWallPoint(12)).toMatchObject({ x: -EXHIBIT.halfW, z: EXHIBIT.z1 - 4, nx: 1 });
+    expect(exhibitWallPoint(20)).toMatchObject({ x: 0, z: EXHIBIT.z0, nz: 1 });
+    expect(exhibitWallPoint(28)).toMatchObject({ x: EXHIBIT.halfW, z: EXHIBIT.z0 + 4, nx: -1 });
+  });
+
+  it('액자는 모서리를 넘지 않고 지금 벽 안에 머문다', () => {
+    const p = clampOnExhibitWall(7.95, 1.6, 1, 0.8);
+    expect(wallOf(p.z)).toBe(0);
+    expect(p.z + (1 + EXHIBIT_BORDER) / 2).toBeLessThanOrEqual(8);
+    const q = clampOnExhibitWall(8.05, 1.6, 1, 0.8);
+    expect(wallOf(q.z)).toBe(1);
+  });
+
+  it('문 벽에서는 문 위에 걸리지 않고 옆으로 비킨다', () => {
+    const p = clampOnExhibitWall(20, 1.5, 1, 0.8);
+    const hw = (1 + EXHIBIT_BORDER) / 2;
+    const doorFrom = 20 - EXHIBIT.doorHalfW;
+    const doorTo = 20 + EXHIBIT.doorHalfW;
+    expect(p.z + hw <= doorFrom || p.z - hw >= doorTo).toBe(true);
+  });
+
+  it('빈자리는 다른 액자와 겹치지 않는다', () => {
+    const first = findExhibitSpot([], 1, 0.8, { z: 4, y: 1.6 });
+    expect(first).toEqual({ z: 4, y: 1.6 });
+    const second = findExhibitSpot([{ ...first, w: 1, h: 0.8 }], 1, 0.8, { z: 4, y: 1.6 });
+    expect(Math.abs(second.z - first.z) >= 1 + EXHIBIT_BORDER || Math.abs(second.y - first.y) >= 0.8 + EXHIBIT_BORDER).toBe(true);
+    expect(wallOf(second.z)).toBe(0);
+  });
+
+  it('방 가운데에서 쏜 광선이 닿는 벽', () => {
+    const center = { x: 0, y: 1.6, z: (EXHIBIT.z0 + EXHIBIT.z1) / 2 };
+    expect(exhibitWallPointOfRay(center, { x: 0, y: 0, z: 1 })).toEqual({ z: 4, y: 1.6 });
+    expect(exhibitWallPointOfRay(center, { x: -1, y: 0, z: 0 })).toEqual({ z: 12, y: 1.6 });
+    expect(exhibitWallPointOfRay(center, { x: 0, y: 0, z: -1 })).toEqual({ z: 20, y: 1.6 });
+    expect(exhibitWallPointOfRay(center, { x: 1, y: 0, z: 0 })).toEqual({ z: 28, y: 1.6 });
+    // 천장을 보면 벽에 닿지 않는다
+    expect(exhibitWallPointOfRay(center, { x: 0, y: 1, z: 0.01 })).toBeNull();
+  });
+});

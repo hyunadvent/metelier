@@ -1,0 +1,169 @@
+import { wallPictureSize, type WallPictureSizeKind } from './decor';
+
+/**
+ * 전시관의 벽 자리.
+ *
+ * 전시관은 화실과 같은 너비(8m)의 정사각형 방이다. 네 벽을 한 줄로 펼쳐 0~32 의 자리(s)로 적는다:
+ * 벽 하나가 8m 이고, 방 안에서 그 벽을 바라볼 때 왼쪽에서 오른쪽으로 s 가 커진다.
+ *   0~8   안쪽 벽 (들어와서 정면)
+ *   8~16  왼쪽 벽
+ *   16~24 문이 있는 벽 (가운데에 투명 문)
+ *   24~32 오른쪽 벽
+ * 화실의 그림 벽과 같은 { z, y } 자리(WallPicture)를 쓰고, z 에 이 s 를 넣는다.
+ */
+export const EXHIBIT = {
+  halfW: 4,
+  /** 문이 있는 벽 안쪽 면의 z (화실과 겹치지 않게 멀리 둔다. 한 번에 한 방만 보인다) */
+  z0: 40,
+  /** 안쪽 벽 안쪽 면의 z */
+  z1: 48,
+  height: 3.6,
+  /** 문: 문 벽 가운데, 너비와 높이 */
+  doorHalfW: 0.75,
+  doorHeight: 2.45,
+} as const;
+
+export const EXHIBIT_WALL_LENGTH = EXHIBIT.halfW * 2;
+/** 액자를 걸 수 있는 높이 (액자 바깥 테두리 기준) */
+const MIN_Y = 0.35;
+const MAX_Y = EXHIBIT.height - 0.3;
+/** 벽 모서리에서 띄우는 거리 */
+const CORNER = 0.3;
+/** 문 둘레에서 띄우는 거리 */
+const DOOR_GAP = 0.12;
+/** 문 벽에서 문이 차지하는 자리 (s) */
+const DOOR_S = { from: 16 + EXHIBIT.halfW - EXHIBIT.doorHalfW, to: 16 + EXHIBIT.halfW + EXHIBIT.doorHalfW };
+
+/** 전시관 그림은 화실 그림 벽보다 크게 건다 */
+export const EXHIBIT_PICTURE_SCALE = 1.55;
+/** 전시 액자가 그림 둘레에 더하는 폭 (양쪽 합): 넓은 흰 여백(매트) 0.11 과 얇은 테두리 0.035 */
+export const EXHIBIT_MAT = 0.11;
+export const EXHIBIT_FRAME = 0.035;
+export const EXHIBIT_BORDER = (EXHIBIT_MAT + EXHIBIT_FRAME) * 2;
+
+export function exhibitPictureSize(aspect: number, size?: WallPictureSizeKind): { w: number; h: number } {
+  const { w, h } = wallPictureSize(aspect, size);
+  return { w: w * EXHIBIT_PICTURE_SCALE, h: h * EXHIBIT_PICTURE_SCALE };
+}
+
+/** s 가 있는 벽 (0~3) */
+export function wallOf(s: number): number {
+  return Math.min(3, Math.max(0, Math.floor(s / EXHIBIT_WALL_LENGTH)));
+}
+
+/**
+ * 벽 위의 자리 s 를 방 안의 점과, 그 벽에서 방 안쪽을 향하는 방향으로 바꾼다.
+ * 그림 앞면을 방 안쪽으로 돌리는 y 축 회전도 함께 준다.
+ */
+export function exhibitWallPoint(s: number): { x: number; z: number; nx: number; nz: number; turn: number } {
+  const { halfW, z0, z1 } = EXHIBIT;
+  const wall = wallOf(s);
+  const u = s - wall * EXHIBIT_WALL_LENGTH;
+  switch (wall) {
+    case 0:
+      return { x: halfW - u, z: z1, nx: 0, nz: -1, turn: Math.PI };
+    case 1:
+      return { x: -halfW, z: z1 - u, nx: 1, nz: 0, turn: Math.PI / 2 };
+    case 2:
+      return { x: -halfW + u, z: z0, nx: 0, nz: 1, turn: 0 };
+    default:
+      return { x: halfW, z: z0 + u, nx: -1, nz: 0, turn: -Math.PI / 2 };
+  }
+}
+
+/**
+ * 액자가 벽 밖으로, 모서리 너머로, 문 위로 나가지 않도록 그림 가운데의 자리를 고친다.
+ * 지금 있는 벽 안에서만 고친다 (다른 벽으로 넘어가려면 끌어서 그 벽을 가리킨다).
+ */
+export function clampOnExhibitWall(s: number, y: number, w: number, h: number): { z: number; y: number } {
+  const hw = (w + EXHIBIT_BORDER) / 2;
+  const hh = (h + EXHIBIT_BORDER) / 2;
+  const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+  const wall = wallOf(s);
+  const start = wall * EXHIBIT_WALL_LENGTH;
+  let z = clamp(s, start + CORNER + hw, start + EXHIBIT_WALL_LENGTH - CORNER - hw);
+  const cy = clamp(y, MIN_Y + hh, MAX_Y - hh);
+  // 문 벽: 문과 겹치면 가까운 옆으로 비킨다 (문 위로 올릴 만큼 높이가 남지 않는다)
+  if (wall === 2 && z + hw > DOOR_S.from - DOOR_GAP && z - hw < DOOR_S.to + DOOR_GAP && cy - hh < EXHIBIT.doorHeight + DOOR_GAP) {
+    const left = DOOR_S.from - DOOR_GAP - hw;
+    const right = DOOR_S.to + DOOR_GAP + hw;
+    z = Math.abs(z - left) <= Math.abs(z - right) ? left : right;
+  }
+  return { z, y: cy };
+}
+
+export interface ExhibitRect {
+  z: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** 다른 액자와 겹치지 않는 자리 가운데 prefer 에 가장 가까운 곳. 같은 벽을 먼저, 없으면 다른 벽에서 찾는다. */
+export function findExhibitSpot(existing: ExhibitRect[], w: number, h: number, prefer: { z: number; y: number }): { z: number; y: number } {
+  const gap = 0.25;
+  const overlaps = (z: number, y: number) =>
+    existing.some(
+      (r) =>
+        wallOf(r.z) === wallOf(z) &&
+        Math.abs(r.z - z) < (r.w + w) / 2 + EXHIBIT_BORDER + gap &&
+        Math.abs(r.y - y) < (r.h + h) / 2 + EXHIBIT_BORDER + gap,
+    );
+  const start = clampOnExhibitWall(prefer.z, prefer.y, w, h);
+  if (!overlaps(start.z, start.y)) return start;
+  const home = wallOf(start.z);
+  let best: { z: number; y: number } | null = null;
+  let bestScore = Infinity;
+  for (let s = 0; s < 32; s += 0.1) {
+    for (let y = MIN_Y; y <= MAX_Y; y += 0.1) {
+      const p = clampOnExhibitWall(s, y, w, h);
+      if (Math.abs(p.z - s) > 1e-9 || Math.abs(p.y - y) > 1e-9) continue;
+      if (overlaps(p.z, p.y)) continue;
+      // 같은 벽이면 가까운 곳, 다른 벽은 그 뒤에 (눈높이에 가까운 곳)
+      const score = (wallOf(p.z) === home ? 0 : 100) + Math.hypot(wallOf(p.z) === home ? p.z - start.z : 0, (p.y - start.y) * 1.5);
+      if (score < bestScore) {
+        best = p;
+        bestScore = score;
+      }
+    }
+  }
+  return best ?? start;
+}
+
+/**
+ * 방 안에서 쏜 광선이 처음 닿는 벽 위의 자리. 벽에 닿지 않으면 null.
+ * origin, direction 은 방 좌표 (direction 은 단위 벡터가 아니어도 된다).
+ */
+export function exhibitWallPointOfRay(
+  origin: { x: number; y: number; z: number },
+  direction: { x: number; y: number; z: number },
+): { z: number; y: number } | null {
+  const { halfW, z0, z1, height } = EXHIBIT;
+  let best: { t: number; s: number; y: number } | null = null;
+  const consider = (t: number, s: number) => {
+    if (!(t > 0) || (best && t >= best.t)) return;
+    const y = origin.y + direction.y * t;
+    if (y < 0 || y > height) return;
+    best = { t, s, y };
+  };
+  const at = (t: number) => ({ x: origin.x + direction.x * t, z: origin.z + direction.z * t });
+  const inside = (v: number, lo: number, hi: number) => v >= lo - 1e-6 && v <= hi + 1e-6;
+  if (Math.abs(direction.z) > 1e-6) {
+    let t = (z1 - origin.z) / direction.z;
+    let p = at(t);
+    if (inside(p.x, -halfW, halfW)) consider(t, halfW - p.x);
+    t = (z0 - origin.z) / direction.z;
+    p = at(t);
+    if (inside(p.x, -halfW, halfW)) consider(t, 16 + p.x + halfW);
+  }
+  if (Math.abs(direction.x) > 1e-6) {
+    let t = (-halfW - origin.x) / direction.x;
+    let p = at(t);
+    if (inside(p.z, z0, z1)) consider(t, 8 + (z1 - p.z));
+    t = (halfW - origin.x) / direction.x;
+    p = at(t);
+    if (inside(p.z, z0, z1)) consider(t, 24 + (p.z - z0));
+  }
+  const hit = best as { t: number; s: number; y: number } | null;
+  return hit ? { z: Math.min(31.999, Math.max(0, hit.s)), y: hit.y } : null;
+}

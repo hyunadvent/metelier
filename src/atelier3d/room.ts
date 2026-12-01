@@ -40,7 +40,7 @@ import {
   woodFloorTexture,
 } from './textures';
 
-export type Hotspot3DId = 'easel' | 'stool' | 'window' | 'bookshelf' | 'plant' | 'camera' | 'gallery-wall' | 'palette';
+export type Hotspot3DId = 'easel' | 'stool' | 'window' | 'bookshelf' | 'plant' | 'camera' | 'gallery-wall' | 'palette' | 'exhibit-door' | 'exhibit-back' | 'exhibit-hang';
 
 /** 그림 벽에 걸 그림 한 점: 자리와 액자, 그리고 불러온 그림 */
 export interface WallPictureView {
@@ -134,13 +134,19 @@ export interface AtelierRoom extends WalkArea {
   wallPictureAt(raycaster: THREE.Raycaster): string | null;
   /** 고른 그림을 살짝 앞으로 내밀어 표시한다. */
   highlightWallPicture(id: string | null): void;
+  /** 전시관으로 가는 투명 문 (누르면 전시관으로 간다) */
+  exhibitDoor: THREE.Object3D;
+  /** 문 앞에 서는 자리 (전시관에서 돌아오면 여기에 선다) */
+  exhibitDoorFront: Ground;
+  /** 전시관을 열었는가: 닫혀 있으면 뿌연 유리에 줄을 쳐 막아 둔다 */
+  setExhibitOpen(open: boolean): void;
   /** 움직이는 것(창밖 꽃잎, 등불의 흔들림)을 한 프레임만큼 진행한다. */
   update(dt: number): void;
   dispose(): void;
 }
 
 /** 외곽선을 그리지 않을 재질로 표시한다 (투명한 것, 빛 번짐, 그림자 얼룩처럼 형태가 없는 것). */
-function noOutline<T extends THREE.Material>(material: T): T {
+export function noOutline<T extends THREE.Material>(material: T): T {
   material.userData.outlineParameters = { visible: false };
   return material;
 }
@@ -171,6 +177,8 @@ const EASEL = { turn: 0.24 };
 const BOARD_HEIGHT = 0.78;
 /** 앞벽에 있는 문의 가운데 x */
 const DOOR_X = 1.4;
+/** 전시관으로 가는 투명 문: 앞벽(카메라 걸이 옆) 오른쪽 끝 */
+const EXHIBIT_DOOR = { x: 3.5, halfW: 0.4, height: 2.25 };
 
 const WOOD = 0xd9a56c;
 const WOOD_DARK = 0xb9793f;
@@ -331,13 +339,20 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   wall(winW, height - WINDOW.y1, 0.2, winX, (height + WINDOW.y1) / 2, back - 0.1);
   wall(0.2, height, depth + 0.4, -halfW - 0.1, height / 2, midZ, sideWallMat);
   wall(0.2, height, depth + 0.4, halfW + 0.1, height / 2, midZ, sideWallMat);
-  wall(halfW * 2, height, 0.2, 0, height / 2, front + 0.1);
+  // 앞벽: 오른쪽 끝의 전시관 문 자리를 비운다
+  {
+    const left = EXHIBIT_DOOR.x - EXHIBIT_DOOR.halfW;
+    const right = EXHIBIT_DOOR.x + EXHIBIT_DOOR.halfW;
+    wall(left + halfW, height, 0.2, (-halfW + left) / 2, height / 2, front + 0.1);
+    wall(halfW - right + 0.2, height, 0.2, (right + halfW + 0.2) / 2, height / 2, front + 0.1);
+    wall(right - left, height - EXHIBIT_DOOR.height, 0.2, EXHIBIT_DOOR.x, (height + EXHIBIT_DOOR.height) / 2, front + 0.1);
+  }
   // 걸레받이
   box(WINDOW.x0 + halfW, 0.13, 0.04, WOOD_LIGHT, (-halfW + WINDOW.x0) / 2, 0.065, back + 0.02);
   box(halfW - WINDOW.x1, 0.13, 0.04, WOOD_LIGHT, (halfW + WINDOW.x1) / 2, 0.065, back + 0.02);
   box(0.04, 0.13, depth, WOOD_LIGHT, -halfW + 0.02, 0.065, midZ);
   box(0.04, 0.13, depth, WOOD_LIGHT, halfW - 0.02, 0.065, midZ);
-  box(halfW * 2, 0.13, 0.04, WOOD_LIGHT, 0, 0.065, front - 0.02);
+  box(EXHIBIT_DOOR.x - EXHIBIT_DOOR.halfW + halfW, 0.13, 0.04, WOOD_LIGHT, (-halfW + EXHIBIT_DOOR.x - EXHIBIT_DOOR.halfW) / 2, 0.065, front - 0.02);
   // 구석의 음영: 바닥 가장자리와 벽 위쪽(천장 밑)
   const band = 0.6;
   edge(halfW * 2, band, 0, 0.02, back + band / 2, -Math.PI / 2, 0);
@@ -1034,6 +1049,89 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   // 플래시와 뷰파인더
   box(0.04, 0.022, 0.006, 0xfff3c4, 0.08, 0.036, -0.038, cam, 0.004).castShadow = false;
   box(0.026, 0.018, 0.006, 0x5b4636, -0.02, 0.07, -0.026, cam, 0.004).castShadow = false;
+  // ── 전시관으로 가는 투명 문 ─────────────────────
+  // 검은 금속 틀에 유리. 문 너머로 어둑한 전시관이 비친다.
+  // 열기 전에는 유리가 뿌옇고, 문 앞에 붉은 줄을 친 기둥 두 개가 막고 있다.
+  const exhibitDoor = addGroup(EXHIBIT_DOOR.x, 0, front, group);
+  const doorMetal = mat(0x2a2a2c, { roughness: 0.4, metalness: 0.6 });
+  {
+    const { halfW: dw, height: dh } = EXHIBIT_DOOR;
+    box(0.06, dh, 0.24, 0x2a2a2c, -dw + 0.03, dh / 2, 0.08, exhibitDoor, 0.004).material = doorMetal;
+    box(0.06, dh, 0.24, 0x2a2a2c, dw - 0.03, dh / 2, 0.08, exhibitDoor, 0.004).material = doorMetal;
+    box(dw * 2, 0.06, 0.24, 0x2a2a2c, 0, dh - 0.03, 0.08, exhibitDoor, 0.004).material = doorMetal;
+    // 손잡이: 세로 막대
+    box(0.025, 0.46, 0.03, 0x2a2a2c, -dw + 0.16, 1.02, -0.06, exhibitDoor, 0.004).material = doorMetal;
+    // 문 너머의 전시관: 짙은 바닥, 하얀 벽, 위에서 비추는 빛
+    const behind = new THREE.CanvasTexture(
+      (() => {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 320;
+        const g = c.getContext('2d')!;
+        const wallGrad = g.createLinearGradient(0, 0, 0, 230);
+        wallGrad.addColorStop(0, '#2b2927');
+        wallGrad.addColorStop(0.22, '#d9d5cf');
+        wallGrad.addColorStop(1, '#efebe5');
+        g.fillStyle = wallGrad;
+        g.fillRect(0, 0, 128, 230);
+        const light = g.createRadialGradient(64, 70, 4, 64, 90, 90);
+        light.addColorStop(0, 'rgba(255, 246, 225, 0.9)');
+        light.addColorStop(1, 'rgba(255, 246, 225, 0)');
+        g.fillStyle = light;
+        g.fillRect(0, 0, 128, 230);
+        // 멀리 걸린 액자 하나
+        g.fillStyle = '#1d1d1f';
+        g.fillRect(40, 92, 48, 38);
+        g.fillStyle = '#fdfcf8';
+        g.fillRect(44, 96, 40, 30);
+        g.fillStyle = '#9fb7c7';
+        g.fillRect(50, 101, 28, 20);
+        const floorGrad = g.createLinearGradient(0, 230, 0, 320);
+        floorGrad.addColorStop(0, '#3d2f26');
+        floorGrad.addColorStop(1, '#5a4535');
+        g.fillStyle = floorGrad;
+        g.fillRect(0, 230, 128, 90);
+        return c;
+      })(),
+    );
+    behind.colorSpace = THREE.SRGBColorSpace;
+    keep(behind);
+    const view = new THREE.Mesh(keep(new THREE.PlaneGeometry(dw * 2, dh)), noOutline(keep(new THREE.MeshBasicMaterial({ map: behind, toneMapped: false }))));
+    view.position.set(0, dh / 2, 0.32);
+    view.rotation.y = Math.PI;
+    exhibitDoor.add(view);
+  }
+  const doorGlass = noOutline(
+    keep(new THREE.MeshStandardMaterial({ color: 0xe3f1f4, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.25, depthWrite: false })),
+  );
+  const pane = add(new THREE.PlaneGeometry(EXHIBIT_DOOR.halfW * 2 - 0.1, EXHIBIT_DOOR.height - 0.08), doorGlass, exhibitDoor);
+  pane.position.set(0, (EXHIBIT_DOOR.height - 0.06) / 2, 0.02);
+  pane.rotation.y = Math.PI;
+  pane.castShadow = false;
+  pane.renderOrder = 2;
+  // 닫혀 있을 때: 문 앞의 기둥 두 개와 붉은 줄, 자물쇠 표
+  const barrier = addGroup(0, 0, -0.42, exhibitDoor);
+  for (const bx of [-0.5, 0.5]) {
+    cylinder(0.13, 0.15, 0.04, 0xc9a13b, bx, 0.02, 0, barrier);
+    cylinder(0.025, 0.025, 0.86, 0xc9a13b, bx, 0.45, 0, barrier);
+    ball(0.045, 0xc9a13b, bx, 0.9, 0, barrier);
+  }
+  const rope = add(
+    new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(-0.5, 0.86, 0), new THREE.Vector3(0, 0.62, 0), new THREE.Vector3(0.5, 0.86, 0)), 16, 0.022, 8),
+    mat(0xb3263a, { roughness: 0.7 }),
+    barrier,
+  );
+  rope.castShadow = false;
+  box(0.26, 0.17, 0.015, CREAM, 0, 0.6, -0.01, barrier, 0.01);
+  box(0.06, 0.06, 0.02, 0xc9a13b, 0, 0.6, -0.02, barrier, 0.008);
+  const setExhibitOpen = (open: boolean) => {
+    barrier.visible = !open;
+    doorGlass.opacity = open ? 0.22 : 0.72;
+    doorGlass.color.set(open ? 0xe3f1f4 : 0xf4f1ec);
+    doorGlass.roughness = open ? 0.08 : 0.6;
+  };
+  setExhibitOpen(decor.unlocks?.includes('exhibition') ?? false);
+
   hang('door-near', DOOR_X - 1.5, 1.7, front, 0.8, 0.6, -1);
   hang('door-far', DOOR_X - 2.9, 1.7, front, 0.5, 0.66, -1);
 
@@ -1074,6 +1172,9 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     wavy: { color: 0xc9b6f2, roughness: 0.55, radius: 0, border: 0.16, wavy: true },
     // 투명한 아크릴 판 안에 그림이 들어 있고, 네 귀퉁이를 은색 나사로 벽에 띄워 고정한다
     acrylic: { color: 0xe6f4f8, roughness: 0.05, radius: 0.012, border: 0.1, acrylic: true },
+    // 전시관 액자 (화실 벽에서는 고르지 않는다): 얇은 무광 흰색과 검은색
+    'gallery-white': { color: 0xfbfaf7, roughness: 0.5, radius: 0.003, border: 0.06 },
+    'gallery-black': { color: 0x1d1d1f, roughness: 0.5, radius: 0.003, border: 0.06 },
   };
   /** 바깥 둘레가 물결치는 액자 테두리 (가운데에 그림 자리 구멍) */
   const wavyFrame = (outerW: number, outerH: number, holeW: number, holeH: number, depth: number) => {
@@ -1838,7 +1939,11 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       // 책상 위의 팔레트: 나만의 물감 만들기
       { id: 'palette', label: '나만의 물감 만들기', icon: '🖌️', position: spotOf('desk'), available: true },
       { id: 'camera', label: '사진으로 색칠 그림 만들기', icon: '📷', position: new THREE.Vector3(DOOR_X + 1.25 + 0.24, 2.08, front - 0.14), available: true },
+      { id: 'exhibit-door', label: '전시관', icon: '🏛️', position: new THREE.Vector3(EXHIBIT_DOOR.x, EXHIBIT_DOOR.height + 0.4, front - 0.15), available: true },
     ],
+    exhibitDoor,
+    exhibitDoorFront: { x: EXHIBIT_DOOR.x - 0.6, z: front - 2.4 },
+    setExhibitOpen,
     setPlant(slot: PlantSlot, kind: PlantKind) {
       if (slot === 'window-stand') growPlant(kind);
     },

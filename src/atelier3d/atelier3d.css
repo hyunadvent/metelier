@@ -419,6 +419,31 @@
   top: 16px;
   right: 16px;
   z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 색칠 포인트 (로그인했을 때) */
+.atelier3d__points {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 2px solid #ecd9c2;
+  background: #fffaf2;
+  box-shadow: 0 3px 8px rgb(91 70 54 / 18%);
+  color: #5b4636;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.atelier3d__points-unit {
+  font-size: 12px;
+  font-weight: 700;
+  color: #8a735f;
 }
 
 .atelier3d__picker .login-nudge {

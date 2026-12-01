@@ -31,6 +31,8 @@ const CONFETTI = ['#F48FB1', '#F9D65C', '#7CB86A', '#6FB7E9', '#B388EB', '#F4A24
 
 export function CompleteDialog(props: {
   artworkUrl: string | null;
+  /** 이번에 얻은 색칠 포인트 (0 이면 보이지 않는다) */
+  points?: number;
   onClose(): void;
   onGallery(): void;
   /** 주면 "나는 어떤 화가?" 버튼이 생긴다 */
@@ -57,6 +59,11 @@ export function CompleteDialog(props: {
         <div className="dialog__artwork dialog__artwork--loading" />
       )}
       <p className="dialog__text">작품이 갤러리에 저장되었어요.</p>
+      {(props.points ?? 0) > 0 && (
+        <p className="dialog__points" data-testid="earned-points">
+          🎨 색칠 포인트 +{props.points}
+        </p>
+      )}
       {props.onPainter && (
         <button className="button button--painter" data-testid="painter-button" onClick={props.onPainter}>
           🎨 나는 어떤 화가?

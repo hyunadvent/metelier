@@ -1,0 +1,298 @@
+import * as THREE from 'three';
+import type { WallPictureView } from './room';
+import { noOutline } from './room';
+import { roundedBox } from './shapes';
+import { plasterTexture, radialTexture, woodFloorTexture } from './textures';
+import type { Box3D, Ground, WalkArea } from './movement';
+import {
+  clampOnExhibitWall,
+  EXHIBIT,
+  EXHIBIT_FRAME,
+  EXHIBIT_MAT,
+  exhibitPictureSize,
+  exhibitWallPoint,
+  exhibitWallPointOfRay,
+} from './exhibitWall';
+
+/**
+ * 전시관: 화실과 같은 너비의 정사각형 방. 짙은 나무 바닥, 하얀 벽, 어두운 천장에 레일 조명.
+ * 문 벽 가운데에 화실로 돌아가는 투명 문이 있다. 벽마다 위에서 그림을 비추는 조명이 있다.
+ * 화실과 같은 장면에 두고, 화실과 전시관 가운데 한 방만 보이게 한다 (빛도 그 방의 것만 켜진다).
+ */
+export interface ExhibitionRoom extends WalkArea {
+  group: THREE.Group;
+  cameraBox: Box3D;
+  /** 문으로 들어와 서는 자리 */
+  entry: Ground;
+  /** 화실로 돌아가는 문 표시를 띄울 자리 */
+  doorSpot: THREE.Vector3;
+  /** 그림 걸기 표시를 띄울 자리 (방 가운데 위) */
+  hangSpot: THREE.Vector3;
+  /** 투명 문 (누르면 화실로 돌아간다) */
+  door: THREE.Object3D;
+  setWallPictures(items: WallPictureView[]): void;
+  moveWallPicture(id: string, z: number, y: number): { z: number; y: number } | null;
+  wallPictureRect(id: string): { z: number; y: number; w: number; h: number } | null;
+  wallPictureAt(raycaster: THREE.Raycaster): string | null;
+  highlightWallPicture(id: string | null): void;
+  /** 광선이 닿는 벽 위의 자리 */
+  wallPointOf(ray: THREE.Ray): { z: number; y: number } | null;
+  /** 그림 위쪽 가운데의 조금 앞 (지우기 표시를 띄울 자리) */
+  wallPictureAnchor(id: string): THREE.Vector3 | null;
+  dispose(): void;
+}
+
+const WALL = 0xf6f4f0;
+const CEILING = 0x2b2927;
+const TRACK = 0x1b1a19;
+const BLACK_FRAME = 0x1d1d1f;
+const WHITE_FRAME = 0xfbfaf7;
+const MAT = 0xfdfcf8;
+
+export function buildExhibition(): ExhibitionRoom {
+  const group = new THREE.Group();
+  group.name = 'exhibition';
+  const disposables: { dispose(): void }[] = [];
+  const keep = <T extends { dispose(): void }>(item: T): T => {
+    disposables.push(item);
+    return item;
+  };
+  const materials = new Map<string, THREE.Material>();
+  const mat = (color: number, options: THREE.MeshStandardMaterialParameters = {}): THREE.Material => {
+    const { map, ...rest } = options;
+    const key = `${color}:${map?.uuid ?? ''}:${JSON.stringify(rest)}`;
+    let m = materials.get(key);
+    if (!m) {
+      m = keep(new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...options }));
+      materials.set(key, m);
+    }
+    return m;
+  };
+  const box = (w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = group) => {
+    const mesh = new THREE.Mesh(keep(new THREE.BoxGeometry(w, h, d)), material);
+    mesh.position.set(x, y, z);
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
+
+  const { halfW, z0, z1, height, doorHalfW, doorHeight } = EXHIBIT;
+  const depth = z1 - z0;
+  const midZ = (z0 + z1) / 2;
+
+  // ── 바닥, 벽, 천장 ─────────────────────────────
+  // 짙은 나무 바닥: 화실 바닥 무늬를 어둡게 물들인다
+  const floorTex = keep(woodFloorTexture(halfW, depth / 4.5));
+  box(halfW * 2, 0.2, depth, mat(0x6b5444, { map: floorTex, roughness: 0.55 }), 0, -0.1, midZ);
+  const wallMat = mat(WALL, { map: keep(plasterTexture(3, 1.3)), roughness: 0.95 });
+  box(halfW * 2 + 0.4, height, 0.2, wallMat, 0, height / 2, z1 + 0.1);
+  box(0.2, height, depth + 0.4, wallMat, -halfW - 0.1, height / 2, midZ);
+  box(0.2, height, depth + 0.4, wallMat, halfW + 0.1, height / 2, midZ);
+  // 문 벽: 가운데 문 자리를 비우고 세 조각으로 막는다
+  const sideW = halfW - doorHalfW;
+  box(sideW, height, 0.2, wallMat, -(doorHalfW + sideW / 2), height / 2, z0 - 0.1);
+  box(sideW, height, 0.2, wallMat, doorHalfW + sideW / 2, height / 2, z0 - 0.1);
+  box(doorHalfW * 2, height - doorHeight, 0.2, wallMat, 0, (height + doorHeight) / 2, z0 - 0.1);
+  // 천장: 어둡게, 네모난 판 사이에 가는 홈
+  box(halfW * 2 + 0.4, 0.2, depth + 0.4, mat(CEILING, { roughness: 1 }), 0, height + 0.1, midZ);
+  const grooveMat = mat(0x1f1e1d, { roughness: 1 });
+  for (let k = 1; k < 4; k++) {
+    box(halfW * 2, 0.012, 0.05, grooveMat, 0, height - 0.006, z0 + (depth * k) / 4);
+    box(0.05, 0.012, depth, grooveMat, -halfW + (halfW * 2 * k) / 4, height - 0.006, midZ);
+  }
+  // 걸레받이: 짙은 회색
+  const skirt = mat(0x3a3836, { roughness: 0.7 });
+  box(halfW * 2, 0.1, 0.03, skirt, 0, 0.05, z1 - 0.015);
+  box(0.03, 0.1, depth, skirt, -halfW + 0.015, 0.05, midZ);
+  box(0.03, 0.1, depth, skirt, halfW - 0.015, 0.05, midZ);
+  box(sideW, 0.1, 0.03, skirt, -(doorHalfW + sideW / 2), 0.05, z0 + 0.015);
+  box(sideW, 0.1, 0.03, skirt, doorHalfW + sideW / 2, 0.05, z0 + 0.015);
+
+  // ── 투명 문: 검은 금속 틀에 큰 유리 두 장 ─────────
+  const door = new THREE.Group();
+  door.position.set(0, 0, z0 - 0.1);
+  group.add(door);
+  const metal = mat(0x222222, { roughness: 0.4, metalness: 0.6 });
+  box(0.06, doorHeight, 0.22, metal, -doorHalfW + 0.03, doorHeight / 2, 0, door);
+  box(0.06, doorHeight, 0.22, metal, doorHalfW - 0.03, doorHeight / 2, 0, door);
+  box(doorHalfW * 2, 0.06, 0.22, metal, 0, doorHeight - 0.03, 0, door);
+  box(0.04, doorHeight - 0.06, 0.08, metal, 0, (doorHeight - 0.06) / 2, 0, door);
+  const glass = noOutline(
+    keep(new THREE.MeshStandardMaterial({ color: 0xd9eef2, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false })),
+  );
+  for (const side of [-1, 1]) {
+    const pane = box(doorHalfW - 0.07, doorHeight - 0.09, 0.02, glass, side * (doorHalfW / 2), (doorHeight - 0.06) / 2, 0, door);
+    pane.renderOrder = 2;
+    // 손잡이: 세로 막대
+    box(0.025, 0.5, 0.025, metal, side * 0.09, 1.05, 0.06, door);
+  }
+  // 문 너머: 화실 쪽의 따뜻한 빛이 비친다
+  const beyond = new THREE.Mesh(
+    keep(new THREE.PlaneGeometry(doorHalfW * 2 + 0.4, doorHeight + 0.3)),
+    noOutline(keep(new THREE.MeshBasicMaterial({ color: 0xf3dcc0, toneMapped: false }))),
+  );
+  beyond.position.set(0, doorHeight / 2, z0 - 0.6);
+  group.add(beyond);
+  box(doorHalfW * 2 + 0.4, 0.02, 0.6, mat(0xd9a56c), 0, 0.001, z0 - 0.4);
+
+  // ── 가운데 낮은 받침 (사진 속 전시대처럼) ──────────
+  const plinthMat = mat(0x2a2624, { roughness: 0.6 });
+  const plinth = new THREE.Group();
+  plinth.position.set(0, 0, midZ + 0.6);
+  group.add(plinth);
+  box(1.3, 0.06, 0.5, plinthMat, 0, 0.46, 0, plinth).castShadow = true;
+  for (const [px, pz] of [[-0.58, -0.18], [0.58, -0.18], [-0.58, 0.18], [0.58, 0.18]]) box(0.05, 0.44, 0.05, plinthMat, px, 0.22, pz, plinth);
+
+  // ── 조명: 어둑한 방에, 벽마다 위에서 그림을 비추는 레일 조명 ──
+  group.add(new THREE.HemisphereLight(0xfff8f0, 0x5a4a3c, 1.0));
+  group.add(new THREE.AmbientLight(0xfff6ec, 0.6));
+  const trackMat = mat(TRACK, { roughness: 0.5, metalness: 0.4 });
+  const lampMat = mat(0x141414, { roughness: 0.4, metalness: 0.5 });
+  const glowTex = keep(radialTexture('rgba(255, 246, 225, 0.95)', 'rgba(255, 246, 225, 0)'));
+  const glowMat = noOutline(keep(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, toneMapped: false })));
+  /** 벽 하나의 레일과 조명 두 개. s0: 그 벽이 시작하는 자리 */
+  const lightWall = (s0: number) => {
+    const a = exhibitWallPoint(s0 + 0.01);
+    const b = exhibitWallPoint(s0 + 7.99);
+    const inset = 0.95;
+    // 레일: 벽에서 조금 떨어진 천장에
+    const rx0 = a.x + a.nx * inset;
+    const rz0 = a.z + a.nz * inset;
+    const rx1 = b.x + b.nx * inset;
+    const rz1 = b.z + b.nz * inset;
+    const len = Math.hypot(rx1 - rx0, rz1 - rz0) - 1.2;
+    const rail = box(a.nx !== 0 ? 0.05 : len, 0.04, a.nx !== 0 ? len : 0.05, trackMat, (rx0 + rx1) / 2, height - 0.04, (rz0 + rz1) / 2);
+    rail.castShadow = false;
+    // 문 벽은 문 양옆만 비춘다
+    const spots = s0 === 16 ? [1.9, 6.1] : [2.2, 5.8];
+    for (const u of spots) {
+      const w = exhibitWallPoint(s0 + u);
+      const lx = w.x + w.nx * inset;
+      const lz = w.z + w.nz * inset;
+      // 조명 몸통: 레일에 매달린 짧은 원통이 벽 쪽으로 기운다
+      const lamp = new THREE.Group();
+      lamp.position.set(lx, height - 0.08, lz);
+      lamp.lookAt(w.x, 1.5, w.z);
+      group.add(lamp);
+      const body = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.055, 0.07, 0.2, 16)), lampMat);
+      body.rotation.x = Math.PI / 2;
+      body.position.z = 0.1;
+      lamp.add(body);
+      const sprite = new THREE.Sprite(glowMat);
+      sprite.scale.setScalar(0.22);
+      sprite.position.set(0, 0, 0.21);
+      lamp.add(sprite);
+      const light = new THREE.SpotLight(0xfff1dc, 16, 6, 0.55, 0.65, 1.6);
+      light.position.set(lx, height - 0.12, lz);
+      light.target.position.set(w.x, 1.45, w.z);
+      group.add(light, light.target);
+    }
+  };
+  for (const s0 of [0, 8, 16, 24]) lightWall(s0);
+
+  // ── 벽 그림 ────────────────────────────────────
+  const wallGroup = new THREE.Group();
+  group.add(wallGroup);
+  const items = new Map<string, { group: THREE.Group; w: number; h: number; trash: { dispose(): void }[] }>();
+  let highlighted: string | null = null;
+  const placeItem = (g: THREE.Group, s: number, y: number, out: number) => {
+    const p = exhibitWallPoint(s);
+    g.position.set(p.x + p.nx * out, y, p.z + p.nz * out);
+    g.rotation.y = p.turn;
+  };
+  const clear = () => {
+    for (const item of items.values()) {
+      wallGroup.remove(item.group);
+      item.trash.forEach((t) => t.dispose());
+    }
+    items.clear();
+  };
+  const buildPicture = ({ picture, image }: WallPictureView) => {
+    const { w, h } = exhibitPictureSize(image.aspect, picture.size);
+    const g = new THREE.Group();
+    g.userData.wallId = picture.id;
+    g.userData.s = picture.z;
+    const trash: { dispose(): void }[] = [];
+    const part = (geometry: THREE.BufferGeometry, material: THREE.Material, z: number, shadow = true) => {
+      trash.push(geometry);
+      const m = new THREE.Mesh(geometry, material);
+      m.position.z = z;
+      m.castShadow = shadow;
+      m.receiveShadow = true;
+      g.add(m);
+      return m;
+    };
+    const black = picture.frame === 'gallery-black';
+    const outerW = w + (EXHIBIT_MAT + EXHIBIT_FRAME) * 2;
+    const outerH = h + (EXHIBIT_MAT + EXHIBIT_FRAME) * 2;
+    // 얇은 테두리, 넓은 흰 여백(매트), 그림
+    part(roundedBox(outerW, outerH, 0.045, 0.003), mat(black ? BLACK_FRAME : WHITE_FRAME, { roughness: 0.5 }), 0.0225);
+    part(roundedBox(w + EXHIBIT_MAT * 2, h + EXHIBIT_MAT * 2, 0.047, 0.002), mat(MAT, { roughness: 0.9 }), 0.024);
+    const canvasMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: image.texture, roughness: 1 });
+    trash.push(canvasMat);
+    part(new THREE.PlaneGeometry(w, h), canvasMat, 0.0485, false);
+    const p = clampOnExhibitWall(picture.z, picture.y, w, h);
+    g.userData.s = p.z;
+    placeItem(g, p.z, p.y, 0);
+    wallGroup.add(g);
+    items.set(picture.id, { group: g, w, h, trash });
+  };
+
+  const insetBox: Box3D = { minX: -halfW + 0.3, maxX: halfW - 0.3, minY: 0.35, maxY: height - 0.3, minZ: z0 + 0.3, maxZ: z1 - 0.3 };
+  return {
+    group,
+    bounds: { minX: -halfW + 0.45, maxX: halfW - 0.45, minZ: z0 + 0.45, maxZ: z1 - 0.45 },
+    obstacles: [
+      { x: -0.4, z: midZ + 0.6, r: 0.45 },
+      { x: 0.4, z: midZ + 0.6, r: 0.45 },
+    ],
+    cameraBox: insetBox,
+    entry: { x: 0, z: z0 + 2.6 },
+    doorSpot: new THREE.Vector3(0, doorHeight + 0.35, z0 + 0.15),
+    hangSpot: new THREE.Vector3(0, 0.8, midZ + 0.6),
+    door,
+    setWallPictures(views) {
+      clear();
+      views.forEach(buildPicture);
+      if (highlighted && !items.has(highlighted)) highlighted = null;
+      if (highlighted) this.highlightWallPicture(highlighted);
+    },
+    moveWallPicture(id, s, y) {
+      const item = items.get(id);
+      if (!item) return null;
+      const p = clampOnExhibitWall(s, y, item.w, item.h);
+      item.group.userData.s = p.z;
+      placeItem(item.group, p.z, p.y, id === highlighted ? 0.04 : 0);
+      return p;
+    },
+    wallPictureRect(id) {
+      const item = items.get(id);
+      return item ? { z: item.group.userData.s as number, y: item.group.position.y, w: item.w, h: item.h } : null;
+    },
+    wallPictureAt(raycaster) {
+      const hit = raycaster.intersectObject(wallGroup, true)[0];
+      let object: THREE.Object3D | null = hit?.object ?? null;
+      while (object && object.userData.wallId === undefined) object = object.parent;
+      return object ? (object.userData.wallId as string) : null;
+    },
+    highlightWallPicture(id) {
+      if (id !== null && !items.has(id)) return;
+      for (const [key, item] of items) placeItem(item.group, item.group.userData.s as number, item.group.position.y, key === id ? 0.04 : 0);
+      highlighted = id;
+    },
+    wallPointOf(ray) {
+      return exhibitWallPointOfRay(ray.origin, ray.direction);
+    },
+    wallPictureAnchor(id) {
+      const item = items.get(id);
+      if (!item) return null;
+      const s = item.group.userData.s as number;
+      const p = exhibitWallPoint(s);
+      return new THREE.Vector3(p.x + p.nx * 0.12, item.group.position.y + item.h / 2 + EXHIBIT_MAT + 0.25, p.z + p.nz * 0.12);
+    },
+    dispose() {
+      clear();
+      disposables.forEach((d) => d.dispose());
+    },
+  };
+}

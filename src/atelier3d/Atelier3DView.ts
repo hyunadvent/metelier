@@ -34,6 +34,8 @@ import {
   type WallPictureSizeKind,
 } from './decor';
 import { WallImageCache } from './wallImages';
+import { buildExhibition, type ExhibitionRoom } from './exhibition';
+import { exhibitPictureSize, findExhibitSpot } from './exhibitWall';
 import { Stardust } from './Stardust';
 import { grantPaintBuff, paintBuffLeft, teaBuffReached } from '../app/paintBuff';
 import { loadEaselPicture } from './easelPicture';
@@ -139,6 +141,12 @@ function newWallId(): string {
   return 'w' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
 }
 
+/** 지금 있는 방: 화실, 전시관 */
+export type RoomArea = 'atelier' | 'exhibit';
+
+/** 전시관에서만 보이는 표시 */
+const EXHIBIT_SPOTS = new Set<Hotspot3DId>(['exhibit-back', 'exhibit-hang']);
+
 export interface Atelier3DEvents {
   /** 자리를 잡고 하는 활동이 바뀌었을 때. 일어나면 null. */
   onActivityChange(activity: Activity | null): void;
@@ -172,8 +180,12 @@ export interface Atelier3DEvents {
   onPropSelect?(id: string | null): void;
   /** 벽에 건 그림을 고르거나(눌렀거나 옮겼을 때) 고른 것을 풀었을 때 */
   onWallPictureSelect(id: string | null): void;
-  /** 벽 그림이 바뀌었을 때 (걸기, 옮기기, 치우기). 저장은 받는 쪽이 한다. */
-  onWallChange(wall: WallPicture[]): void;
+  /** 벽 그림이 바뀌었을 때 (걸기, 옮기기, 치우기). area: 화실 그림 벽인가 전시관인가. 저장은 받는 쪽이 한다. */
+  onWallChange(wall: WallPicture[], area: RoomArea): void;
+  /** 화실의 전시관 문을 눌렀을 때 (열려 있으면 받는 쪽이 enterExhibit 을 부른다) */
+  onExhibitDoor?(): void;
+  /** 화실과 전시관 사이를 오갔을 때 */
+  onAreaChange?(area: RoomArea): void;
   /** 캐릭터가 걷기 시작했을 때 (바닥을 누름, 키보드, 다른 활동으로 가기). 하던 꾸미기를 마친다. */
   onCharacterMove(): void;
   /** 둘러보기, 확대·축소, 점프를 했을 때 (안내 문구를 지우는 데 쓴다). 자주 불리므로 받는 쪽은 가볍게 처리한다. */
@@ -271,7 +283,31 @@ export class Atelier3DView {
   private readonly stickKnob = document.createElement('div');
   /** 벽 그림을 끌고 있는 중. offset 은 누른 곳과 그림 가운데의 차이 */
   private pictureDrag: { pointer: number; id: string; x: number; y: number; moved: boolean; offset: { z: number; y: number } } | null = null;
-  private wall: WallPicture[];
+  /** 화실 그림 벽의 그림과 전시관의 그림 */
+  private atelierWall: WallPicture[] = [];
+  private exhibitWall: WallPicture[] = [];
+  /** 지금 전시관에 있는가 */
+  private inExhibit = false;
+  private readonly exhibition: ExhibitionRoom;
+  /** 지금 방의 벽 그림 (화실이면 그림 벽, 전시관이면 전시관 벽) */
+  private get wall(): WallPicture[] {
+    return this.inExhibit ? this.exhibitWall : this.atelierWall;
+  }
+  private set wall(list: WallPicture[]) {
+    if (this.inExhibit) this.exhibitWall = list;
+    else this.atelierWall = list;
+  }
+  private get area(): RoomArea {
+    return this.inExhibit ? 'exhibit' : 'atelier';
+  }
+  /** 지금 방에서 걸을 수 있는 곳과 카메라가 머물 곳 */
+  private get walkArea(): AtelierRoom | ExhibitionRoom {
+    return this.inExhibit ? this.exhibition : this.room;
+  }
+  /** 지금 방의 그림 벽 */
+  private get pictureWall(): Pick<AtelierRoom, 'setWallPictures' | 'moveWallPicture' | 'wallPictureRect' | 'wallPictureAt' | 'highlightWallPicture'> {
+    return this.inExhibit ? this.exhibition : this.room;
+  }
   /** 옮긴 물건들의 자리 (decor.props) */
   /** 옮긴 물건들의 자리 (열쇠는 물건 이름이나 복사본 "crate--k3f9a") */
   private props: Partial<Record<string, PropPlace>> = {};
@@ -318,14 +354,18 @@ export class Atelier3DView {
 
     const decor = loadDecor();
     this.room = buildAtelierRoom(decor);
+    this.exhibition = buildExhibition();
+    this.exhibition.group.visible = false;
     // 그림자는 매 프레임이 아니라 무언가 움직였을 때만 다시 그린다 (흐린 그림자 계산이 무겁다)
     this.renderer.shadowMap.autoUpdate = false;
-    this.wall = decor.wall;
+    this.atelierWall = decor.wall;
+    this.exhibitWall = decor.exhibit ?? [];
     this.props = { ...(decor.props ?? {}) };
     this.applyStacking();
-    void this.rebuildWall();
+    void this.rebuildWall('atelier');
+    void this.rebuildWall('exhibit');
     void this.refreshEasel();
-    this.scene.add(this.room.group, this.character.group, this.stardust.points);
+    this.scene.add(this.room.group, this.exhibition.group, this.character.group, this.stardust.points);
 
     const canvas = this.renderer.domElement;
     canvas.style.display = 'block';
@@ -341,7 +381,11 @@ export class Atelier3DView {
     this.stickBase.appendChild(this.stickKnob);
     this.stickBase.style.display = 'none';
     host.appendChild(this.stickBase);
-    for (const hotspot of this.room.hotspots) {
+    const exhibitSpots: Hotspot3D[] = [
+      { id: 'exhibit-back', label: '화실로 돌아가기', icon: '🚪', position: this.exhibition.doorSpot, available: true },
+      { id: 'exhibit-hang', label: '완성한 그림 걸기', icon: '🖼️', position: this.exhibition.hangSpot, available: true },
+    ];
+    for (const hotspot of [...this.room.hotspots, ...exhibitSpots]) {
       const el = document.createElement('button');
       el.className = 'atelier3d__spot';
       el.textContent = hotspot.icon;
@@ -440,9 +484,12 @@ export class Atelier3DView {
     }
     for (const slot of Object.keys(decor.plants) as PlantSlot[]) this.room.setPlant(slot, decor.plants[slot]);
     this.shadowDirty = true;
-    this.wall = decor.wall;
+    this.atelierWall = decor.wall;
+    this.exhibitWall = decor.exhibit ?? [];
+    this.room.setExhibitOpen(decor.unlocks?.includes('exhibition') ?? false);
     if (this.wallSelection && !this.wall.some((p) => p.id === this.wallSelection)) this.selectWallPicture(null);
-    void this.rebuildWall();
+    void this.rebuildWall('atelier');
+    void this.rebuildWall('exhibit');
     void this.refreshEasel();
   }
 
@@ -455,23 +502,24 @@ export class Atelier3DView {
   // ── 그림 벽 ────────────────────────────────────
 
   /** 벽 그림들의 그림을 불러와 다시 건다. 작품집에서 지워진 그림은 걸지 않는다. */
-  private async rebuildWall(): Promise<void> {
-    const wall = this.wall;
+  private async rebuildWall(area: RoomArea = this.area): Promise<void> {
+    const listOf = () => (area === 'exhibit' ? this.exhibitWall : this.atelierWall);
+    const wall = listOf();
     const images = await Promise.all(wall.map((p) => this.wallImages.get(p.paintingId)));
-    if (this.destroyed || wall !== this.wall) return;
+    if (this.destroyed || wall !== listOf()) return;
     const views: WallPictureView[] = [];
     wall.forEach((picture, i) => {
       const image = images[i];
       if (image) views.push({ picture, image });
     });
-    this.room.setWallPictures(views);
+    (area === 'exhibit' ? this.exhibition : this.room).setWallPictures(views);
     this.shadowDirty = true;
   }
 
   /** 마지막으로 칠한 그림을 이젤의 캔버스에 올린다. 그림 벽에 건 그림은 올리지 않는다. 없으면 빈 캔버스. */
   async refreshEasel(): Promise<void> {
     const request = ++this.easelRequest;
-    const hung = new Set(this.wall.map((p) => p.paintingId));
+    const hung = new Set([...this.atelierWall, ...this.exhibitWall].map((p) => p.paintingId));
     const picture = await loadEaselPicture(hung).catch((e: unknown) => {
       console.warn('이젤 그림을 만들지 못했습니다.', e);
       return null;
@@ -488,7 +536,6 @@ export class Atelier3DView {
     this.events.onEaselPicture(this.easelPaintingId);
   }
 
-  /** 그림 벽 쪽으로 걸어가서 벽을 바라본다. */
   /**
    * 지금 화실 모습을 사진(JPEG)으로 찍는다. 3D 장면만 찍으므로 액션 아이콘·메뉴·프로필·안내(HTML)는 들어가지 않는다.
    * 고른 물건이나 벽 그림의 표시는 풀고 찍는다. 긴 변이 maxSide 를 넘으면 줄인다.
@@ -509,6 +556,7 @@ export class Atelier3DView {
     return new Promise((resolve) => out.toBlob((b) => resolve(b), 'image/jpeg', 0.9));
   }
 
+  /** 그림 벽 쪽으로 걸어가서 벽을 바라본다. */
   focusGalleryWall(): void {
     const spot = this.room.hotspots.find((h) => h.id === 'gallery-wall')!;
     const z = Math.min(this.room.bounds.maxZ - 0.5, Math.max(-0.6, this.activity ? spot.position.z : this.position.z));
@@ -525,6 +573,62 @@ export class Atelier3DView {
     return this.wall.find((p) => p.paintingId === paintingId)?.id ?? null;
   }
 
+  /** 이 완성작이 화실 벽이나 전시관 어디엔가 걸려 있는가 */
+  isHungAnywhere(paintingId: string): boolean {
+    return [...this.atelierWall, ...this.exhibitWall].some((p) => p.paintingId === paintingId);
+  }
+
+  /** 화실과 전시관에 건 모든 그림 */
+  get hungPaintings(): Set<string> {
+    return new Set([...this.atelierWall, ...this.exhibitWall].map((p) => p.paintingId));
+  }
+
+  /** 지금 전시관에 있는가 */
+  get inExhibition(): boolean {
+    return this.inExhibit;
+  }
+
+  /** 전시관을 열었는지 화실의 문에 보여 준다 */
+  setExhibitOpen(open: boolean): void {
+    this.room.setExhibitOpen(open);
+  }
+
+  /** 투명 문을 지나 전시관으로 간다. 문 안쪽에 서서 방 안을 바라본다. */
+  enterExhibit(): void {
+    if (this.inExhibit) return;
+    this.finishWallEditing();
+    if (this.activity) this.standUp();
+    this.inExhibit = true;
+    this.switchRoom(this.exhibition.entry, 0);
+  }
+
+  /** 전시관에서 화실로 돌아온다. 전시관 문 앞에 서서 방 안쪽을 바라본다. */
+  leaveExhibit(): void {
+    if (!this.inExhibit) return;
+    this.finishWallEditing();
+    this.inExhibit = false;
+    this.switchRoom(this.room.exhibitDoorFront, Math.PI);
+  }
+
+  private switchRoom(stand: Ground, heading: number): void {
+    this.room.group.visible = !this.inExhibit;
+    this.exhibition.group.visible = this.inExhibit;
+    this.target = null;
+    this.onArrive = null;
+    this.wait = null;
+    this.wallFocusZ = null;
+    this.position = { ...stand };
+    this.heading = heading;
+    // 카메라는 캐릭터 뒤에서 바라보는 쪽을 본다
+    this.azimuth = heading + Math.PI;
+    this.cameraGoal = null;
+    this.cameraBefore = null;
+    this.character.setPose('idle');
+    this.shadowDirty = true;
+    this.placeCamera(1);
+    this.events.onAreaChange?.(this.area);
+  }
+
   get wallCount(): number {
     return this.wall.length;
   }
@@ -536,19 +640,29 @@ export class Atelier3DView {
   async addWallPicture(paintingId: string): Promise<string | null> {
     const existing = this.wallPictureOf(paintingId);
     if (existing) return existing;
+    // 같은 작품은 화실 벽과 전시관을 통틀어 한 곳에만 건다
+    if (this.isHungAnywhere(paintingId)) return null;
     if (this.wall.length >= MAX_WALL_PICTURES) return null;
+    const area = this.area;
     const image = await this.wallImages.get(paintingId);
-    if (!image || this.destroyed) return null;
-    const { w, h } = wallPictureSize(image.aspect);
-    const rects = this.wall.map((p) => this.room.wallPictureRect(p.id)).filter((r) => r !== null);
-    // 눈높이에 건다. 좌우 자리는 화면 가운데가 가리키는 곳
-    // 벽 앞으로 가는 중이면 캐릭터가 설 자리의 앞, 아니면 화면 가운데가 가리키는 곳
-    const aim = { z: this.wallFocusZ ?? this.wallPointAt(0, 0)?.z ?? this.position.z, y: 1.95 };
-    const spot = findFreeSpot(rects, w, h, aim);
-    const picture: WallPicture = { id: newWallId(), paintingId, frame: 'wood', z: spot.z, y: spot.y };
+    if (!image || this.destroyed || area !== this.area) return null;
+    const rects = this.wall.map((p) => this.pictureWall.wallPictureRect(p.id)).filter((r) => r !== null);
+    let picture: WallPicture;
+    if (area === 'exhibit') {
+      // 전시관: 화면 가운데가 가리키는 벽의 눈높이에, 전시 흰 액자로 건다
+      const { w, h } = exhibitPictureSize(image.aspect);
+      const spot = findExhibitSpot(rects, w, h, { z: this.wallPointAt(0, 0)?.z ?? 4, y: 1.6 });
+      picture = { id: newWallId(), paintingId, frame: 'gallery-white', z: spot.z, y: spot.y };
+    } else {
+      const { w, h } = wallPictureSize(image.aspect);
+      // 눈높이에 건다. 벽 앞으로 가는 중이면 캐릭터가 설 자리의 앞, 아니면 화면 가운데가 가리키는 곳
+      const aim = { z: this.wallFocusZ ?? this.wallPointAt(0, 0)?.z ?? this.position.z, y: 1.95 };
+      const spot = findFreeSpot(rects, w, h, aim);
+      picture = { id: newWallId(), paintingId, frame: 'wood', z: spot.z, y: spot.y };
+    }
     this.wall = [...this.wall, picture];
     await this.rebuildWall();
-    this.events.onWallChange(this.wall);
+    this.events.onWallChange(this.wall, this.area);
     void this.refreshEasel();
     return picture.id;
   }
@@ -558,18 +672,18 @@ export class Atelier3DView {
     const current = this.wall.find((p) => p.id === id);
     if (!current || current.frame === frame) return;
     // 끌어서 옮긴 직후라면 방에 있는 자리가 가장 새 자리다
-    const rect = this.room.wallPictureRect(id);
+    const rect = this.pictureWall.wallPictureRect(id);
     this.wall = this.wall.map((p) => (p.id === id ? { ...p, frame, ...(rect ? { z: rect.z, y: rect.y } : {}) } : p));
-    this.events.onWallChange(this.wall);
+    this.events.onWallChange(this.wall, this.area);
     await this.rebuildWall();
-    if (this.wallSelection === id) this.room.highlightWallPicture(id);
+    if (this.wallSelection === id) this.pictureWall.highlightWallPicture(id);
   }
 
   /** 벽에 건 그림의 크기를 바꾼다. 가운데 자리는 그대로 두고, 벽 밖으로 나가면 안으로 들인다. */
   async setWallPictureSize(id: string, size: WallPictureSizeKind): Promise<void> {
     const current = this.wall.find((p) => p.id === id);
     if (!current || (current.size ?? 'medium') === size) return;
-    const rect = this.room.wallPictureRect(id);
+    const rect = this.pictureWall.wallPictureRect(id);
     this.wall = this.wall.map((p) => {
       if (p.id !== id) return p;
       const { size: _old, ...rest } = p;
@@ -578,17 +692,17 @@ export class Atelier3DView {
     });
     await this.rebuildWall();
     // 벽 밖으로 나가지 않게 고친 자리를 저장한다
-    const fixed = this.room.wallPictureRect(id);
+    const fixed = this.pictureWall.wallPictureRect(id);
     if (fixed) this.wall = this.wall.map((p) => (p.id === id ? { ...p, z: fixed.z, y: fixed.y } : p));
-    this.events.onWallChange(this.wall);
-    if (this.wallSelection === id) this.room.highlightWallPicture(id);
+    this.events.onWallChange(this.wall, this.area);
+    if (this.wallSelection === id) this.pictureWall.highlightWallPicture(id);
   }
 
   removeWallPicture(id: string): void {
     this.wall = this.wall.filter((p) => p.id !== id);
     if (this.wallSelection === id) this.selectWallPicture(null);
     void this.rebuildWall();
-    this.events.onWallChange(this.wall);
+    this.events.onWallChange(this.wall, this.area);
     void this.refreshEasel();
   }
 
@@ -610,13 +724,14 @@ export class Atelier3DView {
   selectWallPicture(id: string | null): void {
     if (this.wallSelection !== id) this.setWallRemoveArmed(false);
     this.wallSelection = id;
-    this.room.highlightWallPicture(id);
+    this.pictureWall.highlightWallPicture(id);
     this.shadowDirty = true;
   }
 
   /** 화면 위의 점(-1~1 정규 좌표)이 가리키는 그림 벽 위의 자리. 벽 쪽을 보고 있지 않으면 null. */
   private wallPointAt(ndcX: number, ndcY: number): { z: number; y: number } | null {
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    if (this.inExhibit) return this.exhibition.wallPointOf(this.raycaster.ray);
     const { origin, direction } = this.raycaster.ray;
     if (direction.x > -1e-4) return null;
     const t = (this.room.galleryWallX + 0.03 - origin.x) / direction.x;
@@ -641,6 +756,7 @@ export class Atelier3DView {
 
   /** 화면의 한 점이 이젤의 캔버스 위인가 (캐릭터에 가려진 곳은 빼고) */
   private isBoardAt(clientX: number, clientY: number): boolean {
+    if (this.inExhibit) return false;
     const ndc = this.toNdc(clientX, clientY);
     this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), this.camera);
     const board = this.raycaster.intersectObject(this.room.board, true)[0];
@@ -652,6 +768,7 @@ export class Atelier3DView {
   /** 화면의 한 점 아래에 있는 벽 그림 */
   /** 화면의 한 점 아래에 있는 옮길 수 있는 물건 (캐릭터에 가려진 것은 빼고) */
   private propUnder(clientX: number, clientY: number): string | null {
+    if (this.inExhibit) return null;
     const ndc = this.toNdc(clientX, clientY);
     this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), this.camera);
     // 치운 물건은 고를 수 없다
@@ -993,7 +1110,14 @@ export class Atelier3DView {
   private wallPictureUnder(clientX: number, clientY: number): string | null {
     const ndc = this.toNdc(clientX, clientY);
     this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), this.camera);
-    return this.room.wallPictureAt(this.raycaster);
+    return this.pictureWall.wallPictureAt(this.raycaster);
+  }
+
+  /** 화면의 한 점이 투명 문 위인가 (화실에서는 전시관 문, 전시관에서는 화실로 가는 문) */
+  private isDoorAt(clientX: number, clientY: number): boolean {
+    const ndc = this.toNdc(clientX, clientY);
+    this.raycaster.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), this.camera);
+    return this.raycaster.intersectObject(this.inExhibit ? this.exhibition.door : this.room.exhibitDoor, true).length > 0;
   }
 
   destroy(): void {
@@ -1114,6 +1238,17 @@ export class Atelier3DView {
       case 'camera':
         this.events.onCamera();
         break;
+      case 'exhibit-door':
+        this.selectProp(null);
+        this.events.onExhibitDoor?.();
+        break;
+      case 'exhibit-back':
+        this.leaveExhibit();
+        break;
+      case 'exhibit-hang':
+        if (this.events.canUseGalleryWall?.() === false) break;
+        this.events.onGalleryWall();
+        break;
       case 'palette':
         this.events.onPaletteSpot?.();
         break;
@@ -1206,7 +1341,7 @@ export class Atelier3DView {
     }
     // 벽 그림을 누르면 둘러보기 대신 그림을 끈다
     const picture = this.wallPictureUnder(e.clientX, e.clientY);
-    const rect = picture ? this.room.wallPictureRect(picture) : null;
+    const rect = picture ? this.pictureWall.wallPictureRect(picture) : null;
     const point = rect ? this.wallPointAt(this.toNdc(e.clientX, e.clientY).x, this.toNdc(e.clientX, e.clientY).y) : null;
     if (picture && rect && point) {
       this.pictureDrag = { pointer: e.pointerId, id: picture, x: e.clientX, y: e.clientY, moved: false, offset: { z: point.z - rect.z, y: point.y - rect.y } };
@@ -1353,7 +1488,7 @@ export class Atelier3DView {
       const ndc = this.toNdc(e.clientX, e.clientY);
       const point = this.wallPointAt(ndc.x, ndc.y);
       if (point) {
-        this.room.moveWallPicture(p.id, point.z - p.offset.z, point.y - p.offset.y);
+        this.pictureWall.moveWallPicture(p.id, point.z - p.offset.z, point.y - p.offset.y);
         this.shadowDirty = true;
       }
       return;
@@ -1390,10 +1525,10 @@ export class Atelier3DView {
       this.pictureDrag = null;
       if (p.moved) {
         this.setWallRemoveArmed(false);
-        const rect = this.room.wallPictureRect(p.id);
+        const rect = this.pictureWall.wallPictureRect(p.id);
         if (rect) {
           this.wall = this.wall.map((w) => (w.id === p.id ? { ...w, z: rect.z, y: rect.y } : w));
-          this.events.onWallChange(this.wall);
+          this.events.onWallChange(this.wall, this.area);
         }
       } else {
         // 고른 그림을 다시 톡 누르면 고르기를 푼다
@@ -1449,6 +1584,13 @@ export class Atelier3DView {
       this.tryJump();
       return;
     }
+    // 투명 문을 누르면: 화실에서는 전시관으로(열려 있으면), 전시관에서는 화실로
+    if (this.isDoorAt(e.clientX, e.clientY)) {
+      this.selectProp(null);
+      if (this.inExhibit) this.leaveExhibit();
+      else this.events.onExhibitDoor?.();
+      return;
+    }
     // 물건을 톡 누르면 고른다 (고른 물건을 누르면 끌기 쪽에서 돌린다). 로그인해야 고를 수 있다.
     const prop = this.movablePropAt(clientX, clientY, held);
     if (prop) {
@@ -1460,7 +1602,7 @@ export class Atelier3DView {
     if (touch) return;
     const ground = this.groundAt(e.clientX, e.clientY);
     if (ground) {
-      this.walkTo(clampDestination(ground, this.room));
+      this.walkTo(clampDestination(ground, this.walkArea));
       this.events.onControl?.('walk');
     }
   }
@@ -1477,10 +1619,10 @@ export class Atelier3DView {
     if (this.pictureDrag?.moved) {
       // 끌던 그림은 마지막 자리에 둔다
       const id = this.pictureDrag.id;
-      const rect = this.room.wallPictureRect(id);
+      const rect = this.pictureWall.wallPictureRect(id);
       if (rect) {
         this.wall = this.wall.map((w) => (w.id === id ? { ...w, z: rect.z, y: rect.y } : w));
-        this.events.onWallChange(this.wall);
+        this.events.onWallChange(this.wall, this.area);
       }
     }
     this.pictureDrag = null;
@@ -1572,7 +1714,7 @@ export class Atelier3DView {
     const focusZ = seat ? seat.z : this.position.z;
     this.lookAt.lerp(new THREE.Vector3(focusX, feetY + 0.9, focusZ), blend);
     // 카메라는 항상 방 안에 둔다: 벽이나 천장에 닿으면 그만큼 캐릭터 쪽으로 당긴다.
-    const box = this.room.cameraBox;
+    const box = this.walkArea.cameraBox;
     this.lookAt.x = Math.min(box.maxX, Math.max(box.minX, this.lookAt.x));
     this.lookAt.z = Math.min(box.maxZ, Math.max(box.minZ, this.lookAt.z));
     const sinPolar = Math.sin(this.polar);
@@ -1598,7 +1740,7 @@ export class Atelier3DView {
     const g = this.character.group;
     g.updateMatrixWorld(true);
     this.character.headPosition(this.eye);
-    const box = this.room.cameraBox;
+    const box = this.walkArea.cameraBox;
     this.eye.x = Math.min(box.maxX, Math.max(box.minX, this.eye.x));
     this.eye.z = Math.min(box.maxZ, Math.max(box.minZ, this.eye.z));
     this.camera.position.copy(this.eye);
@@ -1626,12 +1768,12 @@ export class Atelier3DView {
       this.wallFocusZ = null;
       const step = WALK_SPEED * keyDir.speed * dt;
       const wanted = { x: this.position.x + keyDir.x * step, z: this.position.z + keyDir.z * step };
-      this.position = clampDestination(wanted, this.room);
+      this.position = clampDestination(wanted, this.walkArea);
       this.heading = Math.atan2(keyDir.x, keyDir.z);
       this.character.setPoseIfChanged('walk');
     } else if (this.target) {
       const before = this.position;
-      const { position, arrived } = stepToward(before, this.target, WALK_SPEED * dt, this.room);
+      const { position, arrived } = stepToward(before, this.target, WALK_SPEED * dt, this.walkArea);
       const progress = Math.hypot(position.x - before.x, position.z - before.z);
       if (progress > 1e-4) this.heading = Math.atan2(position.x - before.x, position.z - before.z);
       // 가구에 막혀 거의 나아가지 못하면 그만 걷는다.
@@ -1749,9 +1891,10 @@ export class Atelier3DView {
     }
     let wallRemove = 'none';
     const wallId = this.wallSelection;
-    const rect = wallId && !this.pictureDrag?.moved ? this.room.wallPictureRect(wallId) : null;
+    const rect = wallId && !this.pictureDrag?.moved ? this.pictureWall.wallPictureRect(wallId) : null;
     if (rect) {
-      const q = new THREE.Vector3(this.room.galleryWallX + 0.1, rect.y + rect.h / 2 + 0.2, rect.z).project(this.camera);
+      const anchor = this.inExhibit ? this.exhibition.wallPictureAnchor(wallId!) : new THREE.Vector3(this.room.galleryWallX + 0.1, rect.y + rect.h / 2 + 0.2, rect.z);
+      const q = (anchor ?? new THREE.Vector3(0, -100, 0)).project(this.camera);
       if (q.z <= 1) {
         const x = Math.min(width - 32, Math.max(32, (q.x * 0.5 + 0.5) * width));
         const y = Math.min(height - 32, Math.max(72, (-q.y * 0.5 + 0.5) * height));
@@ -1820,7 +1963,7 @@ export class Atelier3DView {
       const g = this.room.propObjects.find((o) => o.userData.propId === key);
       let transform = 'none';
       // 위에 물건을 올려 둔 의자·방석에는 앉지 않는다
-      const busy = key === this.restProp || key === this.selectedProp || !g?.visible || (canSitOnProp(key) && this.hasChildren(key));
+      const busy = this.inExhibit || key === this.restProp || key === this.selectedProp || !g?.visible || (canSitOnProp(key) && this.hasChildren(key));
       if (g && !busy) {
         const p = new THREE.Vector3(g.position.x, spot.top + 0.28, g.position.z).project(this.camera);
         if (p.z <= 1) transform = `translate(${Math.round((p.x * 0.5 + 0.5) * width)}px, ${Math.round((-p.y * 0.5 + 0.5) * height)}px) translate(-50%, -50%)`;
@@ -1847,6 +1990,9 @@ export class Atelier3DView {
       // 지금 앉아 있는 자리의 표시는 숨긴다.
       const hidden =
         p.z > 1 ||
+        // 지금 있는 방의 표시만 보인다
+        EXHIBIT_SPOTS.has(hotspot.id) !== this.inExhibit ||
+        (hotspot.id === 'exhibit-hang' && this.wallSelection !== null) ||
         (this.activity !== null && hotspot.id === ACTIVITY_SPOT[this.activity]) ||
         (hotspot.id === 'gallery-wall' && this.wallSelection !== null) ||
         (this.selectedProp !== null && SPOT_PROP[hotspot.id] === this.selectedProp) ||

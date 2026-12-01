@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Atelier3DView } from './Atelier3DView';
-import { WALL_SIZE_INFO, WALL_SIZE_KINDS, type WallPictureSizeKind, FRAME_INFO, FRAME_KINDS, loadDecor, MAX_WALL_PICTURES, PLANT_INFO, PLANT_KINDS, saveDecor, type PlantKind, type PlantSlot } from './decor';
+import { Atelier3DView, type RoomArea } from './Atelier3DView';
+import { WALL_SIZE_INFO, WALL_SIZE_KINDS, type WallPictureSizeKind, ATELIER_FRAMES, EXHIBIT_FRAMES, FRAME_INFO, FRAME_KINDS, loadDecor, MAX_WALL_PICTURES, PLANT_INFO, PLANT_KINDS, saveDecor, type PlantKind, type PlantSlot } from './decor';
 import { WallPicker } from './WallPicker';
 import { LoginNudge, UserButton } from '../auth/UserButton';
 import { onRemoteApplied } from '../storage/changes';
@@ -18,6 +18,8 @@ import { BUILTIN_PAINTINGS } from '../coloring/builtinPaintings';
 import { ConfirmDialog } from '../coloring/dialogs';
 import { AtelierMenu } from './AtelierMenu';
 import { ScreenshotDialog } from './ScreenshotDialog';
+import { useCompleted } from '../progress/useCompleted';
+import { summarizePoints, UNLOCK_COST } from '../progress/points';
 import { FURNITURE_IDS, FurnitureDialog } from './FurnitureDialog';
 import type { PropKind } from './decor';
 import '../atelier/atelier.css';
@@ -72,6 +74,38 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     if (auth.loading) setToast('로그인을 확인하는 중이에요. 잠시 뒤에 다시 눌러 주세요');
     else auth.openLogin(reason);
     return true;
+  };
+  /** 지금 있는 방 (화실, 전시관) */
+  const [area, setArea] = useState<RoomArea>('atelier');
+  // 색칠 포인트: 완성한 그림에서 얻고, 전시관을 열 때 쓴다 (progress/points.ts)
+  const completed = useCompleted();
+  const points = summarizePoints(completed ?? [], decor.unlocks).points;
+  /** 포인트로 전시관을 열지 묻는 중 */
+  const [askUnlock, setAskUnlock] = useState(false);
+  const exhibitOpen = decor.unlocks?.includes('exhibition') ?? false;
+  /** 화실의 전시관 문을 눌렀을 때: 열려 있으면 들어가고, 아니면 포인트로 열지 묻는다 */
+  const exhibitDoorRef = useRef<() => void>(() => {});
+  exhibitDoorRef.current = () => {
+    const view = viewRef.current;
+    if (!view) return;
+    if (exhibitOpen) {
+      view.enterExhibit();
+      return;
+    }
+    if (needLoginRef.current(`전시관은 로그인한 뒤 색칠 포인트 ${UNLOCK_COST.exhibition}점으로 열 수 있어요.`)) return;
+    if (points >= UNLOCK_COST.exhibition) setAskUnlock(true);
+    else setToast(`🔒 색칠 포인트 ${UNLOCK_COST.exhibition}점을 모아 전시관을 열어 보세요 (지금 ${points}점)`);
+  };
+  const unlockExhibit = () => {
+    setAskUnlock(false);
+    setDecor((previous) => {
+      const next = { ...previous, unlocks: [...new Set([...(previous.unlocks ?? []), 'exhibition' as const])] };
+      saveDecor(next);
+      return next;
+    });
+    viewRef.current?.setExhibitOpen(true);
+    viewRef.current?.enterExhibit();
+    setToast('🏛️ 전시관이 열렸어요! 가운데의 🖼️ 를 눌러 완성한 그림을 걸어 보세요');
   };
   /** 안내 문구에서 이미 해 본 조작. 로그인하지 않았으면 접속할 때마다 처음부터 보여 준다. */
   const [hintsDone, markHint] = useHintsDone();
@@ -141,12 +175,19 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
             setWallPickerOpen(false);
             setPaletteOpen(false);
           },
-          onWallChange: (wall) =>
+          onWallChange: (wall, where) =>
             setDecor((previous) => {
-              const next = { ...previous, wall };
+              const next = where === 'exhibit' ? { ...previous, exhibit: wall } : { ...previous, wall };
+              if (where === 'exhibit' && wall.length === 0) delete next.exhibit;
               saveDecor(next);
               return next;
             }),
+          onExhibitDoor: () => exhibitDoorRef.current(),
+          onAreaChange: (next) => {
+            setArea(next);
+            setWallPickerOpen(false);
+            setWallSelected(null);
+          },
           onPlantSpot: setPlantSlot,
           onUnavailable: (hotspot) => setToast(`"${hotspot.label}"는 곧 만나요`),
         },
@@ -240,10 +281,15 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     setWallSelected(null);
   };
 
+  /** 지금 방의 벽 그림 (화실 그림 벽, 전시관 벽) */
+  const activeWall = area === 'exhibit' ? (decor.exhibit ?? []) : decor.wall;
+  /** 화실과 전시관에 건 모든 그림 (같은 작품은 한 곳에만 건다) */
+  const hungAll = new Set([...decor.wall, ...(decor.exhibit ?? [])].map((p) => p.paintingId));
   /** 고른 벽 그림의 액자 */
-  const selectedFrame = decor.wall.find((p) => p.id === wallSelected)?.frame ?? 'wood';
+  const selectedFrame = activeWall.find((p) => p.id === wallSelected)?.frame ?? (area === 'exhibit' ? 'gallery-white' : 'wood');
+  const frameChoices = area === 'exhibit' ? EXHIBIT_FRAMES : ATELIER_FRAMES;
 
-  const selectedSize = decor.wall.find((p) => p.id === wallSelected)?.size ?? 'medium';
+  const selectedSize = activeWall.find((p) => p.id === wallSelected)?.size ?? 'medium';
   const chooseSize = (size: WallPictureSizeKind) => {
     if (wallSelected) void viewRef.current?.setWallPictureSize(wallSelected, size);
   };
@@ -269,7 +315,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
         const next = loadDecor();
         setDecor(next);
         viewRef.current?.applyDecor(next);
-        setWallSelected((id) => (id && next.wall.some((p) => p.id === id) ? id : null));
+        setWallSelected((id) => (id && [...next.wall, ...(next.exhibit ?? [])].some((p) => p.id === id) ? id : null));
       }),
     [],
   );
@@ -280,10 +326,10 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const hints = hintItems({ activity, touch, easelPainting: easelPainting !== null, firstPerson }, hintsDone);
+  const hints = hintItems({ activity, touch, easelPainting: easelPainting !== null && area === 'atelier', firstPerson }, hintsDone);
 
   return (
-    <div className="atelier atelier3d" data-seated={activity === 'paint'} data-activity={activity ?? 'none'} data-touch={touch}>
+    <div className="atelier atelier3d" data-seated={activity === 'paint'} data-activity={activity ?? 'none'} data-touch={touch} data-area={area}>
       <div className="atelier__canvas" ref={hostRef} />
       <header className="atelier__top">
         <AtelierMenu
@@ -319,8 +365,24 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
         />
       )}
       <div className="atelier3d__account">
+        {/* 로그인하면 색칠 포인트가 보인다 */}
+        {auth.user && (
+          <span className="atelier3d__points" data-testid="coloring-points" title="색칠 포인트: 그림을 완성하면 쌓여요 (초급 10 · 중급 20 · 고급 40)">
+            <span aria-hidden="true">🎨</span> {points}
+            <span className="atelier3d__points-unit">포인트</span>
+          </span>
+        )}
         <UserButton />
       </div>
+      {askUnlock && (
+        <ConfirmDialog
+          title="전시관을 열까요?"
+          text={`색칠 포인트 ${UNLOCK_COST.exhibition}점을 써서 전시관을 열어요. 지금 ${points}점이 있어요. 한 번 열면 계속 쓸 수 있어요.`}
+          confirmLabel={`${UNLOCK_COST.exhibition}점으로 열기`}
+          onClose={() => setAskUnlock(false)}
+          onConfirm={unlockExhibit}
+        />
+      )}
       {loadingSaved && (
         <p className="atelier3d__loading" role="status" data-testid="sync-loading">
           <span className="atelier3d__loading-dot" aria-hidden="true" />
@@ -341,7 +403,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
         <div className="atelier3d__wallbar" role="toolbar" aria-label="벽 그림 옮기기" data-testid="wall-bar">
           <span className="atelier3d__wallbar-text">끌어서 옮겨요 · {FRAME_INFO[selectedFrame].label}</span>
           <div className="atelier3d__frames" role="group" aria-label="액자 고르기">
-            {FRAME_KINDS.map((kind) => (
+            {frameChoices.map((kind) => (
               <button
                 key={kind}
                 className="atelier3d__frame"
@@ -379,8 +441,8 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
       )}
       {wallPickerOpen && (
         <WallPicker
-          hung={new Set(decor.wall.map((p) => p.paintingId))}
-          full={decor.wall.length >= MAX_WALL_PICTURES}
+          hung={hungAll}
+          full={activeWall.length >= MAX_WALL_PICTURES}
           onPick={(id) => void hangPicture(id)}
           onClose={() => setWallPickerOpen(false)}
         />
@@ -435,7 +497,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
       {choices && (
         <PaintingPicker
           builtins={BUILTIN_PAINTINGS}
-          hung={new Set(decor.wall.map((p) => p.paintingId))}
+          hung={hungAll}
           photos={choices}
           onPick={(id) => onStartColoring(id)}
           onClose={() => setChoices(null)}

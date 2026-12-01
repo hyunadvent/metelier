@@ -6,7 +6,8 @@ import { StardustOverlay } from './StardustOverlay';
 import { PaintingPicker } from '../photo/PaintingPicker';
 import { BUILTIN_PAINTINGS } from './builtinPaintings';
 import { loadDecor } from '../atelier3d/decor';
-import { listStoredPaintings, type StoredPaintingSummary } from '../storage/db';
+import { listStoredPaintings, loadGalleryItem, type StoredPaintingSummary } from '../storage/db';
+import { pointsFor } from '../progress/points';
 import { useHintsDone } from '../app/useHintsDone';
 import { useAuth } from '../auth/AuthContext';
 import { brushScale, onPaintBuff, paintBuffLeft } from '../app/paintBuff';
@@ -90,6 +91,8 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
     [],
   );
   const loggedIn = useAuth().user !== null;
+  /** 이번에 완성해서 얻은 색칠 포인트 (처음 완성한 그림만) */
+  const [earned, setEarned] = useState(0);
   /** 뒤로 가기를 두 번째 눌렀을 때 화실로 갈지 묻는 창 */
   const [askExit, setAskExit] = useState(false);
   const firstBack = useRef<number | null>(null);
@@ -271,9 +274,14 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
       setIsComplete(true);
       sound.complete();
       setDialog('complete');
-      void saveNow();
+      // 처음 완성한 그림이면 색칠 포인트를 얻는다 (작품집에 저장하기 전에 처음인지 본다)
+      const id = paintingId;
+      void loadGalleryItem(id)
+        .then((item) => setEarned(item ? 0 : pointsFor(id)))
+        .catch(() => setEarned(0))
+        .finally(() => void saveNow());
     }
-  }, [progress, view, saveNow]);
+  }, [progress, view, saveNow, paintingId]);
 
   // 완성 화면에 보여 줄 작품 이미지
   const showArtwork = dialog === 'complete' || dialog === 'painter';
@@ -601,7 +609,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           <Brush view={view} palette={meta.palette} tool={tool} onDip={(t) => pickTool(t, 'dip')} onEmptyStroke={shakePalette} onPaint={onPaint} cue={brushCue} handleRef={brushHandle} />
 
           {dialog === 'complete' && (
-            <CompleteDialog artworkUrl={artworkUrl} onClose={closeDialog} onGallery={() => setDialog('gallery')} onPainter={openPainter} />
+            <CompleteDialog artworkUrl={artworkUrl} points={loggedIn ? earned : 0} onClose={closeDialog} onGallery={() => setDialog('gallery')} onPainter={openPainter} />
           )}
           {dialog === 'painter' && painterResult && (
             <PainterDialog
@@ -634,7 +642,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           {choices && onSwitchPainting && (
             <PaintingPicker
               builtins={BUILTIN_PAINTINGS}
-              hung={new Set(loadDecor().wall.map((p) => p.paintingId).filter((id) => id !== paintingId))}
+              hung={new Set([...loadDecor().wall, ...(loadDecor().exhibit ?? [])].map((p) => p.paintingId).filter((id) => id !== paintingId))}
               photos={choices}
               onPick={(id) => {
                 setChoices(null);

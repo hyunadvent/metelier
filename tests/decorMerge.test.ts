@@ -12,6 +12,27 @@ const device = (next: AtelierDecor, now: number, from: StampedDecor = { decor: D
 });
 
 describe('꾸밈 합치기', () => {
+  it('전시관 그림도 그림마다 합치고, 같은 작품은 화실 벽과 전시관에 한 번만 건다', () => {
+    const start = device({ ...DEFAULT_DECOR, exhibit: [picture('e1', 'art-x', 4)] }, 100);
+    const moved = device({ ...DEFAULT_DECOR, exhibit: [picture('e1', 'art-x', 12)] }, 200, start);
+    expect(moved.stamps.changed['exhibit:e1']).toBe(200);
+    expect(mergeDecor(start, moved, 'a', 300).decor.exhibit?.[0].z).toBe(12);
+    const removed = device(DEFAULT_DECOR, 300, start);
+    expect(removed.stamps.removed['exhibit:e1']).toBe(300);
+    expect(mergeDecor(start, removed, 'a', 400).decor.exhibit).toBeUndefined();
+    // 다른 기기에서 같은 작품을 화실 벽에 걸었으면 한 곳에만 남는다
+    const onWall = device(withWall([picture('w9', 'art-x')]), 150);
+    const merged = mergeDecor(onWall, start, 'a', 400).decor;
+    expect([...merged.wall, ...(merged.exhibit ?? [])].filter((x) => x.paintingId === 'art-x')).toHaveLength(1);
+  });
+
+  it('포인트로 연 것은 한쪽만 열었어도 합친 뒤에 열려 있다', () => {
+    const opened = device({ ...DEFAULT_DECOR, unlocks: ['exhibition'] }, 100);
+    const other = device({ ...DEFAULT_DECOR, plants: { 'window-stand': 'cactus' } }, 200);
+    expect(mergeDecor(other, opened, 'a', 300).decor.unlocks).toEqual(['exhibition']);
+    expect(mergeDecor(opened, other, 'b', 300).decor.unlocks).toEqual(['exhibition']);
+  });
+
   it('한 기기에서 건 그림과 다른 기기에서 바꾼 화분이 둘 다 남는다', () => {
     const a = device(withWall([picture('w1')]), 100);
     const b = device({ ...DEFAULT_DECOR, plants: { 'window-stand': 'cactus' } }, 200);

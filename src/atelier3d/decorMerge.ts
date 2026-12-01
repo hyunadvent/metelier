@@ -1,4 +1,4 @@
-import { isPropCopy, MAX_PROP_COPIES, MAX_WALL_PICTURES, PICTURE_SLOTS, PLANT_SLOTS, PROP_IDS, type AtelierDecor, type PropPlace, type WallPicture } from './decor';
+import { isPropCopy, MAX_PROP_COPIES, MAX_WALL_PICTURES, PICTURE_SLOTS, PLANT_SLOTS, PROP_IDS, UNLOCK_IDS, type AtelierDecor, type PropPlace, type WallPicture } from './decor';
 
 /** 두 꾸밈에 나오는 물건 열쇠 모두 (처음부터 있던 물건 + 양쪽의 복사본) */
 function propKeysOf(a: AtelierDecor, b: AtelierDecor): string[] {
@@ -10,7 +10,8 @@ function propKeysOf(a: AtelierDecor, b: AtelierDecor): string[] {
  * 꾸밈 전체를 한 덩어리로 "나중 것이 이긴다" 로 맞추면, 다른 기기에서 화분 하나만 바꿔도
  * 이 기기에서 건 그림이 통째로 사라진다. 그래서 화분 자리, 액자 자리, 벽 그림 하나하나를 따로 맞춘다.
  *
- * 열쇠: "plant:<자리>", "picture:<자리>", "wall:<벽 그림 ID>", "palette:colors" (나만의 물감 전체), "prop:<물건>" (옮긴 자리)
+ * 열쇠: "plant:<자리>", "picture:<자리>", "wall:<벽 그림 ID>", "exhibit:<전시관 그림 ID>", "palette:colors" (나만의 물감 전체),
+ * "prop:<물건>" (옮긴 자리). 포인트로 연 것(unlocks)은 기록 없이 두 쪽을 합친다 (한 번 열면 닫히지 않는다).
  */
 export interface DecorStamps {
   /** 그 조각을 마지막으로 바꾼(걸거나 옮긴) 때 */
@@ -28,7 +29,7 @@ function stampMap(raw: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   if (typeof raw !== 'object' || raw === null) return out;
   for (const [key, value] of Object.entries(raw)) {
-    if (typeof value === 'number' && Number.isFinite(value) && value > 0 && /^(plant|picture|wall|palette|prop):[a-z0-9-]{1,41}$/.test(key)) out[key] = value;
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0 && /^(plant|picture|wall|exhibit|palette|prop):[a-z0-9-]{1,41}$/.test(key)) out[key] = value;
   }
   return out;
 }
@@ -53,19 +54,24 @@ export function stampChanges(prev: AtelierDecor, next: AtelierDecor, stamps: Dec
   for (const id of propKeysOf(prev, next)) {
     if (JSON.stringify(prev.props?.[id] ?? null) !== JSON.stringify(next.props?.[id] ?? null)) changed[`prop:${id}`] = now;
   }
-  const before = new Map(prev.wall.map((p) => [p.id, p]));
-  const after = new Set(next.wall.map((p) => p.id));
-  for (const p of next.wall) {
-    const old = before.get(p.id);
-    if (!old || !sameWall(old, p)) {
-      changed[`wall:${p.id}`] = now;
-      delete removed[`wall:${p.id}`];
+  for (const [prefix, prevWall, nextWall] of [
+    ['wall', prev.wall, next.wall],
+    ['exhibit', prev.exhibit ?? [], next.exhibit ?? []],
+  ] as const) {
+    const before = new Map(prevWall.map((p) => [p.id, p]));
+    const after = new Set(nextWall.map((p) => p.id));
+    for (const p of nextWall) {
+      const old = before.get(p.id);
+      if (!old || !sameWall(old, p)) {
+        changed[`${prefix}:${p.id}`] = now;
+        delete removed[`${prefix}:${p.id}`];
+      }
     }
-  }
-  for (const p of prev.wall) {
-    if (!after.has(p.id)) {
-      removed[`wall:${p.id}`] = now;
-      delete changed[`wall:${p.id}`];
+    for (const p of prevWall) {
+      if (!after.has(p.id)) {
+        removed[`${prefix}:${p.id}`] = now;
+        delete changed[`${prefix}:${p.id}`];
+      }
     }
   }
   return { changed, removed };
@@ -98,26 +104,32 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
     for (const [key, t] of Object.entries(side.stamps.removed)) if (now - t < KEEP_REMOVED_MS) removed[key] = Math.max(removed[key] ?? 0, t);
   }
 
-  // 벽 그림: 먼저 따르는 쪽의 순서대로, 다른 쪽에만 있는 것은 뒤에 붙인다
-  const firstWall = new Map(first.decor.wall.map((p) => [p.id, p]));
-  const secondWall = new Map(second.decor.wall.map((p) => [p.id, p]));
-  const ids = [...first.decor.wall.map((p) => p.id), ...second.decor.wall.map((p) => p.id).filter((id) => !firstWall.has(id))];
-  const wall: WallPicture[] = [];
+  // 벽 그림: 먼저 따르는 쪽의 순서대로, 다른 쪽에만 있는 것은 뒤에 붙인다.
+  // 같은 작품은 화실 벽과 전시관을 통틀어 한 번만 건다 (두 기기에서 따로 걸었을 때)
   const seenPaintings = new Set<string>();
-  for (const id of ids) {
-    const key = `wall:${id}`;
-    const p1 = firstWall.get(id);
-    const p2 = secondWall.get(id);
-    const chosen = p1 && p2 ? pick(key, p1, p2) : (p1 ?? p2)!;
-    const presentAt = Math.max(p1 ? time(first, key) : 0, p2 ? time(second, key) : 0);
-    if ((removed[key] ?? 0) > presentAt) continue;
-    // 같은 작품은 벽에 한 번만 건다 (두 기기에서 따로 걸었을 때)
-    if (seenPaintings.has(chosen.paintingId)) continue;
-    if (wall.length >= MAX_WALL_PICTURES) break;
-    seenPaintings.add(chosen.paintingId);
-    wall.push(chosen);
-  }
-  for (const p of wall) delete removed[`wall:${p.id}`];
+  const mergeWall = (prefix: 'wall' | 'exhibit', firstList: WallPicture[], secondList: WallPicture[]): WallPicture[] => {
+    const firstWall = new Map(firstList.map((p) => [p.id, p]));
+    const secondWall = new Map(secondList.map((p) => [p.id, p]));
+    const ids = [...firstList.map((p) => p.id), ...secondList.map((p) => p.id).filter((id) => !firstWall.has(id))];
+    const out: WallPicture[] = [];
+    for (const id of ids) {
+      const key = `${prefix}:${id}`;
+      const p1 = firstWall.get(id);
+      const p2 = secondWall.get(id);
+      const chosen = p1 && p2 ? pick(key, p1, p2) : (p1 ?? p2)!;
+      const presentAt = Math.max(p1 ? time(first, key) : 0, p2 ? time(second, key) : 0);
+      if ((removed[key] ?? 0) > presentAt) continue;
+      if (seenPaintings.has(chosen.paintingId)) continue;
+      if (out.length >= MAX_WALL_PICTURES) break;
+      seenPaintings.add(chosen.paintingId);
+      out.push(chosen);
+    }
+    for (const p of out) delete removed[`${prefix}:${p.id}`];
+    return out;
+  };
+  const wall = mergeWall('wall', first.decor.wall, second.decor.wall);
+  const exhibit = mergeWall('exhibit', first.decor.exhibit ?? [], second.decor.exhibit ?? []);
+  const unlocks = UNLOCK_IDS.filter((id) => first.decor.unlocks?.includes(id) || second.decor.unlocks?.includes(id));
 
   const colors = pick('palette:colors', first.decor.colors ?? [], second.decor.colors ?? []);
   // 물건마다 나중에 바꾼 쪽을 따른다 (복사본은 지운 쪽이 나중이면 지운다)
@@ -131,7 +143,16 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
   }
 
   return {
-    decor: { version: 1, pictures, plants, wall, ...(colors.length ? { colors } : {}), ...(Object.keys(props).length ? { props } : {}) },
+    decor: {
+      version: 1,
+      pictures,
+      plants,
+      wall,
+      ...(colors.length ? { colors } : {}),
+      ...(Object.keys(props).length ? { props } : {}),
+      ...(exhibit.length ? { exhibit } : {}),
+      ...(unlocks.length ? { unlocks } : {}),
+    },
     stamps: { changed, removed },
   };
 }
