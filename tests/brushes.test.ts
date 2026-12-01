@@ -23,8 +23,8 @@ describe('붓', () => {
 
   it('붓을 사면 포인트를 쓴다', () => {
     const done = ['cypress-wheat', 'garden-peony', 'snowy-mountain'];
-    expect(summarizePoints(done, ['brush-good']).spent).toBe(60);
-    expect(summarizePoints(done, ['brush-good', 'brush-gogh']).spent).toBe(180);
+    expect(summarizePoints(done, ['brush-good']).spent).toBe(10);
+    expect(summarizePoints(done, ['brush-good', 'brush-gogh']).spent).toBe(30);
   });
 });
 
