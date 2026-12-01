@@ -93,7 +93,7 @@ export function buildExhibition(): ExhibitionRoom {
   );
   box(halfW * 2, 0.2, depth, floorMat, 0, -0.1, midZ);
   // 하얀 벽: 어둑한 방에서도 희게 보이도록 스스로 조금 밝힌다
-  const wallMat = mat(WALL, { roughness: 0.95, emissive: 0x464644 });
+  const wallMat = mat(WALL, { roughness: 0.95, emissive: 0x383836 });
   box(halfW * 2 + 0.4, height, 0.2, wallMat, 0, height / 2, z1 + 0.1);
   box(0.2, height, depth + 0.4, wallMat, -halfW - 0.1, height / 2, midZ);
   box(0.2, height, depth + 0.4, wallMat, halfW + 0.1, height / 2, midZ);
@@ -142,8 +142,8 @@ export function buildExhibition(): ExhibitionRoom {
   box(doorHalfW * 2 + 0.4, 0.02, 0.6, mat(0xd9a56c), 0, 0.001, z0 - 0.4);
 
   // ── 조명: 어둑한 방에, 벽마다 위에서 그림을 비추는 레일 조명 ──
-  group.add(new THREE.HemisphereLight(0xfff8f0, 0x4a3a2e, 0.8));
-  group.add(new THREE.AmbientLight(0xfff6ec, 0.45));
+  group.add(new THREE.HemisphereLight(0xfff8f0, 0x4a3a2e, 0.6));
+  group.add(new THREE.AmbientLight(0xfff6ec, 0.32));
   const trackMat = mat(TRACK, { roughness: 0.5, metalness: 0.4 });
   const lampMat = mat(0x141414, { roughness: 0.4, metalness: 0.5 });
   const glowTex = keep(radialTexture('rgba(255, 246, 225, 0.95)', 'rgba(255, 246, 225, 0)'));
@@ -226,9 +226,9 @@ export function buildExhibition(): ExhibitionRoom {
         c.width = 128;
         c.height = 128;
         const g2 = c.getContext('2d')!;
-        g2.filter = 'blur(9px)';
-        g2.fillStyle = 'rgba(25, 18, 12, 0.7)';
-        g2.fillRect(22, 22, 84, 84);
+        g2.filter = 'blur(5px)';
+        g2.fillStyle = 'rgba(18, 12, 8, 0.95)';
+        g2.fillRect(18, 18, 92, 92);
         return c;
       })(),
     ),
@@ -294,9 +294,9 @@ export function buildExhibition(): ExhibitionRoom {
     // 액자 아래쪽으로 살짝 번지는 그림자 (위에서 비추는 조명 때문에 아래로 진다)
     const bw = picture.frame === 'gallery-acrylic' ? w + 0.06 : w + (EXHIBIT_MAT + EXHIBIT_FRAME) * 2;
     const bh = picture.frame === 'gallery-acrylic' ? h + 0.06 : h + (EXHIBIT_MAT + EXHIBIT_FRAME) * 2;
-    const shade = new THREE.Mesh(new THREE.PlaneGeometry(bw * 1.32, bh * 1.32), dropShadowMat);
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(bw * 1.22, bh * 1.22), dropShadowMat);
     trash.push(shade.geometry);
-    shade.position.set(0, -0.08 - bh * 0.04, 0.004);
+    shade.position.set(0, -0.12 - bh * 0.07, 0.004);
     shade.renderOrder = 1;
     g.add(shade);
     const p = clampOnExhibitWall(picture.z, picture.y, w, h);
