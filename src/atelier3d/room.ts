@@ -208,6 +208,10 @@ const WOOD = 0xd9a56c;
 const WOOD_DARK = 0xb9793f;
 const WOOD_LIGHT = 0xe9bf8c;
 const CREAM = 0xfff6ea;
+/** 전시관 조각상 색: 검정에 가까운 짙은 색 (흰 받침 위에서 또렷하게 보인다) */
+const STATUE = 0x1b1a19;
+/** 받침돌처럼 조각상의 어두운 부분을 조금 밝게 (모양이 뭉개지지 않게) */
+const STATUE_LIGHT = 0x2c2a28;
 const LEAF = [0x7cb86a, 0x8fc97c, 0x6aa85a, 0x9bd08a];
 const BLOSSOM = [0xf9c5d8, 0xfbd3e1, 0xf7b3cc, 0xfde0ea];
 const PASTELS = [0x6fb7e9, 0xf48fb1, 0xf9d65c, 0x7cb86a, 0xb388eb, 0xf4a24c, 0x5cc8b8, 0xfff8e7, 0xf9c5d8, 0x9fc5e8];
@@ -1694,50 +1698,135 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
         propContact(g, 0.6, 0.6);
       },
       // 옷걸이: 기둥 위에 고리, 모자와 목도리
-      // 전시관: 흰 받침 위에 선 청동 인물상 (한 팔을 높이 든 길쭉한 사람)
+      // 전시관: 흰 받침 위에 선 검은 인물상 (한 팔을 높이 든 길쭉한 사람)
       'statue-figure': (g) => {
         const plinth = mat(0xf7f6f2, { roughness: 0.7 });
-        const bronze = mat(0x6a5038, { roughness: 0.42, metalness: 0.3 });
+        const stone = mat(STATUE, { roughness: 0.42, metalness: 0.3 });
         box(0.56, 0.92, 0.56, 0xf7f6f2, 0, 0.46, 0, g, 0.01).material = plinth;
         box(0.6, 0.03, 0.6, 0xe9e7e2, 0, 0.935, 0, g, 0.006);
         const top = 0.95;
         // 다리 둘과 발판
-        cylinder(0.11, 0.12, 0.04, 0x3b2c22, 0, top + 0.02, 0, g).material = bronze;
+        cylinder(0.11, 0.12, 0.04, STATUE, 0, top + 0.02, 0, g).material = stone;
         for (const side of [-1, 1]) {
-          const leg = cylinder(0.032, 0.045, 0.62, 0x3b2c22, side * 0.05, top + 0.34, 0, g);
-          leg.material = bronze;
+          const leg = cylinder(0.032, 0.045, 0.62, STATUE, side * 0.05, top + 0.34, 0, g);
+          leg.material = stone;
           leg.rotation.z = side * 0.06;
         }
         // 몸통: 위로 갈수록 가늘어지는 길쭉한 몸
-        const body = turned(smoothProfile([[0, 0], [0.085, 0.02], [0.1, 0.2], [0.08, 0.42], [0.05, 0.5], [0, 0.52]]), bronze, 0, top + 0.62, 0, g);
+        const body = turned(smoothProfile([[0, 0], [0.085, 0.02], [0.1, 0.2], [0.08, 0.42], [0.05, 0.5], [0, 0.52]]), stone, 0, top + 0.62, 0, g);
         body.scale.set(1, 1, 0.7);
         // 고개를 살짝 숙인 머리
-        ball(0.065, 0x3b2c22, 0.01, top + 1.22, 0.02, g).material = bronze;
+        ball(0.065, STATUE, 0.01, top + 1.22, 0.02, g).material = stone;
         // 한 팔은 머리 위로 높이 들고, 한 팔은 몸 옆으로 내린다
-        const up = cylinder(0.022, 0.03, 0.52, 0x3b2c22, 0.09, top + 1.28, 0, g);
-        up.material = bronze;
+        const up = cylinder(0.022, 0.03, 0.52, STATUE, 0.09, top + 1.28, 0, g);
+        up.material = stone;
         up.rotation.z = -0.22;
-        ball(0.03, 0x3b2c22, 0.15, top + 1.54, 0, g).material = bronze;
-        const down = cylinder(0.022, 0.03, 0.46, 0x3b2c22, -0.12, top + 0.86, 0, g);
-        down.material = bronze;
+        ball(0.03, STATUE, 0.15, top + 1.54, 0, g).material = stone;
+        const down = cylinder(0.022, 0.03, 0.46, STATUE, -0.12, top + 0.86, 0, g);
+        down.material = stone;
         down.rotation.z = -0.18;
         propContact(g, 0.8, 0.8);
       },
-      // 전시관: 흰 받침 위의 작은 청동 흉상
+      // 전시관: 흰 받침 위의 작은 검은 흉상
       'statue-bust': (g) => {
         const plinth = mat(0xf7f6f2, { roughness: 0.7 });
-        const bronze = mat(0x7a5d3e, { roughness: 0.4, metalness: 0.3 });
+        const stone = mat(STATUE, { roughness: 0.4, metalness: 0.3 });
         box(0.5, 1.02, 0.5, 0xf7f6f2, 0, 0.51, 0, g, 0.01).material = plinth;
         const top = 1.02;
         // 받침돌, 어깨, 목, 머리
-        box(0.2, 0.06, 0.16, 0x2a2624, 0, top + 0.03, 0, g, 0.01);
-        const shoulders = turned(smoothProfile([[0, 0], [0.13, 0], [0.12, 0.07], [0.06, 0.13], [0, 0.14]]), bronze, 0, top + 0.06, 0, g);
+        box(0.2, 0.06, 0.16, STATUE_LIGHT, 0, top + 0.03, 0, g, 0.01);
+        const shoulders = turned(smoothProfile([[0, 0], [0.13, 0], [0.12, 0.07], [0.06, 0.13], [0, 0.14]]), stone, 0, top + 0.06, 0, g);
         shoulders.scale.set(1, 1, 0.65);
-        cylinder(0.035, 0.04, 0.08, 0x5a4632, 0, top + 0.22, 0, g).material = bronze;
-        const head = ball(0.075, 0x5a4632, 0, top + 0.32, 0.005, g);
-        head.material = bronze;
+        cylinder(0.035, 0.04, 0.08, STATUE, 0, top + 0.22, 0, g).material = stone;
+        const head = ball(0.075, STATUE, 0, top + 0.32, 0.005, g);
+        head.material = stone;
         head.scale.set(0.9, 1.15, 1);
         propContact(g, 0.7, 0.7);
+      },
+      // 전시관: 흰 받침 위에 선 검은 말 (옆에서 보이는 말상, 머리는 +x 쪽)
+      'statue-horse': (g) => {
+        const plinth = mat(0xf7f6f2, { roughness: 0.7 });
+        const stone = mat(STATUE, { roughness: 0.42, metalness: 0.3 });
+        box(0.66, 0.74, 0.5, 0xf7f6f2, 0, 0.37, 0, g, 0.01).material = plinth;
+        box(0.7, 0.03, 0.54, 0xe9e7e2, 0, 0.755, 0, g, 0.006);
+        const top = 0.77;
+        // 다리 넷 (앞다리는 조금 가늘다)
+        for (const side of [-1, 1]) {
+          for (const [x, rTop, rBottom] of [[-0.14, 0.032, 0.038], [0.15, 0.028, 0.034]] as const) {
+            const leg = cylinder(rTop, rBottom, 0.4, STATUE, x, top + 0.2, side * 0.08, g);
+            leg.material = stone;
+            leg.rotation.z = x < 0 ? 0.05 : -0.04;
+          }
+        }
+        // 몸통: 둥근 통에 앞가슴과 엉덩이를 공으로 붙여 말 몸매를 만든다
+        const body = box(0.46, 0.25, 0.22, STATUE, 0, top + 0.52, 0, g, 0.1);
+        body.material = stone;
+        const rump = ball(0.13, STATUE, -0.2, top + 0.53, 0, g);
+        rump.material = stone;
+        rump.scale.set(1, 1, 0.85);
+        const chest = ball(0.12, STATUE, 0.18, top + 0.5, 0, g);
+        chest.material = stone;
+        chest.scale.set(1, 1, 0.85);
+        // 목: 앞가슴에서 비스듬히 위로
+        const neck = cylinder(0.055, 0.09, 0.34, STATUE, 0.25, top + 0.69, 0, g);
+        neck.material = stone;
+        neck.rotation.z = -0.52;
+        // 머리: 코끝을 조금 숙인 길쭉한 머리
+        const head = box(0.23, 0.11, 0.1, STATUE, 0.42, top + 0.84, 0, g, 0.045);
+        head.material = stone;
+        head.rotation.z = -0.22;
+        const muzzle = ball(0.05, STATUE, 0.52, top + 0.81, 0, g);
+        muzzle.material = stone;
+        muzzle.scale.set(1, 0.85, 0.85);
+        // 귀 둘: 머리 위에 짧게 선다
+        for (const side of [-1, 1]) {
+          const ear = cylinder(0.002, 0.016, 0.045, STATUE, 0.355, top + 0.93, side * 0.033, g);
+          ear.material = stone;
+          ear.rotation.z = -0.1;
+        }
+        // 갈기는 목 뒤쪽을 따라 얇게, 꼬리는 엉덩이에서 아래로
+        const mane = box(0.24, 0.045, 0.03, STATUE_LIGHT, 0.235, top + 0.755, 0, g, 0.015);
+        mane.rotation.z = -0.52;
+        const tail = cylinder(0.014, 0.042, 0.3, STATUE_LIGHT, -0.3, top + 0.42, 0, g);
+        tail.rotation.z = 0.75;
+        propContact(g, 0.9, 0.7);
+      },
+      // 전시관: 흰 받침 위에 앉은 검은 새 (부리는 +x 쪽)
+      'statue-bird': (g) => {
+        const plinth = mat(0xf7f6f2, { roughness: 0.7 });
+        const stone = mat(STATUE, { roughness: 0.4, metalness: 0.3 });
+        box(0.46, 0.88, 0.46, 0xf7f6f2, 0, 0.44, 0, g, 0.01).material = plinth;
+        box(0.5, 0.03, 0.5, 0xe9e7e2, 0, 0.895, 0, g, 0.006);
+        const top = 0.91;
+        // 받침돌
+        box(0.26, 0.05, 0.2, STATUE_LIGHT, 0, top + 0.025, 0, g, 0.01);
+        // 다리 둘
+        for (const side of [-1, 1]) {
+          const leg = cylinder(0.01, 0.011, 0.11, STATUE, 0.02, top + 0.1, side * 0.035, g);
+          leg.material = stone;
+        }
+        // 몸통: 앞이 들린 달걀 모양
+        const body = ball(0.13, STATUE, 0, top + 0.24, 0, g);
+        body.material = stone;
+        body.scale.set(1.3, 0.95, 0.9);
+        body.rotation.z = 0.2;
+        // 접은 날개 둘을 몸 옆에 붙인다
+        for (const side of [-1, 1]) {
+          const wing = ball(0.105, STATUE, -0.02, top + 0.25, side * 0.1, g);
+          wing.material = stone;
+          wing.scale.set(1.45, 0.72, 0.4);
+          wing.rotation.z = 0.22;
+        }
+        // 머리와 부리
+        const head = ball(0.082, STATUE, 0.15, top + 0.39, 0, g);
+        head.material = stone;
+        const beak = cylinder(0.001, 0.028, 0.1, STATUE_LIGHT, 0.25, top + 0.375, 0, g);
+        beak.rotation.z = -Math.PI / 2 + 0.12;
+        // 꼬리: 뒤로 뻗어 살짝 들린다
+        const tail = box(0.26, 0.04, 0.11, STATUE, -0.24, top + 0.28, 0, g, 0.02);
+        tail.material = stone;
+        tail.rotation.z = 0.3;
+        propContact(g, 0.65, 0.65);
       },
       'coat-stand': (g) => {
         for (let k = 0; k < 3; k++) {

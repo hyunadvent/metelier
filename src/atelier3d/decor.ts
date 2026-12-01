@@ -254,6 +254,8 @@ export const EXTRA_KINDS = [
   // 전시관 가구 (전시관에서만 놓는다)
   'statue-figure',
   'statue-bust',
+  'statue-horse',
+  'statue-bird',
 ] as const;
 export type ExtraKind = (typeof EXTRA_KINDS)[number];
 /** 물건의 종류: 처음부터 있던 물건 + 가구 추가로만 놓는 것 */
@@ -377,9 +379,11 @@ export const PROP_INFO: Record<PropKind, PropInfo> = {
   'wood-stool': { ...extra('나무 스툴', 'furniture', [0.24, 0.24], ROUND(0.3)), surface: { y: 0.5, half: [0.15, 0.15] } },
   'coat-stand': extra('옷걸이', 'furniture', [0.28, 0.28], ROUND(0.32)),
   'cat-bed': extra('고양이 방석', 'small', [0.36, 0.36], ROUND(0.4)),
-  // 전시관: 흰 받침 위의 청동 인물상, 흰 받침 위의 작은 흉상
+  // 전시관: 흰 받침 위의 검은 조각상들 (사람 둘, 동물 둘)
   'statue-figure': { ...extra('인물 조각상', 'sculpture', [0.32, 0.32], ROUND(0.42)), area: 'exhibit' },
   'statue-bust': { ...extra('흉상 받침대', 'sculpture', [0.3, 0.3], ROUND(0.4)), area: 'exhibit' },
+  'statue-horse': { ...extra('말 조각상', 'sculpture', [0.34, 0.28], ROUND(0.44)), area: 'exhibit' },
+  'statue-bird': { ...extra('새 조각상', 'sculpture', [0.26, 0.26], ROUND(0.36)), area: 'exhibit' },
 };
 
 /** 전시관에 놓는 가구인가 */

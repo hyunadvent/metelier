@@ -16,6 +16,7 @@ import {
   EXHIBIT_PROP_FLOOR,
   EXHIBIT_PROP_DOOR,
   clampProp,
+  PROP_INFO,
 } from '../src/atelier3d/decor';
 
 describe('화실 꾸밈 데이터', () => {
@@ -338,5 +339,13 @@ describe('전시관 가구', () => {
     expect(Math.abs(door.x) > EXHIBIT_PROP_DOOR.maxX || door.z > EXHIBIT_PROP_DOOR.maxZ).toBe(true);
     // 가운데는 그대로
     expect(clampProp('statue-figure', 1, 44)).toEqual({ x: 1, z: 44 });
+  });
+
+  it('조각상 넷은 모두 전시관 가구이고 조각 갈래에 들어간다', () => {
+    for (const kind of ['statue-figure', 'statue-bust', 'statue-horse', 'statue-bird'] as const) {
+      expect(isExhibitProp(kind)).toBe(true);
+      expect(PROP_INFO[kind].group).toBe('sculpture');
+      expect(PROP_INFO[kind].copyable).toBe(true);
+    }
   });
 });
