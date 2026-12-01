@@ -1467,17 +1467,17 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
         cylinder(0.17, 0.19, 0.04, WOOD_DARK, 0, 0.02, 0, g);
         cylinder(0.016, 0.016, 1.42, 0xcfa575, 0, 0.73, 0, g);
         // 갓과 전구는 조명마다 따로 켜고 끄므로 재질을 함께 쓰지 않는다
-        const shadeLit = keep(new THREE.MeshStandardMaterial({ color: 0xfff1d6, roughness: 0.82, side: THREE.DoubleSide, emissive: 0xffd9a0, emissiveIntensity: 0.55 }));
-        const bulbLit = keep(new THREE.MeshStandardMaterial({ color: 0xfff3c4, roughness: 0.82, emissive: 0xffd98a, emissiveIntensity: 1.4 }));
+        const shadeLit = keep(new THREE.MeshStandardMaterial({ color: 0xfff1d6, roughness: 0.82, side: THREE.DoubleSide, emissive: 0xffd9a0, emissiveIntensity: 0.9 }));
+        const bulbLit = keep(new THREE.MeshStandardMaterial({ color: 0xfff3c4, roughness: 0.82, emissive: 0xffd98a, emissiveIntensity: 2.4 }));
         turned([[0.21, 1.38], [0.13, 1.68], [0.125, 1.68], [0.2, 1.38]], shadeLit, 0, 0, 0, g);
         ball(0.05, 0xfff3c4, 0, 1.45, 0, g).material = bulbLit;
-        // 둘레를 따뜻하게 비추는 빛 (그림자는 만들지 않는다)
-        const light = new THREE.PointLight(0xffd59a, 2.6, 4.2, 1.4);
+        // 둘레를 따뜻하게 비추는 빛 (그림자는 만들지 않는다). 켜면 둘레가 눈에 띄게 환해진다
+        const light = new THREE.PointLight(0xffd59a, 7, 6.5, 1.3);
         light.position.set(0, 1.42, 0);
         g.add(light);
         g.userData.setLight = (on: boolean) => {
-          shadeLit.emissiveIntensity = on ? 0.55 : 0;
-          bulbLit.emissiveIntensity = on ? 1.4 : 0;
+          shadeLit.emissiveIntensity = on ? 0.9 : 0;
+          bulbLit.emissiveIntensity = on ? 2.4 : 0;
           light.visible = on;
           g.userData.lightOn = on;
         };
