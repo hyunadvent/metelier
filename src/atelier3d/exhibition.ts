@@ -81,9 +81,9 @@ export function buildExhibition(): ExhibitionRoom {
   const midZ = (z0 + z1) / 2;
 
   // ── 바닥, 벽, 천장 ─────────────────────────────
-  // 짙은 나무 바닥: 화실 바닥 무늬를 어둡게 물들인다
+  // 고동색 나무 바닥: 화실 바닥 무늬를 짙은 적갈색으로 물들이고, 살짝 윤이 나게 한다
   const floorTex = keep(woodFloorTexture(halfW, depth / 4.5));
-  box(halfW * 2, 0.2, depth, mat(0x6b5444, { map: floorTex, roughness: 0.55 }), 0, -0.1, midZ);
+  box(halfW * 2, 0.2, depth, mat(0x4e2e22, { map: floorTex, roughness: 0.38, metalness: 0.05 }), 0, -0.1, midZ);
   const wallMat = mat(WALL, { map: keep(plasterTexture(3, 1.3)), roughness: 0.95 });
   box(halfW * 2 + 0.4, height, 0.2, wallMat, 0, height / 2, z1 + 0.1);
   box(0.2, height, depth + 0.4, wallMat, -halfW - 0.1, height / 2, midZ);
@@ -108,7 +108,7 @@ export function buildExhibition(): ExhibitionRoom {
   box(sideW, 0.1, 0.03, skirt, -(doorHalfW + sideW / 2), 0.05, z0 + 0.015);
   box(sideW, 0.1, 0.03, skirt, doorHalfW + sideW / 2, 0.05, z0 + 0.015);
 
-  // ── 투명 문: 검은 금속 틀에 큰 유리 두 장 ─────────
+  // ── 투명 문: 화실 쪽과 같은 한쪽 문 (검은 금속 틀에 유리 한 장) ──
   const door = new THREE.Group();
   door.position.set(0, 0, z0 - 0.1);
   group.add(door);
@@ -116,16 +116,13 @@ export function buildExhibition(): ExhibitionRoom {
   box(0.06, doorHeight, 0.22, metal, -doorHalfW + 0.03, doorHeight / 2, 0, door);
   box(0.06, doorHeight, 0.22, metal, doorHalfW - 0.03, doorHeight / 2, 0, door);
   box(doorHalfW * 2, 0.06, 0.22, metal, 0, doorHeight - 0.03, 0, door);
-  box(0.04, doorHeight - 0.06, 0.08, metal, 0, (doorHeight - 0.06) / 2, 0, door);
   const glass = noOutline(
     keep(new THREE.MeshStandardMaterial({ color: 0xd9eef2, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false })),
   );
-  for (const side of [-1, 1]) {
-    const pane = box(doorHalfW - 0.07, doorHeight - 0.09, 0.02, glass, side * (doorHalfW / 2), (doorHeight - 0.06) / 2, 0, door);
-    pane.renderOrder = 2;
-    // 손잡이: 세로 막대
-    box(0.025, 0.5, 0.025, metal, side * 0.09, 1.05, 0.06, door);
-  }
+  const pane = box(doorHalfW * 2 - 0.1, doorHeight - 0.08, 0.02, glass, 0, (doorHeight - 0.06) / 2, 0, door);
+  pane.renderOrder = 2;
+  // 손잡이: 세로 막대 하나 (화실 쪽 문과 같은 쪽 끝)
+  box(0.025, 0.46, 0.03, metal, -doorHalfW + 0.16, 1.02, 0.08, door);
   // 문 너머: 화실 쪽의 따뜻한 빛이 비친다
   const beyond = new THREE.Mesh(
     keep(new THREE.PlaneGeometry(doorHalfW * 2 + 0.4, doorHeight + 0.3)),
@@ -144,8 +141,8 @@ export function buildExhibition(): ExhibitionRoom {
   for (const [px, pz] of [[-0.58, -0.18], [0.58, -0.18], [-0.58, 0.18], [0.58, 0.18]]) box(0.05, 0.44, 0.05, plinthMat, px, 0.22, pz, plinth);
 
   // ── 조명: 어둑한 방에, 벽마다 위에서 그림을 비추는 레일 조명 ──
-  group.add(new THREE.HemisphereLight(0xfff8f0, 0x5a4a3c, 1.0));
-  group.add(new THREE.AmbientLight(0xfff6ec, 0.6));
+  group.add(new THREE.HemisphereLight(0xfff8f0, 0x4a3a2e, 0.8));
+  group.add(new THREE.AmbientLight(0xfff6ec, 0.45));
   const trackMat = mat(TRACK, { roughness: 0.5, metalness: 0.4 });
   const lampMat = mat(0x141414, { roughness: 0.4, metalness: 0.5 });
   const glowTex = keep(radialTexture('rgba(255, 246, 225, 0.95)', 'rgba(255, 246, 225, 0)'));
@@ -247,7 +244,7 @@ export function buildExhibition(): ExhibitionRoom {
       { x: 0.4, z: midZ + 0.6, r: 0.45 },
     ],
     cameraBox: insetBox,
-    entry: { x: 0, z: z0 + 2.6 },
+    entry: { x: 0, z: z0 + 0.65 },
     doorSpot: new THREE.Vector3(0, doorHeight + 0.35, z0 + 0.15),
     hangSpot: new THREE.Vector3(0, 0.8, midZ + 0.6),
     door,

@@ -70,6 +70,10 @@ import {
 const WALK_SPEED = 2.6;
 /** 이만큼(픽셀) 넘게 끌면 누르기가 아니라 둘러보기로 본다. */
 const DRAG_THRESHOLD = 6;
+/** 방을 오갈 때 어두워지고(그리고 다시 밝아지는) 데 걸리는 시간 */
+const FADE_MS = 380;
+/** 카메라가 캐릭터 머리에서 이보다 가까우면 캐릭터를 숨긴다 (미터) */
+const CAMERA_HIDE_NEAR = 0.85;
 /** 1인칭에서 3인칭의 내려다보는 각도보다 고개를 드는 만큼 (라디안) */
 const FIRST_PERSON_LIFT = 0.38;
 /** 1인칭에서 위아래로 볼 수 있는 한계 (80도) */
@@ -288,6 +292,10 @@ export class Atelier3DView {
   private exhibitWall: WallPicture[] = [];
   /** 지금 전시관에 있는가 */
   private inExhibit = false;
+  /** 방을 오가며 화면이 어두워졌다 밝아지는 중 */
+  private fading = false;
+  /** 방을 오갈 때 화면을 덮는 검은 막 */
+  private readonly fadeVeil = document.createElement('div');
   private readonly exhibition: ExhibitionRoom;
   /** 지금 방의 벽 그림 (화실이면 그림 벽, 전시관이면 전시관 벽) */
   private get wall(): WallPicture[] {
@@ -375,6 +383,8 @@ export class Atelier3DView {
     // 활동 표시: 3D 위치를 따라다니는 버튼
     this.spotLayer.className = 'atelier3d__spots';
     host.appendChild(this.spotLayer);
+    this.fadeVeil.className = 'atelier3d__fade';
+    host.appendChild(this.fadeVeil);
     // 터치로 걸을 때 손가락 아래에 보이는 조이스틱
     this.stickBase.className = 'atelier3d__stick';
     this.stickKnob.className = 'atelier3d__stick-knob';
@@ -593,24 +603,51 @@ export class Atelier3DView {
     this.room.setExhibitOpen(open);
   }
 
-  /** 투명 문을 지나 전시관으로 간다. 문 안쪽에 서서 방 안을 바라본다. */
+  /**
+   * 투명 문을 지나 전시관으로 간다. 화면이 어두워졌다가 밝아지는 사이에 방을 바꾼다.
+   * 문 바로 앞에 서서 방 안을 바라보고, 카메라는 방 안쪽에서 캐릭터와 들어온 문을 본다
+   * (문을 등지고 서면 카메라가 문 벽에 막혀 캐릭터 뒤에 붙는다).
+   */
   enterExhibit(): void {
-    if (this.inExhibit) return;
+    if (this.inExhibit || this.fading) return;
     this.finishWallEditing();
-    if (this.activity) this.standUp();
-    this.inExhibit = true;
-    this.switchRoom(this.exhibition.entry, 0);
+    this.fadeThrough(() => {
+      if (this.activity) this.standUp();
+      this.inExhibit = true;
+      this.switchRoom(this.exhibition.entry, 0, 0);
+    });
   }
 
   /** 전시관에서 화실로 돌아온다. 전시관 문 앞에 서서 방 안쪽을 바라본다. */
   leaveExhibit(): void {
-    if (!this.inExhibit) return;
+    if (!this.inExhibit || this.fading) return;
     this.finishWallEditing();
-    this.inExhibit = false;
-    this.switchRoom(this.room.exhibitDoorFront, Math.PI);
+    this.fadeThrough(() => {
+      this.inExhibit = false;
+      this.switchRoom(this.room.exhibitDoorFront, Math.PI);
+    });
   }
 
-  private switchRoom(stand: Ground, heading: number): void {
+  /** 화면을 어둡게 덮었다가(FADE_MS) 그 사이에 할 일을 하고 다시 밝힌다 */
+  private fadeThrough(between: () => void): void {
+    this.fading = true;
+    const veil = this.fadeVeil;
+    veil.style.transition = `opacity ${FADE_MS}ms ease-in`;
+    veil.style.opacity = '1';
+    window.setTimeout(() => {
+      if (this.destroyed) return;
+      between();
+      // 바뀐 방을 한 번 그린 뒤 밝힌다
+      requestAnimationFrame(() => {
+        veil.style.transition = `opacity ${FADE_MS}ms ease-out`;
+        veil.style.opacity = '0';
+        window.setTimeout(() => (this.fading = false), FADE_MS);
+      });
+    }, FADE_MS);
+  }
+
+  /** @param azimuth 카메라가 있을 쪽. 주지 않으면 캐릭터 뒤 */
+  private switchRoom(stand: Ground, heading: number, azimuth = heading + Math.PI): void {
     this.room.group.visible = !this.inExhibit;
     this.exhibition.group.visible = this.inExhibit;
     this.target = null;
@@ -619,8 +656,7 @@ export class Atelier3DView {
     this.wallFocusZ = null;
     this.position = { ...stand };
     this.heading = heading;
-    // 카메라는 캐릭터 뒤에서 바라보는 쪽을 본다
-    this.azimuth = heading + Math.PI;
+    this.azimuth = azimuth;
     this.cameraGoal = null;
     this.cameraBefore = null;
     this.character.setPose('idle');
@@ -1143,6 +1179,7 @@ export class Atelier3DView {
     this.renderer.forceContextLoss();
     canvas.remove();
     this.spotLayer.remove();
+    this.fadeVeil.remove();
     this.stickBase.remove();
   }
 
@@ -1724,6 +1761,12 @@ export class Atelier3DView {
       z: sinPolar * Math.cos(this.azimuth),
     };
     const distance = distanceInsideBox(this.lookAt, direction, box, this.distance);
+    // 벽에 막혀 카메라가 캐릭터에 바짝 붙으면 캐릭터를 잠시 숨긴다 (머리 속이 보이지 않게)
+    const near = distance < CAMERA_HIDE_NEAR;
+    if (this.character.group.visible === near) {
+      this.character.group.visible = !near;
+      this.shadowDirty = true;
+    }
     this.camera.position.set(
       this.lookAt.x + direction.x * distance,
       this.lookAt.y + direction.y * distance,

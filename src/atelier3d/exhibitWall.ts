@@ -18,9 +18,9 @@ export const EXHIBIT = {
   /** 안쪽 벽 안쪽 면의 z */
   z1: 48,
   height: 3.6,
-  /** 문: 문 벽 가운데, 너비와 높이 */
-  doorHalfW: 0.75,
-  doorHeight: 2.45,
+  /** 문: 문 벽 가운데, 너비와 높이 (화실 쪽 투명 문과 같은 한쪽 문) */
+  doorHalfW: 0.4,
+  doorHeight: 2.25,
 } as const;
 
 export const EXHIBIT_WALL_LENGTH = EXHIBIT.halfW * 2;

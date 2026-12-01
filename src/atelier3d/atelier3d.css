@@ -754,3 +754,13 @@
   text-align: center;
   color: #7a6250;
 }
+
+/* 화실과 전시관을 오갈 때 화면이 어두워졌다가 밝아진다 */
+.atelier3d__fade {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: #0d0b0a;
+  opacity: 0;
+  pointer-events: none;
+}
