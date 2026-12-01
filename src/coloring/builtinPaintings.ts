@@ -47,7 +47,7 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
  */
 export const RETIRED_PAINTINGS: ReadonlySet<string> = new Set(['hill-house', 'duck-pond', 'penguins', 'puppy-ball']);
 
-/** 고르는 창에 보여 줄 작은 그림: 다 칠한 모습 */
+/** 고르는 창에 보여 줄 작은 그림: 다 칠한 모습 (원본 대신 줄여 둔 섬네일) */
 export function builtinThumbnail(id: string): string {
-  return `${import.meta.env.BASE_URL}paintings/${id}/reference.png`;
+  return `${import.meta.env.BASE_URL}paintings/${id}/thumb.webp`;
 }

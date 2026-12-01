@@ -4,9 +4,46 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Metelier</title>
+    <style>
+      /* 코드를 받는 동안 보여 주는 첫 화면. 코드가 준비되면 같은 모습의 로딩 화면(LoadingScreen)으로 바뀐다. */
+      .boot-first {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+        color: #7a522d;
+        background: radial-gradient(circle at 50% 35%, #fff6e6 0%, #f6dfbd 55%, #eccfa6 100%);
+      }
+      .boot-first p {
+        margin: 0;
+        text-align: center;
+      }
+      .boot-first .boot-first__art {
+        font-size: 44px;
+        line-height: 1;
+      }
+      .boot-first .boot-first__title {
+        margin: 10px 0 6px;
+        font-size: 26px;
+        font-weight: 700;
+      }
+      .boot-first .boot-first__label {
+        font-size: 15px;
+        color: #9c7246;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-first">
+        <div>
+          <p class="boot-first__art" aria-hidden="true">🎨</p>
+          <p class="boot-first__title">메틀리에</p>
+          <p class="boot-first__label">화실을 준비하고 있어요</p>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

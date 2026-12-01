@@ -40,9 +40,11 @@ interface ColoringScreenProps {
    * 처음 한 번은 실수일 수 있어 넘어가고, 두 번째부터 화실로 갈지 묻는다.
    */
   backPresses?: number;
+  /** 그림이 다 열려 칠할 수 있게 됐을 때 (처음 들어올 때의 로딩 화면이 이것을 기다린다). */
+  onReady?(): void;
 }
 
-export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting, backPresses = 0 }: ColoringScreenProps) {
+export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting, backPresses = 0, onReady }: ColoringScreenProps) {
   const atelier = backdrop?.kind === '2d' ? backdrop.layout : undefined;
   const use3d = backdrop?.kind === '3d';
   const backdropHostRef = useRef<HTMLDivElement>(null);
@@ -61,6 +63,8 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   const filledRef = useRef(0);
   const saveTimer = useRef<number | null>(null);
   const onChangeRef = useRef<() => void>(() => {});
+  const readyRef = useRef<(() => void) | undefined>(undefined);
+  readyRef.current = onReady;
   /** 연 뒤로 칠하거나 지운 것이 있는가. 없으면 저장하지 않는다: 아무것도 안 하고 나갈 때 빈 그림이
    *  "새로 저장한 것" 이 되어, 다른 기기에서 칠한 것을 덮어쓰지 않게 한다. */
   const dirtyRef = useRef(false);
@@ -220,8 +224,11 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
         filledRef.current = v.engine.filledCount();
         setView(v);
         setPainting(loaded);
+        readyRef.current?.();
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+        // 못 열었어도 알린다 (로딩 화면이 이것을 기다리고 있을 수 있다)
+        readyRef.current?.();
       }
     })();
 

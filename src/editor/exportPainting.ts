@@ -42,7 +42,30 @@ function toDataUrl(rgba: Uint8ClampedArray<ArrayBuffer>, width: number, height: 
   return canvas.toDataURL('image/png');
 }
 
-/** 게임이 읽는 그림 패키지 파일들을 만든다 (PNG 는 data URL, meta.json 은 문자열). */
+/**
+ * 고르는 창에 쓰는 작은 완성 그림. 긴 쪽을 이 크기로 줄인다.
+ * 완성 그림 원본은 장당 몇 MB 라, 그림 고르기를 열 때마다 그것을 받으면 한참 걸린다.
+ */
+export const THUMB_SIZE = 360;
+
+/** 완성 그림을 작은 webp 로 줄인다 (data URL). */
+function toThumbUrl(rgba: Uint8ClampedArray<ArrayBuffer>, width: number, height: number): string {
+  const full = document.createElement('canvas');
+  full.width = width;
+  full.height = height;
+  full.getContext('2d')!.putImageData(new ImageData(rgba, width, height), 0, 0);
+
+  const scale = Math.min(1, THUMB_SIZE / Math.max(width, height));
+  const small = document.createElement('canvas');
+  small.width = Math.max(1, Math.round(width * scale));
+  small.height = Math.max(1, Math.round(height * scale));
+  const ctx = small.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(full, 0, 0, small.width, small.height);
+  return small.toDataURL('image/webp', 0.8);
+}
+
+/** 게임이 읽는 그림 패키지 파일들을 만든다 (그림은 data URL, meta.json 은 문자열). */
 export function buildPackage(p: EditorPainting): Record<string, string> {
   const { width, height, darkness, seg, assignment } = p;
   const count = width * height;
@@ -100,6 +123,7 @@ export function buildPackage(p: EditorPainting): Record<string, string> {
     'regions.png': toDataUrl(regionsPng, width, height),
     'lines.png': toDataUrl(linesPng, width, height),
     'reference.png': toDataUrl(referencePng, width, height),
+    'thumb.webp': toThumbUrl(referencePng, width, height),
     'meta.json': JSON.stringify(meta, null, 2) + '\n',
   };
 }

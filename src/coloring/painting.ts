@@ -114,7 +114,25 @@ export async function loadPaintingLook(id: string): Promise<{ width: number; hei
   return { width: meta.width, height: meta.height, linesUrl: baseUrl + meta.files.lines };
 }
 
+/**
+ * 마지막으로 불러온 그림 하나를 들고 있는다.
+ * 들어올 때 미리 불러 둔 그림을 색칠 화면이 다시 읽지 않아 바로 열린다.
+ * 칸 지도(regionIds)와 선 마스크(hidden)는 읽기만 하므로 같은 것을 다시 써도 된다.
+ */
+let cached: { id: string; painting: Promise<LoadedPainting> } | null = null;
+
 export async function loadPainting(id: string): Promise<LoadedPainting> {
+  if (cached?.id !== id) cached = { id, painting: readPainting(id) };
+  try {
+    return await cached.painting;
+  } catch (e) {
+    // 실패한 것을 들고 있지 않는다 (다시 열 때 또 실패하지 않게)
+    if (cached?.id === id) cached = null;
+    throw e;
+  }
+}
+
+async function readPainting(id: string): Promise<LoadedPainting> {
   if (isPhotoPaintingId(id)) {
     const stored = await loadStoredPainting(id);
     if (!stored) throw new Error('이 그림은 이 브라우저에 저장되어 있지 않습니다.');

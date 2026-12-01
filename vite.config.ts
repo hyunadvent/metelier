@@ -5,8 +5,8 @@ import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 const PAINTING_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
-const PACKAGE_FILES = new Set(['regions.png', 'lines.png', 'reference.png', 'meta.json']);
-const PNG_PREFIX = 'data:image/png;base64,';
+const PACKAGE_FILES = new Set(['regions.png', 'lines.png', 'reference.png', 'thumb.webp', 'meta.json']);
+const IMAGE_PREFIX: Record<string, string> = { '.png': 'data:image/png;base64,', '.webp': 'data:image/webp;base64,' };
 
 /**
  * 그림 제작 도구(/editor.html)가 만든 그림 패키지를 public/paintings/<id>/ 에 저장한다.
@@ -35,16 +35,18 @@ function paintingEditorSave(): Plugin {
             };
             if (typeof id !== 'string' || !PAINTING_ID.test(id)) return fail(400, '그림 ID 가 올바르지 않습니다.');
             const names = Object.keys(files ?? {});
-            if (names.length !== PACKAGE_FILES.size || !names.every((n) => PACKAGE_FILES.has(n))) {
+            // 패키지 전체(5개)를 받는 것이 보통이고, 섬네일만 다시 만들어 보내는 것도 받는다
+            if (names.length === 0 || !names.every((n) => PACKAGE_FILES.has(n))) {
               return fail(400, '그림 패키지 파일 구성이 올바르지 않습니다.');
             }
             const dir = join(server.config.root, 'public', 'paintings', id);
             await mkdir(dir, { recursive: true });
             for (const name of names) {
               const value = files[name];
-              if (name.endsWith('.png')) {
-                if (!value.startsWith(PNG_PREFIX)) return fail(400, `${name} 은 PNG 여야 합니다.`);
-                await writeFile(join(dir, name), Buffer.from(value.slice(PNG_PREFIX.length), 'base64'));
+              const prefix = IMAGE_PREFIX[name.slice(name.lastIndexOf('.'))];
+              if (prefix) {
+                if (!value.startsWith(prefix)) return fail(400, `${name} 의 형식이 올바르지 않습니다.`);
+                await writeFile(join(dir, name), Buffer.from(value.slice(prefix.length), 'base64'));
               } else {
                 await writeFile(join(dir, name), value, 'utf8');
               }
