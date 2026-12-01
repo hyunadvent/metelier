@@ -22,8 +22,6 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   { id: 'sunny-kitten', title: '햇살 아래 아기 고양이', level: 'easy' },
   // 받은 선화에 수면선이 없어 하늘과 바다가 한 칸이었다. 완성 그림처럼 둘로 나뉘게 배경에만 수면선을 긋고 색을 뽑았다 (칸 32, 물감 10)
   { id: 'iceberg-whale', title: '빙산 고래', level: 'easy' },
-  // 받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다 (칸 54, 물감 17)
-  { id: 'mixosaurus', title: '믹소사우르스', level: 'easy' },
   // 중급: 칸 40여 개, 물감 10가지 (받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다. 비슷한 구름 음영이 많다)
   { id: 'cloud-mountain', title: '구름 위의 산', level: 'normal' },
   // 받은 선화에 어울리는 색을 직접 골라 칠했다
@@ -32,8 +30,6 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   { id: 'bird-house', title: '새집과 작은 새', level: 'normal' },
   // 받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다 (칸 146, 물감 17)
   { id: 'bath-mats', title: '발매트', level: 'normal' },
-  // 받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다 (칸 131, 물감 17)
-  { id: 'snow-friends', title: '눈사람과 동물', level: 'normal' },
   // 고급: 칸 500여 개, 물감 21가지 (받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다)
   { id: 'cypress-wheat', title: '사이프러스가 있는 밀밭', level: 'hard' },
   // 받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다 (칸 620, 물감 21)
