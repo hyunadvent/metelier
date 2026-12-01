@@ -11,7 +11,7 @@ describe('처음 들어올 때 미리 받을 그림', () => {
 
   it('마지막으로 칠한 그림을 고른다 (이젤에 올라가는 그림과 같다)', () => {
     const records = [
-      { paintingId: 'swallows', updatedAt: 10 },
+      { paintingId: 'sunny-kitten', updatedAt: 10 },
       { paintingId: 'cute-bunny', updatedAt: 30 },
     ];
     expect(firstPaintingId(records)).toBe('cute-bunny');
@@ -19,10 +19,10 @@ describe('처음 들어올 때 미리 받을 그림', () => {
 
   it('목록에서 뺀 그림은 고르지 않는다', () => {
     const records = [
-      { paintingId: 'swallows', updatedAt: 10 },
+      { paintingId: 'cute-bunny', updatedAt: 10 },
       { paintingId: retired, updatedAt: 99 },
     ];
-    expect(firstPaintingId(records)).toBe('swallows');
+    expect(firstPaintingId(records)).toBe('cute-bunny');
   });
 
   it('주소로 바로 연 그림이 있으면 그것이 먼저다', () => {

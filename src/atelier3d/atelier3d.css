@@ -855,3 +855,69 @@
     height: 28px;
   }
 }
+
+/* 벽지 변경·바닥 변경 창 */
+.skin-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+}
+
+.skin-list__item {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 14px;
+  border: 2px solid #ecd9c2;
+  background: #fff;
+  color: #5b4636;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.skin-list__item[aria-pressed='true'] {
+  border-color: #f4a24c;
+  background: #fff6ea;
+}
+
+.skin-list__swatch {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  object-fit: cover;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 6%);
+}
+
+.skin-list__item strong {
+  font-size: 14px;
+}
+
+.skin-list__text {
+  font-size: 12px;
+  color: #8a735f;
+  word-break: keep-all;
+}
+
+.skin-list__price {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f4a24c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.skin-list__price--owned {
+  background: #fbe3c0;
+  color: #8a4f12;
+}

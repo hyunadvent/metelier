@@ -316,6 +316,9 @@ export class Atelier3DView {
   private exhibitWall: WallPicture[] = [];
   /** 지금 전시관에 있는가 */
   private inExhibit = false;
+  /** 지금 화실에 입힌 벽지와 바닥 */
+  private wallpaperShown: string | null = null;
+  private floorShown: string | null = null;
   /** 전시관 벽을 눌러 그림을 고르는 중이면 그 벽 자리 (고른 그림을 여기에 건다) */
   private hangAt: { z: number; y: number } | null = null;
   /** 방을 오가며 화면이 어두워졌다 밝아지는 중 */
@@ -398,6 +401,8 @@ export class Atelier3DView {
 
     const decor = loadDecor();
     this.room = buildAtelierRoom(decor);
+    this.wallpaperShown = decor.wallpaper ?? 'plaster';
+    this.floorShown = decor.floor ?? 'wood';
     this.exhibition = buildExhibition();
     this.exhibition.group.visible = false;
     // 전시관 가구는 화실의 가구 꾸러미(고르기·옮기기·돌리기)를 함께 쓰되, 전시관 묶음에 붙여 전시관에서만 보인다.
@@ -559,6 +564,7 @@ export class Atelier3DView {
     this.atelierWall = decor.wall;
     this.exhibitWall = decor.exhibit ?? [];
     this.room.setExhibitOpen(decor.unlocks?.includes('exhibition') ?? false);
+    this.setSkins(decor);
     if (this.wallSelection && !this.wall.some((p) => p.id === this.wallSelection)) this.selectWallPicture(null);
     void this.rebuildWall('atelier');
     void this.rebuildWall('exhibit');
@@ -658,6 +664,21 @@ export class Atelier3DView {
   /** 지금 전시관에 있는가 */
   get inExhibition(): boolean {
     return this.inExhibit;
+  }
+
+  /** 꾸밈의 벽지와 바닥을 화실에 입힌다 (바뀐 것만) */
+  setSkins(decor: Pick<AtelierDecor, 'wallpaper' | 'floor'>): void {
+    const wallpaper = decor.wallpaper ?? 'plaster';
+    const floor = decor.floor ?? 'wood';
+    if (wallpaper !== this.wallpaperShown) {
+      this.room.setWallpaper(wallpaper);
+      this.wallpaperShown = wallpaper;
+    }
+    if (floor !== this.floorShown) {
+      this.room.setFloor(floor);
+      this.floorShown = floor;
+    }
+    this.shadowDirty = true;
   }
 
   /** 전시관을 열었는지 화실의 문에 보여 준다 */

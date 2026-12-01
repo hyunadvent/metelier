@@ -20,6 +20,9 @@ import { ConfirmDialog } from '../coloring/dialogs';
 import { AtelierMenu } from './AtelierMenu';
 import { ScreenshotDialog } from './ScreenshotDialog';
 import { BrushShopDialog } from './BrushShopDialog';
+import { SkinDialog } from './SkinDialog';
+import { FLOORS, WALLPAPERS, type FloorId, type WallpaperId } from './skins';
+import type { UnlockId } from './decor';
 import { BRUSHES, type BrushId } from '../coloring/brushes';
 import { useCompleted } from '../progress/useCompleted';
 import { summarizePoints, UNLOCK_COST } from '../progress/points';
@@ -87,11 +90,9 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
   const points = summarizePoints(completed ?? [], decor.unlocks).points;
   /** 붓 구매 창이 열려 있다 */
   const [brushShopOpen, setBrushShopOpen] = useState(false);
-  /** 붓을 산다: 로그인하고 포인트가 넉넉해야 한다. 샀으면 true */
-  const buyBrush = (id: BrushId): boolean => {
-    const key = BRUSHES[id].unlock;
-    if (!key) return false;
-    if (needLoginRef.current(`붓을 사려면 로그인해 주세요. 색칠 포인트는 계정에 쌓여요.`)) return false;
+  /** 색칠 포인트로 연다 (붓, 벽지, 바닥): 로그인하고 포인트가 넉넉해야 한다. 열었으면 true */
+  const buyUnlock = (key: UnlockId, what: string, done: string): boolean => {
+    if (needLoginRef.current(`${what}을(를) 사려면 로그인해 주세요. 색칠 포인트는 계정에 쌓여요.`)) return false;
     if (points < UNLOCK_COST[key]) {
       setToast(`🔒 색칠 포인트가 ${UNLOCK_COST[key] - points}점 모자라요 (지금 ${points}점)`);
       return false;
@@ -101,8 +102,34 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
       saveDecor(next);
       return next;
     });
-    setToast(`🖌️ ${BRUSHES[id].label}를 샀어요! 색칠할 때 이 붓으로 칠해요`);
+    setToast(done);
     return true;
+  };
+  /** 붓을 산다. 샀으면 true */
+  const buyBrush = (id: BrushId): boolean => {
+    const key = BRUSHES[id].unlock;
+    if (!key) return false;
+    return buyUnlock(key, BRUSHES[id].label, `🖌️ ${BRUSHES[id].label}를 샀어요! 색칠할 때 이 붓으로 칠해요`);
+  };
+  /** 벽지·바닥 변경 창 */
+  const [skinOpen, setSkinOpen] = useState<'wallpaper' | 'floor' | null>(null);
+  const chooseSkin = (kind: 'wallpaper' | 'floor', id: WallpaperId | FloorId) => {
+    setDecor((previous) => {
+      const next = { ...previous };
+      if (kind === 'wallpaper') {
+        if (id === 'plaster') delete next.wallpaper;
+        else next.wallpaper = id as WallpaperId;
+      } else if (id === 'wood') delete next.floor;
+      else next.floor = id as FloorId;
+      saveDecor(next);
+      viewRef.current?.setSkins(next);
+      return next;
+    });
+  };
+  const buySkin = (kind: 'wallpaper' | 'floor', id: WallpaperId | FloorId): boolean => {
+    const info = kind === 'wallpaper' ? WALLPAPERS[id as WallpaperId] : FLOORS[id as FloorId];
+    if (!info.unlock) return true;
+    return buyUnlock(info.unlock, info.label, `✨ ${info.label}(으)로 바꿨어요`);
   };
   /** 포인트로 전시관을 열지 묻는 중 */
   const [askUnlock, setAskUnlock] = useState(false);
@@ -370,8 +397,21 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
           onTogglePerson={() => setFirstPerson((v) => !v)}
           onScreenshot={() => void takeScreenshot()}
           onBrushShop={() => setBrushShopOpen(true)}
+          onWallpaper={area === 'atelier' ? () => setSkinOpen('wallpaper') : undefined}
+          onFloor={area === 'atelier' ? () => setSkinOpen('floor') : undefined}
         />
       </header>
+      {skinOpen && (
+        <SkinDialog
+          kind={skinOpen}
+          current={skinOpen === 'wallpaper' ? (decor.wallpaper ?? 'plaster') : (decor.floor ?? 'wood')}
+          unlocks={decor.unlocks ?? []}
+          points={points}
+          onChoose={(id) => chooseSkin(skinOpen, id)}
+          onBuy={(id) => buySkin(skinOpen, id)}
+          onClose={() => setSkinOpen(null)}
+        />
+      )}
       {brushShopOpen && <BrushShopDialog unlocks={decor.unlocks ?? []} points={points} onBuy={buyBrush} onClose={() => setBrushShopOpen(false)} />}
       {screenshot && (
         <ScreenshotDialog image={screenshot} onClose={() => setScreenshot(null)} needLogin={(reason) => needLoginRef.current(reason)} onToast={setToast} />
@@ -420,7 +460,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
         </p>
       )}
       {error && <p className="atelier__message">{error}</p>}
-      {!error && !wallSelected && !paletteOpen && hints.length > 0 && (
+      {!error && !wallSelected && !paletteOpen && !skinOpen && !brushShopOpen && !furnitureOpen && hints.length > 0 && (
         <p className="atelier__hint" data-testid="atelier-hint">
           {hints.map((h) => (
             <span key={h.action} className="atelier__hint-item">

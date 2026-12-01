@@ -32,14 +32,18 @@ function toTexture(canvas: HTMLCanvasElement, repeat?: [number, number]): THREE.
 }
 
 /** 나무 마루: 세로로 긴 널빤지 8장이 한 타일. 이어 붙여도 끊기지 않는다. */
-export function woodFloorTexture(repeatX: number, repeatY: number): THREE.CanvasTexture {
+export function woodFloorTexture(
+  repeatX: number,
+  repeatY: number,
+  tones = ['#e6b685', '#e3b180', '#e9bb8b', '#e1ae7d', '#e7b888'],
+  seam = 'rgba(105, 62, 28, 0.3)',
+): THREE.CanvasTexture {
   const size = 1024;
   const planks = 8;
   const plankW = size / planks;
   const [canvas, ctx] = makeCanvas(size, size);
   const random = seededRandom(7);
-  // 널빤지마다 색이 아주 조금씩만 다르다
-  const tones = ['#e6b685', '#e3b180', '#e9bb8b', '#e1ae7d', '#e7b888'];
+  // 널빤지마다 색이 아주 조금씩만 다르다 (tones)
   for (let p = 0; p < planks; p++) {
     const x = p * plankW;
     // 널빤지마다 이음매 위치가 어긋난다
@@ -65,7 +69,7 @@ export function woodFloorTexture(repeatX: number, repeatY: number): THREE.Canvas
       }
       ctx.stroke();
     }
-    ctx.fillStyle = 'rgba(105, 62, 28, 0.3)';
+    ctx.fillStyle = seam;
     for (const y of joints) ctx.fillRect(x, y, plankW, 2);
     ctx.fillRect(x, 0, 2, size);
     ctx.fillStyle = 'rgba(255, 240, 215, 0.16)';

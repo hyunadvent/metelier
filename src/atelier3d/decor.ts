@@ -1,3 +1,4 @@
+import { isFloorId, isWallpaperId, type FloorId, type WallpaperId } from './skins';
 import { notifyLocalChange, notifyRemoteApplied } from '../storage/changes';
 import { normalizeStamps, stampChanges, type DecorStamps } from './decorMerge';
 
@@ -192,8 +193,12 @@ export interface AtelierDecor {
    * 전시관을 열기 전에는 없다.
    */
   exhibit?: WallPicture[];
-  /** 포인트로 연 것들 ('exhibition': 전시관, 'brush-good'·'brush-gogh': 산 붓). 한 번 열면 닫히지 않는다. */
+  /** 포인트로 연 것들 ('exhibition': 전시관, 'brush-good'·'brush-gogh': 산 붓, 'wall-…'·'floor-…': 산 벽지·바닥). 한 번 열면 닫히지 않는다. */
   unlocks?: UnlockId[];
+  /** 화실 벽지 (없으면 처음의 크림 회벽) */
+  wallpaper?: WallpaperId;
+  /** 화실 바닥 (없으면 처음의 나무 마루) */
+  floor?: FloorId;
   /**
    * 옮긴 물건의 바닥 위 자리. 옮기지 않은 물건은 적지 않는다 (처음 자리에 있다).
    * 가구 추가로 늘린 복사본은 "crate--k3f9a" 처럼 종류 뒤에 이름표를 붙인 열쇠로 적는다.
@@ -666,7 +671,21 @@ interface WallRange {
 export const EXHIBIT_RANGE: WallRange = { minZ: 0, maxZ: 32, minY: 0.3, maxY: 3.3 };
 
 /** 포인트로 열 수 있는 것 */
-export const UNLOCK_IDS = ['exhibition', 'brush-good', 'brush-gogh'] as const;
+export const UNLOCK_IDS = [
+  'exhibition',
+  'brush-good',
+  'brush-gogh',
+  // 벽지 (skins.ts)
+  'wall-stripe',
+  'wall-floral',
+  'wall-dots',
+  'wall-gingham',
+  // 바닥 (skins.ts)
+  'floor-chevron',
+  'floor-walnut',
+  'floor-checker',
+  'floor-marble',
+] as const;
 export type UnlockId = (typeof UNLOCK_IDS)[number];
 
 function parseUnlocks(raw: unknown): UnlockId[] {
@@ -718,7 +737,17 @@ function parsePicture(raw: unknown): PictureRef | null {
 export function normalizeDecor(raw: unknown): AtelierDecor {
   const source =
     typeof raw === 'object' && raw !== null
-      ? (raw as { pictures?: unknown; plants?: unknown; wall?: unknown; colors?: unknown; props?: unknown; exhibit?: unknown; unlocks?: unknown })
+      ? (raw as {
+          pictures?: unknown;
+          plants?: unknown;
+          wall?: unknown;
+          colors?: unknown;
+          props?: unknown;
+          exhibit?: unknown;
+          unlocks?: unknown;
+          wallpaper?: unknown;
+          floor?: unknown;
+        })
       : {};
   const saved = source.pictures ?? {};
   const pictures = { ...DEFAULT_DECOR.pictures };
@@ -748,6 +777,8 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
     ...(Object.keys(props).length ? { props } : {}),
     ...(exhibit.length ? { exhibit } : {}),
     ...(unlocks.length ? { unlocks } : {}),
+    ...(isWallpaperId(source.wallpaper) && source.wallpaper !== 'plaster' ? { wallpaper: source.wallpaper } : {}),
+    ...(isFloorId(source.floor) && source.floor !== 'wood' ? { floor: source.floor } : {}),
   };
 }
 

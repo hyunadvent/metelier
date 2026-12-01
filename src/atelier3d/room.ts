@@ -26,6 +26,8 @@ import {
   type WallPicture,
 } from './decor';
 import type { WallImage } from './wallImages';
+import type { FloorId, WallpaperId } from './skins';
+import { FLOOR_TILE, floorTexture, WALLPAPER_TILE, wallpaperTexture } from './skinTextures';
 import type { Box3D, Ground, WalkArea } from './movement';
 import { curtainGeometry, lathe, roundedBox, smoothProfile } from './shapes';
 import {
@@ -151,6 +153,9 @@ export interface AtelierRoom extends WalkArea {
   setExhibitOpen(open: boolean): void;
   /** 전시관 가구를 담은 묶음 (전시관 쪽에 붙인다) */
   exhibitPropGroup: THREE.Group;
+  /** 벽지와 바닥을 바꾼다 (꾸미기) */
+  setWallpaper(id: WallpaperId): void;
+  setFloor(id: FloorId): void;
   /** 움직이는 것(창밖 꽃잎, 등불의 흔들림)을 한 프레임만큼 진행한다. */
   update(dt: number): void;
   dispose(): void;
@@ -350,17 +355,64 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   };
 
   // ── 바닥, 벽, 천장 ─────────────────────────────
-  const floor = add(new THREE.BoxGeometry(halfW * 2, 0.2, depth), mat(0xffffff, { map: floorTex, roughness: 0.7 }));
+  const floorMat = mat(0xffffff, { map: floorTex, roughness: 0.7 }) as THREE.MeshStandardMaterial;
+  const floor = add(new THREE.BoxGeometry(halfW * 2, 0.2, depth), floorMat);
   floor.position.set(0, -0.1, midZ);
   floor.castShadow = false;
   at(add(new THREE.BoxGeometry(halfW * 2 + 0.4, 0.2, depth + 0.4), mat(CREAM)), 0, height + 0.1, midZ);
+  // ── 벽지와 바닥 (꾸미기: skins.ts) ──────────────
+  let wallSkin: THREE.Texture | null = null;
+  let floorSkin: THREE.Texture | null = null;
+  /** 벽지를 바꾼다: 네 벽 모두 같은 무늬 (무늬 한 장의 크기는 미터로 정한다) */
+  const setWallpaper = (id: WallpaperId) => {
+    const t = wallpaperTexture(id);
+    const [tw, th] = WALLPAPER_TILE[id];
+    t.repeat.set(1 / tw, 1 / th);
+    for (const m of [wallMat, sideWallMat] as THREE.MeshStandardMaterial[]) {
+      m.map = t;
+      m.needsUpdate = true;
+    }
+    wallSkin?.dispose();
+    wallSkin = t;
+  };
+  /** 바닥을 바꾼다 (바닥 판 하나에 무늬를 되풀이해 깐다) */
+  const setFloor = (id: FloorId) => {
+    const t = floorTexture(id);
+    const [tw, th] = FLOOR_TILE[id];
+    t.repeat.set((halfW * 2) / tw, depth / th);
+    floorMat.map = t;
+    floorMat.needsUpdate = true;
+    floorSkin?.dispose();
+    floorSkin = t;
+  };
+  setWallpaper(decor.wallpaper ?? 'plaster');
+  setFloor(decor.floor ?? 'wood');
+  disposables.push({ dispose: () => (wallSkin?.dispose(), floorSkin?.dispose()) });
   // 창문이 있는 뒷벽: 창 둘레를 네 조각으로 막는다
   const winW = WINDOW.x1 - WINDOW.x0;
   const winH = WINDOW.y1 - WINDOW.y0;
   const winX = (WINDOW.x0 + WINDOW.x1) / 2;
   const winY = (WINDOW.y0 + WINDOW.y1) / 2;
-  const wall = (w: number, h: number, d: number, x: number, y: number, z: number, material = wallMat) =>
-    at(add(new THREE.BoxGeometry(w, h, d), material), x, y, z);
+  /**
+   * 벽 한 조각. 무늬 좌표를 방 안의 실제 길이(미터)로 맞춘다: 창문 둘레처럼 여러 조각으로 나눈 벽도
+   * 무늬(벽지 줄무늬 등)가 조각마다 늘어나거나 어긋나지 않고 한 장처럼 이어진다.
+   */
+  const wall = (w: number, h: number, d: number, x: number, y: number, z: number, material = wallMat) => {
+    const geometry = new THREE.BoxGeometry(w, h, d);
+    const pos = geometry.attributes.position;
+    const normal = geometry.attributes.normal;
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const wx = pos.getX(i) + x;
+      const wy = pos.getY(i) + y;
+      const wz = pos.getZ(i) + z;
+      if (Math.abs(normal.getZ(i)) > 0.5) uv.setXY(i, wx, wy);
+      else if (Math.abs(normal.getX(i)) > 0.5) uv.setXY(i, wz, wy);
+      else uv.setXY(i, wx, wz);
+    }
+    uv.needsUpdate = true;
+    return at(add(geometry, material), x, y, z);
+  };
   wall(WINDOW.x0 + halfW, height, 0.2, (-halfW + WINDOW.x0) / 2, height / 2, back - 0.1);
   wall(halfW - WINDOW.x1, height, 0.2, (halfW + WINDOW.x1) / 2, height / 2, back - 0.1);
   wall(winW, WINDOW.y0, 0.2, winX, WINDOW.y0 / 2, back - 0.1);
@@ -2106,6 +2158,8 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     ],
     exhibitDoor,
     exhibitPropGroup,
+    setWallpaper,
+    setFloor,
     exhibitDoorFront: { x: EXHIBIT_DOOR.x + 0.6, z: front - 2.4 },
     setExhibitOpen,
     setPlant(slot: PlantSlot, kind: PlantKind) {

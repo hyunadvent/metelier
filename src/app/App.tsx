@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { SaveLoginPrompt } from '../auth/SaveLoginPrompt';
 import { useSync } from '../sync/SyncContext';
 import { ColoringScreen } from '../coloring/ColoringScreen';
+import { BUILTIN_PAINTINGS } from '../coloring/builtinPaintings';
 import { ConfirmDialog, NoticeDialog, SharedCardDialog } from '../coloring/dialogs';
 import { parseShare } from '../share/shareLink';
 import { parseShot } from '../share/shotShare';
@@ -15,7 +16,8 @@ import { closeTopPopup } from './popups';
 import { BOOT_TIMEOUT_MS, preloadForStart, type BootProgress } from './preload';
 import { useBackGuard } from './useBackGuard';
 
-const DEFAULT_PAINTING = 'swallows';
+/** 그림을 고르지 않고 색칠로 들어올 때의 그림 (목록의 첫 그림. 목록에서 뺀 그림을 가리키지 않게 여기서 끌어온다) */
+const DEFAULT_PAINTING = BUILTIN_PAINTINGS[0].id;
 
 interface Launch {
   /** ?painting=<id>: 그 그림의 색칠 화면으로 바로 들어간다 (그림 제작 도구에서 확인할 때 쓴다). */

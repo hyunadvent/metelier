@@ -5,10 +5,10 @@ const BASE = 'https://hyunadvent.github.io/metelier/';
 
 describe('공유 링크', () => {
   it('결과와 그림 이름을 주소에 담고 다시 읽는다', () => {
-    const url = buildShareUrl(BASE, 'INFJ', 'swallows');
+    const url = buildShareUrl(BASE, 'INFJ', 'cute-bunny');
     // 링크에는 네 글자 유형 대신 화가 이름표가 들어간다
-    expect(url).toBe('https://hyunadvent.github.io/metelier/?card=friedrich&p=swallows');
-    expect(parseShare(new URL(url).search)).toEqual({ code: 'INFJ', painting: 'swallows' });
+    expect(url).toBe('https://hyunadvent.github.io/metelier/?card=friedrich&p=cute-bunny');
+    expect(parseShare(new URL(url).search)).toEqual({ code: 'INFJ', painting: 'cute-bunny' });
   });
 
   it('사진으로 만든 그림은 그림 이름을 담지 않는다', () => {

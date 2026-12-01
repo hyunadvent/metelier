@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_DECOR, type AtelierDecor, type WallPicture } from '../src/atelier3d/decor';
+import { DEFAULT_DECOR, normalizeDecor, type AtelierDecor, type WallPicture } from '../src/atelier3d/decor';
 import { EMPTY_STAMPS, mergeDecor, normalizeStamps, stampChanges, type StampedDecor } from '../src/atelier3d/decorMerge';
 
 const picture = (id: string, paintingId = `art-${id}`, z = 1): WallPicture => ({ id, paintingId, frame: 'wood', z, y: 1.95 });
@@ -12,6 +12,18 @@ const device = (next: AtelierDecor, now: number, from: StampedDecor = { decor: D
 });
 
 describe('꾸밈 합치기', () => {
+  it('벽지와 바닥은 나중에 바꾼 쪽을 따르고, 처음 것은 저장하지 않는다', () => {
+    const a = device({ ...DEFAULT_DECOR, wallpaper: 'wall-stripe' }, 100);
+    const b = device({ ...DEFAULT_DECOR, floor: 'floor-marble' }, 200);
+    const merged = mergeDecor(a, b, 'a', 300).decor;
+    expect(merged.wallpaper).toBe('wall-stripe');
+    expect(merged.floor).toBe('floor-marble');
+    const later = device({ ...DEFAULT_DECOR, wallpaper: 'wall-dots' }, 400, a);
+    expect(mergeDecor(a, later, 'a', 500).decor.wallpaper).toBe('wall-dots');
+    expect(normalizeDecor({ wallpaper: 'plaster', floor: 'nope' }).wallpaper).toBeUndefined();
+    expect(normalizeDecor({ wallpaper: 'wall-floral', floor: 'floor-chevron' })).toMatchObject({ wallpaper: 'wall-floral', floor: 'floor-chevron' });
+  });
+
   it('전시관 그림도 그림마다 합치고, 같은 작품은 화실 벽과 전시관에 한 번만 건다', () => {
     const start = device({ ...DEFAULT_DECOR, exhibit: [picture('e1', 'art-x', 4)] }, 100);
     const moved = device({ ...DEFAULT_DECOR, exhibit: [picture('e1', 'art-x', 12)] }, 200, start);

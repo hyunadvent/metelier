@@ -29,7 +29,7 @@ function stampMap(raw: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   if (typeof raw !== 'object' || raw === null) return out;
   for (const [key, value] of Object.entries(raw)) {
-    if (typeof value === 'number' && Number.isFinite(value) && value > 0 && /^(plant|picture|wall|exhibit|palette|prop):[a-z0-9-]{1,41}$/.test(key)) out[key] = value;
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0 && /^(plant|picture|wall|exhibit|palette|prop|skin):[a-z0-9-]{1,41}$/.test(key)) out[key] = value;
   }
   return out;
 }
@@ -51,6 +51,8 @@ export function stampChanges(prev: AtelierDecor, next: AtelierDecor, stamps: Dec
     if (JSON.stringify(prev.pictures[slot]) !== JSON.stringify(next.pictures[slot])) changed[`picture:${slot}`] = now;
   }
   if (JSON.stringify(prev.colors ?? []) !== JSON.stringify(next.colors ?? [])) changed['palette:colors'] = now;
+  if ((prev.wallpaper ?? 'plaster') !== (next.wallpaper ?? 'plaster')) changed['skin:wallpaper'] = now;
+  if ((prev.floor ?? 'wood') !== (next.floor ?? 'wood')) changed['skin:floor'] = now;
   for (const id of propKeysOf(prev, next)) {
     if (JSON.stringify(prev.props?.[id] ?? null) !== JSON.stringify(next.props?.[id] ?? null)) changed[`prop:${id}`] = now;
   }
@@ -132,6 +134,8 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
   const unlocks = UNLOCK_IDS.filter((id) => first.decor.unlocks?.includes(id) || second.decor.unlocks?.includes(id));
 
   const colors = pick('palette:colors', first.decor.colors ?? [], second.decor.colors ?? []);
+  const wallpaper = pick('skin:wallpaper', first.decor.wallpaper, second.decor.wallpaper);
+  const floor = pick('skin:floor', first.decor.floor, second.decor.floor);
   // 물건마다 나중에 바꾼 쪽을 따른다 (복사본은 지운 쪽이 나중이면 지운다)
   const props: Partial<Record<string, PropPlace>> = {};
   let copies = 0;
@@ -152,6 +156,8 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
       ...(Object.keys(props).length ? { props } : {}),
       ...(exhibit.length ? { exhibit } : {}),
       ...(unlocks.length ? { unlocks } : {}),
+      ...(wallpaper ? { wallpaper } : {}),
+      ...(floor ? { floor } : {}),
     },
     stamps: { changed, removed },
   };
