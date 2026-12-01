@@ -24,6 +24,13 @@
   line-height: 1;
   cursor: pointer;
   pointer-events: auto;
+  transition: opacity 0.35s ease;
+}
+
+/* 캐릭터가 멀리 있는 물건의 표시: 스르륵 사라지고 누를 수 없다 */
+.atelier3d__spot.atelier3d__spot--far {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* ── 왼쪽 위 메뉴 ─────────────────────────────── */

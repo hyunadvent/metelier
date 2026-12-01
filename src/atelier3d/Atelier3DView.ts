@@ -20,6 +20,7 @@ import {
   propCopyKeys,
   propKind,
   isExhibitProp,
+  propExtent,
   PROP_INFO,
   PROP_TURN,
   propPlace,
@@ -116,6 +117,19 @@ const ACTIVITY_SPOT: Partial<Record<Activity, Hotspot3DId>> = { paint: 'stool', 
 const SEAT_ICON: Partial<Record<PropKind, string>> = { stool: '🪑', pouf: '🪑', 'tea-cushion': '🪑', armchair: '🛋️', sofa: '🛋️', 'bean-bag': '😌' };
 /** 원래 있던 의자·방석에 앉는 활동 표시: 이젤 앞 의자(그림), 찻상 방석(차), 노란 방석(책) */
 const SEAT_OF_SPOT: Partial<Record<Hotspot3DId, PropId>> = { stool: 'stool', window: 'tea-cushion', bookshelf: 'pouf' };
+/**
+ * 액션 아이콘은 캐릭터가 그 물건 가까이(물건 가장자리에서 의자 하나 너비쯤) 가야 스르륵 보인다.
+ * 이젤의 그림 고르기 표시만 늘 보인다. 캐릭터 몸의 반지름만큼 더한다.
+ */
+const SPOT_NEAR = 0.6 + 0.3;
+/** 늘 보이는 표시 */
+const ALWAYS_SPOTS = new Set<Hotspot3DId>(['easel']);
+/** 물건이 아닌 표시의 바닥 자리와 크기 (반 너비·반 깊이) */
+const SPOT_HALF: Partial<Record<Hotspot3DId, [number, number]>> = {
+  camera: [0.4, 0.15],
+  'exhibit-door': [0.45, 0.15],
+  'exhibit-back': [0.45, 0.15],
+};
 /** 켜고 끄기 표시를 보여 줄 물건: 조명 가구 */
 function isLampProp(id: string): boolean {
   return PROP_INFO[propKind(id)!].light === true;
@@ -2164,6 +2178,7 @@ export class Atelier3DView {
         const p = new THREE.Vector3(g.position.x, spot.top + 0.28, g.position.z).project(this.camera);
         if (p.z <= 1) transform = `translate(${Math.round((p.x * 0.5 + 0.5) * width)}px, ${Math.round((-p.y * 0.5 + 0.5) * height)}px) translate(-50%, -50%)`;
       }
+      if (g && !busy) this.setSpotNear(spot.el, this.isNearProp(key));
       if (transform === spot.style) continue;
       spot.style = transform;
       if (transform === 'none') spot.el.style.display = 'none';
@@ -2172,6 +2187,39 @@ export class Atelier3DView {
         spot.el.style.transform = transform;
       }
     }
+  }
+
+  /** 캐릭터가 바닥의 직사각형(가운데 x, z, 반 너비·반 깊이)에서 SPOT_NEAR 안에 있는가 */
+  private isNearRect(x: number, z: number, hx: number, hz: number): boolean {
+    const dx = Math.max(0, Math.abs(this.position.x - x) - hx);
+    const dz = Math.max(0, Math.abs(this.position.z - z) - hz);
+    return Math.hypot(dx, dz) <= SPOT_NEAR;
+  }
+
+  /** 캐릭터가 그 물건 가까이에 있는가 (돌린 물건은 돌린 만큼의 바닥으로 본다) */
+  private isNearProp(key: string): boolean {
+    const kind = propKind(key);
+    if (!kind) return false;
+    const at = this.room.propPosition(key);
+    const { hx, hz } = propExtent(kind, at.r);
+    return this.isNearRect(at.x, at.z, hx, hz);
+  }
+
+  /** 활동 표시가 지금 보일 만큼 캐릭터가 가까운가 */
+  private isNearSpot(hotspot: Hotspot3D): boolean {
+    if (ALWAYS_SPOTS.has(hotspot.id)) return true;
+    const prop = SPOT_PROP[hotspot.id];
+    if (prop) return this.isNearProp(prop);
+    // 그림 벽: 벽(왼쪽 벽 전체)에서 가까우면
+    if (hotspot.id === 'gallery-wall') return this.position.x - this.room.galleryWallX <= SPOT_NEAR + 0.4;
+    const [hx, hz] = SPOT_HALF[hotspot.id] ?? [0.3, 0.3];
+    return this.isNearRect(hotspot.position.x, hotspot.position.z, hx, hz);
+  }
+
+  /** 가까이 갔을 때만 스르륵 보이게 한다 (멀어지면 스르륵 사라지고 누를 수 없다) */
+  private setSpotNear(el: HTMLElement, near: boolean): void {
+    if (el.classList.contains('atelier3d__spot--far') === !near) return;
+    el.classList.toggle('atelier3d__spot--far', !near);
   }
 
   /** 활동 표시 버튼을 3D 위치에 맞춰 화면에 놓는다. */
@@ -2200,6 +2248,7 @@ export class Atelier3DView {
         }
         continue;
       }
+      this.setSpotNear(el, this.isNearSpot(hotspot));
       // 앉아 있으면 이젤이, 서 있으면 의자가 눈에 띄게 움직인다.
       const emphasized = this.activity === 'paint' ? hotspot.id === 'easel' : this.activity === null && hotspot.id === 'stool';
       const x = (p.x * 0.5 + 0.5) * width;
