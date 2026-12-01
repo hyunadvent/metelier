@@ -32,12 +32,15 @@ export const PLANT_INFO: Record<PlantKind, { icon: string; label: string }> = {
 
 /** 고를 수 있는 액자. 새로 걸면 첫 번째(나무 액자)로 걸린다. */
 // 뒤의 여섯은 요즘 많이 쓰는 액자: 얇은 무광 검정, 밝은 원목(오크), 짙은 원목(월넛), 띄워 거는 플로팅, 장식 많은 앤티크 금, 물결 모양
-export const FRAME_KINDS = ['wood', 'white', 'gold', 'pink', 'black', 'oak', 'walnut', 'floating', 'ornate', 'wavy', 'acrylic', 'gallery-white', 'gallery-black'] as const;
+export const FRAME_KINDS = ['wood', 'white', 'gold', 'pink', 'black', 'oak', 'walnut', 'floating', 'ornate', 'wavy', 'acrylic', 'gallery-white', 'gallery-black', 'gallery-acrylic'] as const;
 export type FrameKind = (typeof FRAME_KINDS)[number];
 /** 화실 그림 벽에서 고르는 액자 */
 export const ATELIER_FRAMES: readonly FrameKind[] = ['wood', 'white', 'gold', 'pink', 'black', 'oak', 'walnut', 'floating', 'ornate', 'wavy', 'acrylic'];
-/** 전시관에서 고르는 액자: 넓은 흰 여백(매트)을 두른 전시용 흰 액자와 검은 액자. 새로 걸면 첫 번째로 걸린다. */
-export const EXHIBIT_FRAMES: readonly FrameKind[] = ['gallery-white', 'gallery-black'];
+/**
+ * 전시관에서 고르는 액자: 넓은 흰 여백(매트)을 두른 전시용 흰 액자와 검은 액자,
+ * 여백 없이 그림을 투명한 판에 넣어 벽에 띄운 아크릴 액자. 새로 걸면 첫 번째로 걸린다.
+ */
+export const EXHIBIT_FRAMES: readonly FrameKind[] = ['gallery-white', 'gallery-black', 'gallery-acrylic'];
 
 /** 액자 이름과, 고르는 버튼에 칠할 색 */
 export const FRAME_INFO: Record<FrameKind, { label: string; swatch: string }> = {
@@ -54,6 +57,7 @@ export const FRAME_INFO: Record<FrameKind, { label: string; swatch: string }> = 
   acrylic: { label: '아크릴 액자', swatch: '#dff1f7' },
   'gallery-white': { label: '전시 흰 액자', swatch: '#fbfaf7' },
   'gallery-black': { label: '전시 검은 액자', swatch: '#1d1d1f' },
+  'gallery-acrylic': { label: '전시 아크릴 액자', swatch: '#dff1f7' },
 };
 
 /**

@@ -10,8 +10,14 @@ interface Entry {
 }
 
 interface WallPickerProps {
-  /** 이미 벽에 걸려 있는 완성작 */
+  /** 이미 이 방 벽에 걸려 있는 완성작 (누르면 그 그림을 고른다) */
   hung: Set<string>;
+  /** 다른 방(화실 벽, 전시관)에 걸려 있는 완성작 (누르면 이 방으로 옮겨 온다) */
+  hungElsewhere?: Set<string>;
+  /** 다른 방의 이름 */
+  elsewhereLabel?: string;
+  /** 새로 걸 때의 액자 안내 */
+  frameNote?: string;
   /** 벽이 가득 찼는지 */
   full: boolean;
   onPick(paintingId: string): void;
@@ -19,7 +25,7 @@ interface WallPickerProps {
 }
 
 /** 그림 벽의 표시를 눌렀을 때 열리는 창: 완성한 그림 가운데 벽에 걸 것을 고른다. */
-export function WallPicker({ hung, full, onPick, onClose }: WallPickerProps) {
+export function WallPicker({ hung, hungElsewhere, elsewhereLabel = '다른 벽', frameNote = '나무 액자에 넣어 걸어요', full, onPick, onClose }: WallPickerProps) {
   const [items, setItems] = useState<Entry[] | null>(null);
 
   useEffect(() => {
@@ -65,7 +71,9 @@ export function WallPicker({ hung, full, onPick, onClose }: WallPickerProps) {
                     onClick={() => onPick(item.paintingId)}
                   >
                     <img src={item.url} alt="" />
-                    <span>{isHung ? `${item.title} · 걸려 있음` : item.title}</span>
+                    <span>
+                      {isHung ? `${item.title} · 걸려 있음` : hungElsewhere?.has(item.paintingId) ? `${item.title} · ${elsewhereLabel}에서 옮겨요` : item.title}
+                    </span>
                   </button>
                 </li>
               );
@@ -73,7 +81,7 @@ export function WallPicker({ hung, full, onPick, onClose }: WallPickerProps) {
           </ul>
         )}
         <p className="photo-dialog__count">
-          {full ? '벽이 가득 찼어요. 걸린 그림을 눌러 치우면 새로 걸 수 있어요.' : '나무 액자에 넣어 걸어요 · 걸린 그림은 끌어서 옮길 수 있어요'}
+          {full ? '벽이 가득 찼어요. 걸린 그림을 눌러 치우면 새로 걸 수 있어요.' : `${frameNote} · 걸린 그림은 끌어서 옮길 수 있어요`}
         </p>
         </div>
       </div>

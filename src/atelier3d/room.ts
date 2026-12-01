@@ -40,7 +40,7 @@ import {
   woodFloorTexture,
 } from './textures';
 
-export type Hotspot3DId = 'easel' | 'stool' | 'window' | 'bookshelf' | 'plant' | 'camera' | 'gallery-wall' | 'palette' | 'exhibit-door' | 'exhibit-back' | 'exhibit-hang';
+export type Hotspot3DId = 'easel' | 'stool' | 'window' | 'bookshelf' | 'plant' | 'camera' | 'gallery-wall' | 'palette' | 'exhibit-door' | 'exhibit-back';
 
 /** 그림 벽에 걸 그림 한 점: 자리와 액자, 그리고 불러온 그림 */
 export interface WallPictureView {
@@ -1176,6 +1176,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     // 전시관 액자 (화실 벽에서는 고르지 않는다): 얇은 무광 흰색과 검은색
     'gallery-white': { color: 0xfbfaf7, roughness: 0.5, radius: 0.003, border: 0.06 },
     'gallery-black': { color: 0x1d1d1f, roughness: 0.5, radius: 0.003, border: 0.06 },
+    'gallery-acrylic': { color: 0xe6f4f8, roughness: 0.05, radius: 0.006, border: 0.06, acrylic: true },
   };
   /** 바깥 둘레가 물결치는 액자 테두리 (가운데에 그림 자리 구멍) */
   const wavyFrame = (outerW: number, outerH: number, holeW: number, holeH: number, depth: number) => {

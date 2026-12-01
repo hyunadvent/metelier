@@ -26,8 +26,6 @@ export interface ExhibitionRoom extends WalkArea {
   entry: Ground;
   /** 화실로 돌아가는 문 표시를 띄울 자리 */
   doorSpot: THREE.Vector3;
-  /** 그림 걸기 표시를 띄울 자리 (방 가운데 위) */
-  hangSpot: THREE.Vector3;
   /** 투명 문 (누르면 화실로 돌아간다) */
   door: THREE.Object3D;
   setWallPictures(items: WallPictureView[]): void;
@@ -132,14 +130,6 @@ export function buildExhibition(): ExhibitionRoom {
   group.add(beyond);
   box(doorHalfW * 2 + 0.4, 0.02, 0.6, mat(0xd9a56c), 0, 0.001, z0 - 0.4);
 
-  // ── 가운데 낮은 받침 (사진 속 전시대처럼) ──────────
-  const plinthMat = mat(0x2a2624, { roughness: 0.6 });
-  const plinth = new THREE.Group();
-  plinth.position.set(0, 0, midZ + 0.6);
-  group.add(plinth);
-  box(1.3, 0.06, 0.5, plinthMat, 0, 0.46, 0, plinth).castShadow = true;
-  for (const [px, pz] of [[-0.58, -0.18], [0.58, -0.18], [-0.58, 0.18], [0.58, 0.18]]) box(0.05, 0.44, 0.05, plinthMat, px, 0.22, pz, plinth);
-
   // ── 조명: 어둑한 방에, 벽마다 위에서 그림을 비추는 레일 조명 ──
   group.add(new THREE.HemisphereLight(0xfff8f0, 0x4a3a2e, 0.8));
   group.add(new THREE.AmbientLight(0xfff6ec, 0.45));
@@ -188,6 +178,11 @@ export function buildExhibition(): ExhibitionRoom {
   for (const s0 of [0, 8, 16, 24]) lightWall(s0);
 
   // ── 벽 그림 ────────────────────────────────────
+  /** 아크릴 판: 살짝 푸른 기가 도는 투명하고 반들거리는 판 */
+  const acrylic = noOutline(
+    keep(new THREE.MeshStandardMaterial({ color: 0xe6f4f8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.3, depthWrite: false })),
+  );
+  const screwMat = mat(0xd8dde2, { roughness: 0.25, metalness: 0.85 });
   const wallGroup = new THREE.Group();
   group.add(wallGroup);
   const items = new Map<string, { group: THREE.Group; w: number; h: number; trash: { dispose(): void }[] }>();
@@ -219,15 +214,32 @@ export function buildExhibition(): ExhibitionRoom {
       g.add(m);
       return m;
     };
-    const black = picture.frame === 'gallery-black';
-    const outerW = w + (EXHIBIT_MAT + EXHIBIT_FRAME) * 2;
-    const outerH = h + (EXHIBIT_MAT + EXHIBIT_FRAME) * 2;
-    // 얇은 테두리, 넓은 흰 여백(매트), 그림
-    part(roundedBox(outerW, outerH, 0.045, 0.003), mat(black ? BLACK_FRAME : WHITE_FRAME, { roughness: 0.5 }), 0.0225);
-    part(roundedBox(w + EXHIBIT_MAT * 2, h + EXHIBIT_MAT * 2, 0.047, 0.002), mat(MAT, { roughness: 0.9 }), 0.024);
     const canvasMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: image.texture, roughness: 1 });
     trash.push(canvasMat);
-    part(new THREE.PlaneGeometry(w, h), canvasMat, 0.0485, false);
+    if (picture.frame === 'gallery-acrylic') {
+      // 아크릴 액자: 흰 여백 없이 그림만, 그 앞을 덮는 투명한 판을 네 귀퉁이의 은색 나사로 벽에서 띄워 고정한다
+      const sheetW = w + 0.06;
+      const sheetH = h + 0.06;
+      part(roundedBox(w, h, 0.012, 0.002), mat(0xf4f2ee, { roughness: 0.9 }), 0.03);
+      part(new THREE.PlaneGeometry(w, h), canvasMat, 0.0365, false);
+      const sheet = part(roundedBox(sheetW, sheetH, 0.016, 0.006), acrylic, 0.048, false);
+      sheet.renderOrder = 2;
+      const cx = sheetW / 2 - 0.022;
+      const cy = sheetH / 2 - 0.022;
+      for (const [sx, sy] of [[-cx, -cy], [cx, -cy], [-cx, cy], [cx, cy]]) {
+        const screw = part(new THREE.CylinderGeometry(0.013, 0.013, 0.014, 16), screwMat, 0.062);
+        screw.rotation.x = Math.PI / 2;
+        screw.position.set(sx, sy, 0.062);
+      }
+    } else {
+      const black = picture.frame === 'gallery-black';
+      const outerW = w + (EXHIBIT_MAT + EXHIBIT_FRAME) * 2;
+      const outerH = h + (EXHIBIT_MAT + EXHIBIT_FRAME) * 2;
+      // 얇은 테두리, 넓은 흰 여백(매트), 그림
+      part(roundedBox(outerW, outerH, 0.045, 0.003), mat(black ? BLACK_FRAME : WHITE_FRAME, { roughness: 0.5 }), 0.0225);
+      part(roundedBox(w + EXHIBIT_MAT * 2, h + EXHIBIT_MAT * 2, 0.047, 0.002), mat(MAT, { roughness: 0.9 }), 0.024);
+      part(new THREE.PlaneGeometry(w, h), canvasMat, 0.0485, false);
+    }
     const p = clampOnExhibitWall(picture.z, picture.y, w, h);
     g.userData.s = p.z;
     placeItem(g, p.z, p.y, 0);
@@ -239,14 +251,10 @@ export function buildExhibition(): ExhibitionRoom {
   return {
     group,
     bounds: { minX: -halfW + 0.45, maxX: halfW - 0.45, minZ: z0 + 0.45, maxZ: z1 - 0.45 },
-    obstacles: [
-      { x: -0.4, z: midZ + 0.6, r: 0.45 },
-      { x: 0.4, z: midZ + 0.6, r: 0.45 },
-    ],
+    obstacles: [],
     cameraBox: insetBox,
     entry: { x: 0, z: z0 + 0.65 },
     doorSpot: new THREE.Vector3(0, doorHeight + 0.35, z0 + 0.15),
-    hangSpot: new THREE.Vector3(0, 0.8, midZ + 0.6),
     door,
     setWallPictures(views) {
       clear();
