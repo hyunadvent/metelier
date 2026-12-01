@@ -23,6 +23,7 @@ import {
   PROP_TURN,
   propPlace,
   wallPictureSize,
+  clampScale,
   type PropId,
   type PropKind,
   type PropPlace,
@@ -289,6 +290,11 @@ export class Atelier3DView {
   private readonly stickKnob = document.createElement('div');
   /** 벽 그림을 끌고 있는 중. offset 은 누른 곳과 그림 가운데의 차이 */
   private pictureDrag: { pointer: number; id: string; x: number; y: number; moved: boolean; offset: { z: number; y: number } } | null = null;
+  /** 고른 벽 그림의 네 모서리 손잡이: 끌면 비율을 지키며 키우거나 줄인다 */
+  private readonly resizeHandles: HTMLButtonElement[] = [];
+  private readonly resizeStyles: string[] = ['none', 'none', 'none', 'none'];
+  /** 모서리를 끄는 중: 그림 가운데(화면), 처음 누른 곳까지의 거리, 지금 배율과 그 범위 */
+  private resizeDrag: { pointer: number; id: string; cx: number; cy: number; start: number; ratio: number; min: number; max: number } | null = null;
   /** 화실 그림 벽의 그림과 전시관의 그림 */
   private atelierWall: WallPicture[] = [];
   private exhibitWall: WallPicture[] = [];
@@ -317,7 +323,17 @@ export class Atelier3DView {
     return this.inExhibit ? this.exhibition : this.room;
   }
   /** 지금 방의 그림 벽 */
-  private get pictureWall(): Pick<AtelierRoom, 'setWallPictures' | 'moveWallPicture' | 'wallPictureRect' | 'wallPictureAt' | 'highlightWallPicture'> {
+  private get pictureWall(): Pick<
+    AtelierRoom,
+    | 'setWallPictures'
+    | 'moveWallPicture'
+    | 'wallPictureRect'
+    | 'wallPictureAt'
+    | 'highlightWallPicture'
+    | 'previewWallPictureScale'
+    | 'wallPictureCorners'
+    | 'wallPictureResizeRange'
+  > {
     return this.inExhibit ? this.exhibition : this.room;
   }
   /** 옮긴 물건들의 자리 (decor.props) */
@@ -436,6 +452,21 @@ export class Atelier3DView {
     this.wallRemoveButton.addEventListener('click', () => this.pressWallRemove());
     this.spotLayer.appendChild(this.wallRemoveButton);
     this.setWallRemoveArmed(false);
+    for (let k = 0; k < 4; k++) {
+      const handle = document.createElement('button');
+      handle.type = 'button';
+      handle.className = 'atelier3d__resize';
+      handle.dataset.corner = String(k);
+      handle.dataset.testid = 'wall-resize';
+      handle.setAttribute('aria-label', '모서리를 끌어 크기 바꾸기');
+      handle.style.display = 'none';
+      handle.addEventListener('pointerdown', (e) => this.startResize(e, handle));
+      handle.addEventListener('pointermove', this.moveResize);
+      handle.addEventListener('pointerup', this.endResize);
+      handle.addEventListener('pointercancel', this.endResize);
+      this.spotLayer.appendChild(handle);
+      this.resizeHandles.push(handle);
+    }
 
     if (options.startSeated) {
       this.position = { ...this.room.seats.paint.approach };
@@ -729,15 +760,16 @@ export class Atelier3DView {
     if (this.wallSelection === id) this.pictureWall.highlightWallPicture(id);
   }
 
-  /** 벽에 건 그림의 크기를 바꾼다. 가운데 자리는 그대로 두고, 벽 밖으로 나가면 안으로 들인다. */
+  /** 벽에 건 그림의 크기를 바꾼다. 가운데 자리는 그대로 두고, 벽 밖으로 나가면 안으로 들인다. 모서리로 바꾼 배율은 지운다. */
   async setWallPictureSize(id: string, size: WallPictureSizeKind): Promise<void> {
     const current = this.wall.find((p) => p.id === id);
-    if (!current || (current.size ?? 'medium') === size) return;
+    if (!current || ((current.size ?? 'medium') === size && current.scale === undefined)) return;
     const rect = this.pictureWall.wallPictureRect(id);
     this.wall = this.wall.map((p) => {
       if (p.id !== id) return p;
-      const { size: _old, ...rest } = p;
+      const { size: _old, scale: _scale, ...rest } = p;
       void _old;
+      void _scale;
       return { ...rest, ...(size !== 'medium' ? { size } : {}), ...(rect ? { z: rect.z, y: rect.y } : {}) };
     });
     await this.rebuildWall();
@@ -769,6 +801,67 @@ export class Atelier3DView {
     }
     this.events.onCharacterMove();
   }
+
+  /** 모서리 손잡이를 누르면: 그림 가운데를 기준으로, 누른 곳이 가운데에서 멀어지는 만큼 키운다 */
+  private startResize(e: PointerEvent, handle: HTMLButtonElement): void {
+    const id = this.wallSelection;
+    if (!id || this.resizeDrag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const corners = this.pictureWall.wallPictureCorners(id);
+    const range = this.pictureWall.wallPictureResizeRange(id);
+    if (!corners || !range) return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    let cx = 0;
+    let cy = 0;
+    for (const c of corners) {
+      const q = c.clone().project(this.camera);
+      cx += ((q.x * 0.5 + 0.5) * rect.width + rect.left) / 4;
+      cy += ((-q.y * 0.5 + 0.5) * rect.height + rect.top) / 4;
+    }
+    const start = Math.hypot(e.clientX - cx, e.clientY - cy);
+    if (start < 4) return;
+    this.resizeDrag = { pointer: e.pointerId, id, cx, cy, start, ratio: 1, min: range.min, max: range.max };
+    try {
+      handle.setPointerCapture(e.pointerId);
+    } catch {
+      // 캡처가 안 되는 포인터여도 계속한다.
+    }
+  }
+
+  private moveResize = (e: PointerEvent): void => {
+    const d = this.resizeDrag;
+    if (!d || e.pointerId !== d.pointer) return;
+    e.preventDefault();
+    const ratio = Math.min(d.max, Math.max(d.min, Math.hypot(e.clientX - d.cx, e.clientY - d.cy) / d.start));
+    if (Math.abs(ratio - d.ratio) < 1e-3) return;
+    d.ratio = ratio;
+    this.pictureWall.previewWallPictureScale(d.id, ratio);
+    this.shadowDirty = true;
+  };
+
+  /** 손을 떼면 바뀐 배율로 다시 건다 (가운데 자리는 그대로) */
+  private endResize = (e: PointerEvent): void => {
+    const d = this.resizeDrag;
+    if (!d || e.pointerId !== d.pointer) return;
+    this.resizeDrag = null;
+    if (Math.abs(d.ratio - 1) < 0.01) {
+      this.pictureWall.previewWallPictureScale(d.id, 1);
+      return;
+    }
+    const rect = this.pictureWall.wallPictureRect(d.id);
+    this.wall = this.wall.map((p) => {
+      if (p.id !== d.id) return p;
+      const { scale: _old, ...rest } = p;
+      void _old;
+      const scale = clampScale((p.scale ?? 1) * d.ratio);
+      return { ...rest, ...(Math.abs(scale - 1) > 1e-3 ? { scale } : {}), ...(rect ? { z: rect.z, y: rect.y } : {}) };
+    });
+    this.events.onWallChange(this.wall, this.area);
+    void this.rebuildWall().then(() => {
+      if (this.wallSelection === d.id) this.pictureWall.highlightWallPicture(d.id);
+    });
+  };
 
   /** 고른 그림을 살짝 앞으로 내밀어 보여 준다. null 이면 풀기. */
   selectWallPicture(id: string | null): void {
@@ -1970,6 +2063,20 @@ export class Atelier3DView {
       this.wallRemoveStyle = wallRemove;
       place(this.wallRemoveButton, wallRemove);
     }
+    // 고른 벽 그림의 네 모서리 손잡이 (그림을 끌어 옮기는 동안은 숨긴다)
+    const corners = wallId && !this.pictureDrag?.moved ? this.pictureWall.wallPictureCorners(wallId) : null;
+    this.resizeHandles.forEach((handle, k) => {
+      let style = 'none';
+      const c = corners?.[k];
+      if (c) {
+        const q = c.clone().project(this.camera);
+        if (q.z <= 1) style = `translate(${Math.round((q.x * 0.5 + 0.5) * width)}px, ${Math.round((-q.y * 0.5 + 0.5) * height)}px) translate(-50%, -50%)`;
+      }
+      if (style !== this.resizeStyles[k]) {
+        this.resizeStyles[k] = style;
+        place(handle, style);
+      }
+    });
   }
 
   /** 앉을 수 있는 가구의 앉기 표시를 지금 화실의 가구에 맞춘다 (늘거나 줄었을 때 부른다) */

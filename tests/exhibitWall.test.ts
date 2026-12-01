@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clampOnExhibitWall, EXHIBIT, EXHIBIT_BORDER, exhibitWallPoint, exhibitWallPointOfRay, findExhibitSpot, wallOf } from '../src/atelier3d/exhibitWall';
+import { resizeRange } from '../src/atelier3d/decor';
+import { clampOnExhibitWall, EXHIBIT, EXHIBIT_BORDER, exhibitWallPoint, exhibitWallRange, exhibitWallPointOfRay, findExhibitSpot, wallOf } from '../src/atelier3d/exhibitWall';
 
 describe('전시관 벽 자리', () => {
   it('네 벽을 한 줄로 펼친 자리를 방 안의 점으로 바꾼다', () => {
@@ -41,5 +42,16 @@ describe('전시관 벽 자리', () => {
     expect(exhibitWallPointOfRay(center, { x: 1, y: 0, z: 0 })).toEqual({ z: 28, y: 1.6 });
     // 천장을 보면 벽에 닿지 않는다
     expect(exhibitWallPointOfRay(center, { x: 0, y: 1, z: 0.01 })).toBeNull();
+  });
+
+  it('모서리로 키울 때 천장·바닥과 벽 끝을 넘지 않는다 (가운데는 그대로)', () => {
+    // 눈높이(1.6) 가운데의 1m x 0.8m 그림
+    const r = resizeRange({ z: 4, y: 1.6 }, 1, 0.8, EXHIBIT_BORDER, exhibitWallRange(4));
+    // 위아래: 바닥 쪽(1.6 - 0.35)이 더 가까우므로 그만큼까지만
+    expect(0.8 * r.max + EXHIBIT_BORDER).toBeCloseTo((1.6 - 0.35) * 2);
+    expect(r.min).toBeLessThan(1);
+    // 문 벽에서는 문 옆까지만 키운다
+    const door = exhibitWallRange(18);
+    expect(door.maxZ).toBeLessThan(20 - EXHIBIT.doorHalfW);
   });
 });

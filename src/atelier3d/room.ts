@@ -13,6 +13,8 @@ import {
   type PropId,
   type PropKind,
   FRAME_BORDER,
+  GALLERY_WALL,
+  resizeRange,
   wallPictureSize,
   type AtelierDecor,
   type FrameKind,
@@ -134,6 +136,12 @@ export interface AtelierRoom extends WalkArea {
   wallPictureAt(raycaster: THREE.Raycaster): string | null;
   /** 고른 그림을 살짝 앞으로 내밀어 표시한다. */
   highlightWallPicture(id: string | null): void;
+  /** 모서리를 끄는 동안 그림을 ratio 배로 키워(줄여) 보여 준다. 1 이면 원래대로 */
+  previewWallPictureScale(id: string, ratio: number): void;
+  /** 액자 네 모서리의 방 안 자리 (왼쪽 아래부터 시계 반대 방향) */
+  wallPictureCorners(id: string): THREE.Vector3[] | null;
+  /** 가운데를 그대로 두고 키우거나 줄일 수 있는 배율의 범위 (지금 크기 기준) */
+  wallPictureResizeRange(id: string): { min: number; max: number } | null;
   /** 전시관으로 가는 투명 문 (누르면 전시관으로 간다) */
   exhibitDoor: THREE.Object3D;
   /** 문 앞에 서는 자리 (전시관에서 돌아오면 여기에 선다) */
@@ -146,6 +154,19 @@ export interface AtelierRoom extends WalkArea {
 }
 
 /** 외곽선을 그리지 않을 재질로 표시한다 (투명한 것, 빛 번짐, 그림자 얼룩처럼 형태가 없는 것). */
+/** 액자 네 모서리의 방 안 자리 (왼쪽 아래부터 시계 반대 방향). 액자 앞면보다 조금 앞 */
+export function pictureCorners(item: { group: THREE.Group; w: number; h: number; border: number }): THREE.Vector3[] {
+  item.group.updateMatrixWorld(true);
+  const hw = (item.w + item.border) / 2;
+  const hh = (item.h + item.border) / 2;
+  return [
+    [-hw, -hh],
+    [hw, -hh],
+    [hw, hh],
+    [-hw, hh],
+  ].map(([x, y]) => item.group.localToWorld(new THREE.Vector3(x, y, 0.07)));
+}
+
 export function noOutline<T extends THREE.Material>(material: T): T {
   material.userData.outlineParameters = { visible: false };
   return material;
@@ -1140,7 +1161,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   const wallGroup = new THREE.Group();
   group.add(wallGroup);
   /** 벽 그림마다 만든 것들. 그림을 다시 걸 때 정리한다. */
-  const wallItems = new Map<string, { group: THREE.Group; w: number; h: number; trash: { dispose(): void }[] }>();
+  const wallItems = new Map<string, { group: THREE.Group; w: number; h: number; border: number; trash: { dispose(): void }[] }>();
   /** 액자 종류마다의 모양: 테두리 재질, 모서리의 둥글기, 그림 둘레의 가는 띠(있으면) */
   /**
    * 액자 모양.
@@ -1239,7 +1260,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   };
   /** 액자 하나. 그림 앞면이 방 안쪽(+x)을 바라보도록 세운다. */
   const buildWallPicture = ({ picture, image }: WallPictureView) => {
-    const { w, h } = wallPictureSize(image.aspect, picture.size);
+    const { w, h } = wallPictureSize(image.aspect, picture.size, picture.scale);
     const g = new THREE.Group();
     g.rotation.y = Math.PI / 2;
     g.userData.wallId = picture.id;
@@ -1317,7 +1338,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     const p = clampOnWall(picture.z, picture.y, w, h);
     g.position.set(-halfW, p.y, p.z);
     wallGroup.add(g);
-    wallItems.set(picture.id, { group: g, w, h, trash });
+    wallItems.set(picture.id, { group: g, w, h, border, trash });
   };
   let highlighted: string | null = null;
 
@@ -1973,6 +1994,18 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       let object: THREE.Object3D | null = hit?.object ?? null;
       while (object && object.userData.wallId === undefined) object = object.parent;
       return object ? (object.userData.wallId as string) : null;
+    },
+    previewWallPictureScale(id: string, ratio: number) {
+      wallItems.get(id)?.group.scale.set(ratio, ratio, 1);
+    },
+    wallPictureCorners(id: string) {
+      const item = wallItems.get(id);
+      return item ? pictureCorners(item) : null;
+    },
+    wallPictureResizeRange(id: string) {
+      const item = wallItems.get(id);
+      if (!item) return null;
+      return resizeRange({ z: item.group.position.z, y: item.group.position.y }, item.w, item.h, item.border, GALLERY_WALL);
     },
     highlightWallPicture(id: string | null) {
       if (id !== null && !wallItems.has(id)) return;

@@ -764,3 +764,35 @@
   opacity: 0;
   pointer-events: none;
 }
+
+/* 고른 벽 그림의 네 모서리 손잡이: 끌어서 크기 바꾸기 */
+.atelier3d__resize {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #d9a56c;
+  background: #fffaf2;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.atelier3d__resize[data-corner='0'],
+.atelier3d__resize[data-corner='2'] {
+  cursor: nesw-resize;
+}
+
+.atelier3d__resize[data-corner='1'],
+.atelier3d__resize[data-corner='3'] {
+  cursor: nwse-resize;
+}
+
+/* 손가락으로 쓰는 기기: 잡기 쉽게 조금 크게 */
+.atelier3d[data-touch='true'] .atelier3d__resize {
+  width: 32px;
+  height: 32px;
+}

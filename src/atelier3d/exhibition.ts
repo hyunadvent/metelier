@@ -1,17 +1,20 @@
 import * as THREE from 'three';
 import type { WallPictureView } from './room';
-import { noOutline } from './room';
+import { noOutline, pictureCorners } from './room';
+import { resizeRange } from './decor';
 import { roundedBox } from './shapes';
 import { plasterTexture, radialTexture, woodFloorTexture } from './textures';
 import type { Box3D, Ground, WalkArea } from './movement';
 import {
   clampOnExhibitWall,
   EXHIBIT,
+  EXHIBIT_BORDER,
   EXHIBIT_FRAME,
   EXHIBIT_MAT,
   exhibitPictureSize,
   exhibitWallPoint,
   exhibitWallPointOfRay,
+  exhibitWallRange,
 } from './exhibitWall';
 
 /**
@@ -33,6 +36,9 @@ export interface ExhibitionRoom extends WalkArea {
   wallPictureRect(id: string): { z: number; y: number; w: number; h: number } | null;
   wallPictureAt(raycaster: THREE.Raycaster): string | null;
   highlightWallPicture(id: string | null): void;
+  previewWallPictureScale(id: string, ratio: number): void;
+  wallPictureCorners(id: string): THREE.Vector3[] | null;
+  wallPictureResizeRange(id: string): { min: number; max: number } | null;
   /** 광선이 닿는 벽 위의 자리 */
   wallPointOf(ray: THREE.Ray): { z: number; y: number } | null;
   /** 그림 위쪽 가운데의 조금 앞 (지우기 표시를 띄울 자리) */
@@ -185,7 +191,7 @@ export function buildExhibition(): ExhibitionRoom {
   const screwMat = mat(0xd8dde2, { roughness: 0.25, metalness: 0.85 });
   const wallGroup = new THREE.Group();
   group.add(wallGroup);
-  const items = new Map<string, { group: THREE.Group; w: number; h: number; trash: { dispose(): void }[] }>();
+  const items = new Map<string, { group: THREE.Group; w: number; h: number; border: number; trash: { dispose(): void }[] }>();
   let highlighted: string | null = null;
   const placeItem = (g: THREE.Group, s: number, y: number, out: number) => {
     const p = exhibitWallPoint(s);
@@ -200,7 +206,7 @@ export function buildExhibition(): ExhibitionRoom {
     items.clear();
   };
   const buildPicture = ({ picture, image }: WallPictureView) => {
-    const { w, h } = exhibitPictureSize(image.aspect, picture.size);
+    const { w, h } = exhibitPictureSize(image.aspect, picture.size, picture.scale);
     const g = new THREE.Group();
     g.userData.wallId = picture.id;
     g.userData.s = picture.z;
@@ -244,7 +250,7 @@ export function buildExhibition(): ExhibitionRoom {
     g.userData.s = p.z;
     placeItem(g, p.z, p.y, 0);
     wallGroup.add(g);
-    items.set(picture.id, { group: g, w, h, trash });
+    items.set(picture.id, { group: g, w, h, border: picture.frame === 'gallery-acrylic' ? 0.06 : EXHIBIT_BORDER, trash });
   };
 
   const insetBox: Box3D = { minX: -halfW + 0.3, maxX: halfW - 0.3, minY: 0.35, maxY: height - 0.3, minZ: z0 + 0.3, maxZ: z1 - 0.3 };
@@ -279,6 +285,20 @@ export function buildExhibition(): ExhibitionRoom {
       let object: THREE.Object3D | null = hit?.object ?? null;
       while (object && object.userData.wallId === undefined) object = object.parent;
       return object ? (object.userData.wallId as string) : null;
+    },
+    previewWallPictureScale(id, ratio) {
+      items.get(id)?.group.scale.set(ratio, ratio, 1);
+    },
+    wallPictureCorners(id) {
+      const item = items.get(id);
+      return item ? pictureCorners(item) : null;
+    },
+    wallPictureResizeRange(id) {
+      const item = items.get(id);
+      if (!item) return null;
+      const s = item.group.userData.s as number;
+      // 전시관 액자는 넉넉한 테두리(EXHIBIT_BORDER)로 자리를 맞춘다
+      return resizeRange({ z: s, y: item.group.position.y }, item.w, item.h, EXHIBIT_BORDER, exhibitWallRange(s));
     },
     highlightWallPicture(id) {
       if (id !== null && !items.has(id)) return;

@@ -72,6 +72,8 @@ export interface WallPicture {
   frame: FrameKind;
   /** 액자 크기. 없으면 보통 */
   size?: WallPictureSizeKind;
+  /** 모서리를 끌어 키우거나 줄인 배율 (크기 위에 곱한다). 없으면 1 */
+  scale?: number;
   z: number;
   y: number;
 }
@@ -94,10 +96,39 @@ export const FRAME_BORDER = 0.13;
 export const MAX_WALL_PICTURES = 16;
 
 /** 그림의 가로세로 비율에 맞춘 그림 크기 (액자 테두리 빼고) */
-export function wallPictureSize(aspect: number, size: WallPictureSizeKind = 'medium'): { w: number; h: number } {
+export function wallPictureSize(aspect: number, size: WallPictureSizeKind = 'medium', scale = 1): { w: number; h: number } {
   const a = Number.isFinite(aspect) && aspect > 0 ? Math.min(4, Math.max(0.25, aspect)) : 1;
-  const long = WALL_PICTURE_SIZE * (WALL_SIZE_INFO[size]?.scale ?? 1);
+  const long = WALL_PICTURE_SIZE * (WALL_SIZE_INFO[size]?.scale ?? 1) * clampScale(scale);
   return a >= 1 ? { w: long, h: long / a } : { w: long * a, h: long };
+}
+
+/** 모서리로 바꾼 배율의 범위 */
+export const MIN_PICTURE_SCALE = 0.3;
+export const MAX_PICTURE_SCALE = 6;
+/** 액자를 줄일 수 있는 가장 작은 긴 변 (미터, 액자 테두리 빼고) */
+const MIN_PICTURE_LONG = 0.25;
+
+export function clampScale(scale: number | undefined): number {
+  return typeof scale === 'number' && Number.isFinite(scale) ? Math.min(MAX_PICTURE_SCALE, Math.max(MIN_PICTURE_SCALE, scale)) : 1;
+}
+
+/**
+ * 가운데 자리를 그대로 두고 액자를 키우거나 줄일 수 있는 배율의 범위 (지금 크기에 곱하는 값).
+ * 키울 때는 천장·바닥(위아래 끝)과 벽의 양 끝을 넘지 않는다. 줄일 때는 긴 변이 너무 작아지지 않게 한다.
+ * w, h: 지금 그림 크기 (테두리 빼고), border: 테두리가 더하는 폭 (양쪽 합)
+ */
+export function resizeRange(
+  center: { z: number; y: number },
+  w: number,
+  h: number,
+  border: number,
+  range: { minZ: number; maxZ: number; minY: number; maxY: number },
+): { min: number; max: number } {
+  const roomY = Math.min(center.y - range.minY, range.maxY - center.y) * 2 - border;
+  const roomZ = Math.min(center.z - range.minZ, range.maxZ - center.z) * 2 - border;
+  const max = Math.max(1, Math.min(roomY / h, roomZ / w));
+  const min = Math.min(1, MIN_PICTURE_LONG / Math.max(w, h));
+  return { min, max };
 }
 
 /** 액자가 그림 벽 밖으로 나가지 않도록 그림 가운데의 자리를 고친다. */
@@ -615,11 +646,12 @@ function parseWall(raw: unknown, range: WallRange = GALLERY_WALL): WallPicture[]
     if (typeof v.z !== 'number' || typeof v.y !== 'number' || !Number.isFinite(v.z) || !Number.isFinite(v.y)) continue;
     const frame = (FRAME_KINDS as readonly unknown[]).includes(v.frame) ? (v.frame as FrameKind) : 'wood';
     const size = (WALL_SIZE_KINDS as readonly unknown[]).includes(v.size) && v.size !== 'medium' ? (v.size as WallPictureSizeKind) : undefined;
+    const scale = typeof v.scale === 'number' && Number.isFinite(v.scale) && Math.abs(v.scale - 1) > 1e-3 ? clampScale(v.scale) : undefined;
     // 그림의 비율을 여기서는 모르므로, 가장 작은 그림이어도 벽 안에 들도록만 고친다
     const z = Math.min(range.maxZ, Math.max(range.minZ, v.z));
     const y = Math.min(range.maxY, Math.max(range.minY, v.y));
     seen.add(v.id);
-    wall.push({ id: v.id, paintingId: v.paintingId, frame, ...(size ? { size } : {}), z, y });
+    wall.push({ id: v.id, paintingId: v.paintingId, frame, ...(size ? { size } : {}), ...(scale ? { scale } : {}), z, y });
   }
   return wall;
 }

@@ -41,8 +41,8 @@ export const EXHIBIT_MAT = 0.11;
 export const EXHIBIT_FRAME = 0.035;
 export const EXHIBIT_BORDER = (EXHIBIT_MAT + EXHIBIT_FRAME) * 2;
 
-export function exhibitPictureSize(aspect: number, size?: WallPictureSizeKind): { w: number; h: number } {
-  const { w, h } = wallPictureSize(aspect, size);
+export function exhibitPictureSize(aspect: number, size?: WallPictureSizeKind, scale?: number): { w: number; h: number } {
+  const { w, h } = wallPictureSize(aspect, size, scale);
   return { w: w * EXHIBIT_PICTURE_SCALE, h: h * EXHIBIT_PICTURE_SCALE };
 }
 
@@ -90,6 +90,21 @@ export function clampOnExhibitWall(s: number, y: number, w: number, h: number): 
     z = Math.abs(z - left) <= Math.abs(z - right) ? left : right;
   }
   return { z, y: cy };
+}
+
+/**
+ * 그 자리의 액자가 차지할 수 있는 벽의 범위 (s 와 높이). 모서리에서 띄우고, 문 벽이면 문 옆까지만.
+ * 모서리를 끌어 키울 때 이 밖으로는 키우지 않는다.
+ */
+export function exhibitWallRange(s: number): { minZ: number; maxZ: number; minY: number; maxY: number } {
+  const start = wallOf(s) * EXHIBIT_WALL_LENGTH;
+  let minZ = start + CORNER;
+  let maxZ = start + EXHIBIT_WALL_LENGTH - CORNER;
+  if (wallOf(s) === 2) {
+    if (s < (DOOR_S.from + DOOR_S.to) / 2) maxZ = DOOR_S.from - DOOR_GAP;
+    else minZ = DOOR_S.to + DOOR_GAP;
+  }
+  return { minZ, maxZ, minY: MIN_Y, maxY: MAX_Y };
 }
 
 export interface ExhibitRect {
