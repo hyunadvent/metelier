@@ -29,6 +29,8 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   { id: 'bird-house', title: '새집과 작은 새', level: 'normal' },
   // 고급: 칸 500여 개, 물감 21가지 (받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다)
   { id: 'cypress-wheat', title: '사이프러스가 있는 밀밭', level: 'hard' },
+  // 받은 선화로 칸을 나누고 완성 그림에서 색을 뽑았다 (칸 620, 물감 21)
+  { id: 'daisy-garden', title: '활짝 핀 데이지', level: 'hard' },
 ];
 
 /**
