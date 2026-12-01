@@ -361,10 +361,11 @@ export function Brush({ view, palette, tool, onDip, onEmptyStroke, onPaint, cue 
         <rect className="brush__cue brush__cue--handle" x="66" y="-17" width="196" height="34" rx="17" />
 
         {/* 잡는 영역: 손잡이(이동) 위에 붓털(칠하기)을 겹쳐 둔다 */}
-        {/* 나무 손잡이만 이동, 붓털과 쇠테까지는 칠하기. 그림보다 조금만(6~8px) 넓게 잡는다:
-            너무 넓으면 휴대폰에서 붓 바로 옆을 눌러 붓을 옮기려 해도 붓을 잡은 것이 된다 */}
+        {/* 나무 손잡이만 이동, 붓털과 쇠테까지는 칠하기. 그림보다 조금만(8~13px) 넓게 잡는다:
+            너무 넓으면 휴대폰에서 붓 바로 옆을 눌러 붓을 옮기려 해도 붓을 잡은 것이 되고,
+            너무 좁으면 붓끝을 눌러도 안 잡힌다 (붓털 영역은 한 번 줄인 뒤 10% 되돌렸다) */}
         <rect className="brush__handle" x="76" y="-17" width="182" height="34" rx="17" {...handlers('move')} />
-        <rect className="brush__bristle" x="-22" y="-20" width="98" height="40" rx="20" {...handlers('paint')} />
+        <rect className="brush__bristle" x="-27" y="-22" width="108" height="44" rx="22" {...handlers('paint')} />
 
         {/* 손잡이 끝의 뒤집기 표시 (좌우 대칭 아이콘): 누르면 붓이 반대 방향으로 기울어진다.
             붓의 기울기만큼 되돌려 화면에서 똑바로 서 보이게 한다 */}
