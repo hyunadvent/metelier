@@ -105,7 +105,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     });
     viewRef.current?.setExhibitOpen(true);
     viewRef.current?.enterExhibit();
-    setToast('🏛️ 전시관이 열렸어요! 벽을 누르면 그 자리에 완성한 그림을 걸어요');
+    setToast('🏛️ 전시관이 열렸어요!');
   };
   /** 안내 문구에서 이미 해 본 조작. 로그인하지 않았으면 접속할 때마다 처음부터 보여 준다. */
   const [hintsDone, markHint] = useHintsDone();
@@ -188,7 +188,6 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
           onExhibitDoor: () => exhibitDoorRef.current(),
           onAreaChange: (next) => {
             setArea(next);
-            if (next === 'exhibit') setToast('🖼️ 벽을 누르면 그 자리에 완성한 그림을 걸어요');
             setWallPickerOpen(false);
             setWallSelected(null);
           },
@@ -512,6 +511,12 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
           onClose={() => setChoices(null)}
           onChange={setChoices}
         />
+      )}
+      {/* 전시관 안내: 그림을 하나라도 걸 때까지 띄워 둔다 */}
+      {area === 'exhibit' && (decor.exhibit?.length ?? 0) === 0 && !toast && !wallPickerOpen && (
+        <p className="atelier__toast" data-testid="exhibit-guide">
+          🖼️ 벽을 눌러 그 자리에 완성한 그림을 걸어 보세요
+        </p>
       )}
       {toast && <p className="atelier__toast">{toast}</p>}
     </div>

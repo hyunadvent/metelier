@@ -123,8 +123,8 @@ const SEAT_OF_SPOT: Partial<Record<Hotspot3DId, PropId>> = { stool: 'stool', win
  * 이젤의 그림 고르기 표시만 늘 보인다. 캐릭터 몸의 반지름만큼 더한다.
  */
 const SPOT_NEAR = 0.6 + 0.3;
-/** 늘 보이는 표시 */
-const ALWAYS_SPOTS = new Set<Hotspot3DId>(['easel']);
+/** 늘 보이는 표시: 이젤의 그림 고르기, 그림 벽 (처음 온 사람도 벽에 그림을 걸 수 있는 줄 알게) */
+const ALWAYS_SPOTS = new Set<Hotspot3DId>(['easel', 'gallery-wall']);
 /** 물건이 아닌 표시의 바닥 자리와 크기 (반 너비·반 깊이) */
 const SPOT_HALF: Partial<Record<Hotspot3DId, [number, number]>> = {
   camera: [0.4, 0.15],
@@ -432,6 +432,14 @@ export class Atelier3DView {
     this.stickBase.style.display = 'none';
     host.appendChild(this.stickBase);
     const exhibitSpots: Hotspot3D[] = [
+      // 화실의 그림 벽 표시: 누르면 벽 앞으로 가서 걸 그림을 고른다 (벽의 빈 곳을 눌러도 된다)
+      {
+        id: 'gallery-wall',
+        label: '완성한 그림 걸기',
+        icon: '🖼️',
+        position: new THREE.Vector3(this.room.galleryWallX + 0.2, 2.55, 2.7),
+        available: true,
+      },
       { id: 'exhibit-back', label: '화실로 돌아가기', icon: '🚪', position: this.exhibition.doorSpot, available: true },
     ];
     for (const hotspot of [...this.room.hotspots, ...exhibitSpots]) {
