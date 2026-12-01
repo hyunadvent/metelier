@@ -868,6 +868,18 @@ export class Atelier3DView {
     });
   };
 
+  /**
+   * 고른 물건과 고른 벽 그림을 푼다 (다른 물건의 액션 아이콘을 눌렀을 때).
+   * keep: 그 아이콘의 물건 (고른 물건이 바로 그것이면 그대로 둔다)
+   */
+  private releaseSelection(keep?: string): void {
+    if (this.selectedProp !== null && this.selectedProp !== keep) this.selectProp(null);
+    if (this.wallSelection !== null) {
+      this.selectWallPicture(null);
+      this.events.onWallPictureSelect(null);
+    }
+  }
+
   /** 고른 그림을 살짝 앞으로 내밀어 보여 준다. null 이면 풀기. */
   selectWallPicture(id: string | null): void {
     if (this.wallSelection !== id) this.setWallRemoveArmed(false);
@@ -1367,6 +1379,8 @@ export class Atelier3DView {
   }
 
   private onHotspot(hotspot: Hotspot3D): void {
+    // 다른 물건의 액션 아이콘을 누르면 고른 물건·벽 그림을 푼다
+    this.releaseSelection();
     if (!hotspot.available) {
       this.events.onUnavailable(hotspot);
       return;
@@ -2112,6 +2126,7 @@ export class Atelier3DView {
         show();
         el.addEventListener('click', () => {
           if (this.events.canMoveProps?.() === false) return;
+          this.releaseSelection(key);
           this.room.setPropLight(key, !this.room.isPropLightOn(key));
           show();
           this.saveProp(key);
@@ -2120,7 +2135,10 @@ export class Atelier3DView {
         el.textContent = SEAT_ICON[kind] ?? '🪑';
         el.setAttribute('aria-label', `${PROP_INFO[kind].label}에 앉기`);
         el.dataset.seatSpot = key;
-        el.addEventListener('click', () => this.sitOnProp(key));
+        el.addEventListener('click', () => {
+          this.releaseSelection(key);
+          this.sitOnProp(key);
+        });
       }
       this.spotLayer.appendChild(el);
       this.seatSpots.set(key, { el, top: this.propTop(key), style: 'none' });
