@@ -1,11 +1,22 @@
 /**
- * 고흐의 붓 무늬: 짧고 비스듬한 붓자국이 겹겹이 쌓인 무늬 (반복되는 타일).
- * 픽셀마다 -1(어둡게) ~ +1(밝게) 의 값을 주고, 칠하는 색을 그만큼 밝히거나 어둡게 한다.
- * 한 가지 색으로 칠해도 고흐 그림처럼 결이 보인다.
+ * 고흐의 붓 무늬: 굵고 짧은 붓자국이 소용돌이치듯 흐르며 겹겹이 쌓인 무늬 (반복되는 타일).
+ *
+ * 고흐 그림처럼 보이게 하는 것:
+ * - 붓자국마다 밝기뿐 아니라 색조도 조금씩 다르다 (파랑이면 청록·남색·하늘색이 섞이고, 노랑이면 주황·연두가 섞인다)
+ * - 흰색·회색처럼 색이 옅은 물감도 따뜻한 크림빛과 차가운 하늘빛 붓자국으로 칠해진다 (회색 얼룩이 되지 않게)
+ * - 붓자국은 한 방향이 아니라 물결치는 흐름을 따라 휘어진다
+ * - 붓자국 가장자리가 살짝 어두워 물감을 두껍게 바른 듯 하나하나 도드라진다
  */
-export const GOGH_TILE = 192;
+export const GOGH_TILE = 256;
 
-let tile: Float32Array | null = null;
+interface Tile {
+  /** 밝기 -1(어둡게) ~ +1(밝게) */
+  light: Float32Array;
+  /** 색조 -1 ~ +1 (서로 다른 쪽으로 조금씩 돌린다) */
+  hue: Float32Array;
+}
+
+let tile: Tile | null = null;
 
 function seeded(seed: number): () => number {
   let s = seed >>> 0;
@@ -18,53 +29,120 @@ function seeded(seed: number): () => number {
   };
 }
 
+/** 붓자국이 흐르는 방향: 타일 경계에서 이어지도록 주기가 타일 크기인 물결들을 더한다 */
+function flow(x: number, y: number): number {
+  const k = (Math.PI * 2) / GOGH_TILE;
+  return -1.05 + 0.85 * Math.sin(k * x + 0.6) * Math.cos(k * y + 1.3) + 0.55 * Math.sin(2 * k * y + 2.1) + 0.35 * Math.cos(2 * k * x - 0.8);
+}
+
 /** 무늬 타일 (처음 쓸 때 한 번 만든다) */
-export function goghTile(): Float32Array {
+export function goghTile(): Tile {
   if (tile) return tile;
   const N = GOGH_TILE;
-  const t = new Float32Array(N * N);
-  const random = seeded(1853);
-  /** 끝이 가늘어지는 짧은 붓자국 하나를 타일에 (가장자리는 이어 붙인다) */
-  const stroke = (cx: number, cy: number, angle: number, length: number, width: number, value: number) => {
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
-    const reach = Math.ceil(length / 2 + width);
-    for (let oy = -reach; oy <= reach; oy++) {
-      for (let ox = -reach; ox <= reach; ox++) {
-        const along = ox * dx + oy * dy;
-        const across = -ox * dy + oy * dx;
-        const half = length / 2;
-        if (Math.abs(along) > half) continue;
+  const light = new Float32Array(N * N);
+  const hue = new Float32Array(N * N);
+  const random = seeded(1889);
+  const put = (x: number, y: number, l: number, h: number) => {
+    const i = ((((Math.round(y) % N) + N) % N) * N) + (((Math.round(x) % N) + N) % N);
+    light[i] = l;
+    hue[i] = h;
+  };
+  /** 흐름을 따라 휘어지는 붓자국 하나: 가장자리를 조금 어둡게 먼저 칠하고, 가운데를 칠한다 */
+  const stroke = (x0: number, y0: number, length: number, width: number, l: number, h: number) => {
+    const pts: [number, number, number][] = [];
+    let x = x0;
+    let y = y0;
+    const steps = Math.ceil(length / 1.5);
+    for (let k = 0; k < steps; k++) {
+      const a = flow(x, y);
+      pts.push([x, y, a]);
+      x += Math.cos(a) * 1.5;
+      y += Math.sin(a) * 1.5;
+    }
+    for (const pass of [0, 1]) {
+      const w0 = pass === 0 ? width + 1.1 : width;
+      const lv = pass === 0 ? Math.max(-1, l - 0.45) : l;
+      pts.forEach(([px, py, a], k) => {
         // 가운데가 굵고 양 끝이 가는 붓자국
-        const w = width * (1 - (along / half) ** 2 * 0.7);
-        if (Math.abs(across) > w) continue;
-        const x = (((Math.round(cx + ox) % N) + N) % N);
-        const y = (((Math.round(cy + oy) % N) + N) % N);
-        t[y * N + x] = value;
-      }
+        const t = k / (pts.length - 1 || 1);
+        const w = w0 * (0.55 + 0.45 * Math.sin(Math.PI * t));
+        const nx = -Math.sin(a);
+        const ny = Math.cos(a);
+        for (let o = -w; o <= w; o += 0.7) put(px + nx * o, py + ny * o, lv, h);
+      });
     }
   };
-  // 밝고 어두운 붓자국을 빽빽하게: 대부분 비스듬히 위로 (오른쪽 위에서 왼쪽 아래로) 흐른다
-  for (let k = 0; k < 1500; k++) {
-    const angle = -1.15 + (random() - 0.5) * 0.7;
-    stroke(random() * N, random() * N, angle, 9 + random() * 13, 1.4 + random() * 2.2, (random() - 0.45) * 1.2);
+  // 바탕을 빈틈없이 덮는 붓자국들 (밝기와 색조가 제각각)
+  for (let k = 0; k < 2600; k++) {
+    const l = (random() - 0.5) * 1.5;
+    const h = (random() - 0.5) * 2;
+    stroke(random() * N, random() * N, 12 + random() * 16, 1.6 + random() * 1.8, l, h);
   }
-  // 군데군데 가늘고 진한 선 (붓자국 사이의 그늘)
-  for (let k = 0; k < 140; k++) {
-    const angle = -1.15 + (random() - 0.5) * 0.6;
-    stroke(random() * N, random() * N, angle, 7 + random() * 10, 0.7 + random() * 0.6, -0.95);
-  }
-  tile = t;
-  return t;
+  // 군데군데 아주 밝은 붓자국 (빛이 닿은 물감)
+  for (let k = 0; k < 220; k++) stroke(random() * N, random() * N, 8 + random() * 10, 1 + random(), 0.85 + random() * 0.15, (random() - 0.5) * 2);
+  tile = { light, hue };
+  return tile;
 }
 
-/** 무늬 값 v(-1~1)만큼 색 한 채널을 밝히거나 어둡게 한다 */
-export function goghChannel(c: number, v: number): number {
-  return v >= 0 ? c + (255 - c) * v * 0.5 : c * (1 + v * 0.55);
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h / 6, s, l];
 }
 
-/** (x, y) 픽셀의 무늬 값 */
-export function goghValue(x: number, y: number): number {
-  const t = goghTile();
-  return t[(y % GOGH_TILE) * GOGH_TILE + (x % GOGH_TILE)];
+function hslToRgb(h: number, s: number, l: number, out: number[]): void {
+  h = ((h % 1) + 1) % 1;
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const f = (t: number) => {
+    t = ((t % 1) + 1) % 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  };
+  out[0] = f(h + 1 / 3) * 255;
+  out[1] = f(h) * 255;
+  out[2] = f(h - 1 / 3) * 255;
+}
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+let cacheKey = -1;
+let cacheHsl: [number, number, number] = [0, 0, 0];
+
+/**
+ * (x, y) 픽셀에 칠할 고흐 붓자국 색. base 는 물감 색, out 에 [r, g, b] 를 쓴다.
+ * 색조를 조금 돌리고(±20도), 채도를 살짝 올리고, 밝기를 붓자국마다 다르게 한다.
+ */
+export function goghColor(base: readonly [number, number, number], x: number, y: number, out: number[]): void {
+  const { light, hue } = goghTile();
+  const i = (y % GOGH_TILE) * GOGH_TILE + (x % GOGH_TILE);
+  const v = light[i];
+  const u = hue[i];
+  const key = (base[0] << 16) | (base[1] << 8) | base[2];
+  if (key !== cacheKey) {
+    cacheKey = key;
+    cacheHsl = rgbToHsl(base[0], base[1], base[2]);
+  }
+  let [h, s, l] = cacheHsl;
+  if (s < 0.18) {
+    // 흰색·회색: 따뜻한 크림빛과 차가운 하늘빛 붓자국을 섞는다
+    h = u > 0 ? 0.11 : 0.58;
+    s = 0.12 + Math.abs(u) * 0.22;
+  } else {
+    h += u * 0.055;
+    s = clamp01(s * 1.08 + 0.06 + Math.abs(u) * 0.08);
+  }
+  // 아주 밝은 색은 어두운 쪽으로, 아주 어두운 색은 밝은 쪽으로 더 움직여 결이 보이게 한다
+  const room = l > 0.82 ? 0.22 : l < 0.2 ? 0.2 : 0.17;
+  const shift = l > 0.82 ? v * room - 0.05 : l < 0.2 ? v * room + 0.05 : v * room;
+  hslToRgb(h, s, clamp01(l + shift), out);
 }

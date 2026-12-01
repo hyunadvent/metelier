@@ -16,7 +16,10 @@ export const BRUSH_SCREEN_RADIUS = 18;
 /** 손가락으로 쓰는 기기에서 테두리 가까이 붓이 더 닿는 거리 (화면 픽셀) */
 export const EDGE_REACH_SCREEN = 16;
 /** 그림 주변 여백 (화면 픽셀): 위쪽 HUD, 아래쪽 물감 바 자리. */
-const MARGIN = { top: 76, right: 24, bottom: 136, left: 24 };
+/** 그림을 놓을 때 비워 두는 화면 가장자리. 아래쪽은 물감 막대와 그 위의 색칠 범위 막대까지 */
+const MARGIN = { top: 76, right: 24, bottom: 184, left: 24 };
+/** 좁은 화면(물감 막대가 작아진다)에서 아래쪽 여백 */
+const NARROW_BOTTOM = 150;
 /** 더블클릭으로 확대할 때의 배율. */
 const DOUBLE_TAP_ZOOM = 2.5;
 
@@ -390,7 +393,7 @@ export class ColoringView {
       left: side,
       top,
       right: Math.max(side + 1, width - side),
-      bottom: Math.max(top + 1, height - MARGIN.bottom),
+      bottom: Math.max(top + 1, height - (width <= 760 ? NARROW_BOTTOM : MARGIN.bottom)),
     };
   }
 
