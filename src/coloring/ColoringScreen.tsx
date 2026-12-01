@@ -528,7 +528,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           )}
 
           {brushCue === 'handle' && <p className="coloring__hint">반짝이는 붓 손잡이를 잡고 물감에 붓끝을 담그거나, 물감을 눌러 골라요</p>}
-          {brushCue === 'tip' && <p className="coloring__hint">빈칸을 누르면 붓이 가요 · 붓끝을 끌어서 칠해요</p>}
+          {brushCue === 'tip' && <p className="coloring__hint">그림을 누르면 붓이 가요 · 붓끝을 끌어서 칠해요</p>}
 
           <footer className="palette" ref={paletteRef} aria-label="물감">
             {meta.palette.map((p) => (
