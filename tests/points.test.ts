@@ -21,11 +21,12 @@ describe('색칠 포인트', () => {
 
   it('전시관을 열면 80 포인트를 쓴다', () => {
     const done = Object.fromEntries(BUILTIN_PAINTINGS.map((p) => [p.id, 1]));
-    expect(summarizePoints(done)).toEqual({ earned: 70, spent: 0, points: 70 });
+    const all = BUILTIN_PAINTINGS.reduce((sum, p) => sum + pointsFor(p.id), 0);
+    expect(summarizePoints(done)).toEqual({ earned: all, spent: 0, points: all });
     // 덤 포인트는 얻은 포인트에 더한다
-    expect(summarizePoints(done, ['exhibition'], 300)).toEqual({ earned: 370, spent: 80, points: 290 });
+    expect(summarizePoints(done, ['exhibition'], 300)).toEqual({ earned: all + 300, spent: 80, points: all + 220 });
     // 쓴 것이 더 많아도 0 아래로는 내려가지 않는다
-    expect(summarizePoints(done, ['exhibition'])).toEqual({ earned: 70, spent: 80, points: 0 });
+    expect(summarizePoints({ 'sunny-kitten': 1 }, ['exhibition'])).toEqual({ earned: 10, spent: 80, points: 0 });
   });
 });
 
@@ -68,21 +69,23 @@ describe('난이도 열기', () => {
 
   it('앞 난이도에 그림이 2개보다 적으면 있는 만큼만 완성하면 된다', () => {
     expect(LEVEL_UNLOCK_COUNT).toBe(2);
-    // 지금은 난이도마다 한 장씩이다
-    expect(unlockCountFor('easy')).toBe(1);
+    // 지금은 초급 두 장, 중급 한 장이다
+    expect(unlockCountFor('easy')).toBe(2);
     expect(unlockCountFor('normal')).toBe(1);
   });
 
   it('처음에는 초급만 열려 있다', () => {
     expect(unlocked([])).toEqual([true, false, false]);
-    expect(levelLocks([])[1]).toEqual({ level: 'normal', unlocked: false, previousLabel: '초급', remaining: 1 });
+    expect(levelLocks([])[1]).toEqual({ level: 'normal', unlocked: false, previousLabel: '초급', remaining: 2 });
   });
 
   it('앞 난이도를 다 완성하면 다음 난이도가 열린다 (같은 그림을 다시 칠해도 한 장으로 센다)', () => {
-    expect(unlocked(['sunny-kitten'])).toEqual([true, true, false]);
-    expect(unlocked(['sunny-kitten', 'sunny-kitten'])).toEqual([true, true, false]);
-    expect(levelLocks(['sunny-kitten'])[2].remaining).toBe(1);
-    expect(unlocked(['sunny-kitten', 'cloud-mountain'])).toEqual([true, true, true]);
+    const easy = ['sunny-kitten', 'garden-kitten'];
+    expect(unlocked(['sunny-kitten'])).toEqual([true, false, false]);
+    expect(unlocked(['sunny-kitten', 'sunny-kitten'])).toEqual([true, false, false]);
+    expect(unlocked(easy)).toEqual([true, true, false]);
+    expect(levelLocks(easy)[2].remaining).toBe(1);
+    expect(unlocked([...easy, 'cloud-mountain'])).toEqual([true, true, true]);
     // 사진으로 만든 그림은 난이도가 없어 열리지 않는다
     expect(unlocked(['photo-abc'])).toEqual([true, false, false]);
   });

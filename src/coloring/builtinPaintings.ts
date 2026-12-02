@@ -21,6 +21,8 @@ export interface BuiltinPainting {
 export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   // 칸 45, 물감 12
   { id: 'sunny-kitten', title: '햇살 아래 아기 고양이', level: 'easy' },
+  // 칸 111, 물감 18
+  { id: 'garden-kitten', title: '꽃밭의 리본 고양이', level: 'easy' },
   // 칸 36, 물감 9 (칸은 적지만 구름 음영처럼 비슷한 색이 많다)
   { id: 'cloud-mountain', title: '구름 위의 산', level: 'normal' },
   // 칸 394, 물감 23
