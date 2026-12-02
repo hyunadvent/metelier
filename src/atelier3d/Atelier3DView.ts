@@ -1705,8 +1705,10 @@ export class Atelier3DView {
       }
       return;
     }
-    // 벽 그림을 누르면 둘러보기 대신 그림을 끈다
-    const picture = this.wallPictureUnder(e.clientX, e.clientY);
+    // 고른 벽 그림을 누르면 둘러보기 대신 그림을 끈다. 고르지 않은 그림 위는 여느 곳처럼 둘러보기·걷기를 하고,
+    // 끌지 않고 톡 누르면 그 그림을 고른다 (tapAt)
+    const under = this.wallPictureUnder(e.clientX, e.clientY);
+    const picture = under !== null && under === this.wallSelection ? under : null;
     const rect = picture ? this.pictureWall.wallPictureRect(picture) : null;
     const point = rect ? this.wallPointAt(this.toNdc(e.clientX, e.clientY).x, this.toNdc(e.clientX, e.clientY).y) : null;
     if (picture && rect && point) {
@@ -1945,6 +1947,15 @@ export class Atelier3DView {
     if (this.wallSelection !== null) {
       this.selectWallPicture(null);
       this.events.onWallPictureSelect(null);
+      return;
+    }
+    // 고르지 않은 벽 그림을 톡 누르면 그 그림을 고른다 (그 다음부터 끌어 옮길 수 있다)
+    const tappedPicture = this.wallPictureUnder(clientX, clientY);
+    if (tappedPicture !== null) {
+      this.selectProp(null);
+      if (this.charMenu) this.setCharMenu(null);
+      this.selectWallPicture(tappedPicture);
+      this.events.onWallPictureSelect(tappedPicture);
       return;
     }
     // 이젤 캔버스를 누르면: 올라 있는 그림을 이어서 칠하고, 비어 있으면 그림을 고른다 (이젤을 고르려면 다리를 누른다)
