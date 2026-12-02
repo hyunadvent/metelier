@@ -35,6 +35,14 @@ describe('viewport', () => {
     expect(clampPlacement({ scale, x: -300, y: -200 }, avail, W, H)).toEqual({ scale, x: -300, y: -200 });
   });
 
+  it('확대했을 때는 가장자리 밖에 여유를 둘 수 있다 (끝의 칸을 칠하기 쉽게)', () => {
+    const scale = 2; // 4000 x 2000, 영역 1000 x 600
+    expect(clampPlacement({ scale, x: 500, y: 500 }, avail, W, H, 0.1)).toEqual({ scale, x: 20 + 100, y: 70 + 60 });
+    expect(clampPlacement({ scale, x: -9999, y: -9999 }, avail, W, H, 0.1)).toEqual({ scale, x: 1020 - 4000 - 100, y: 670 - 2000 - 60 });
+    // 그림이 영역보다 작으면 여유와 상관없이 가운데
+    expect(clampPlacement({ scale: 0.5, x: -999, y: 999 }, avail, W, H, 0.1).y).toBe(70 + (600 - 500) / 2);
+  });
+
   it('기준점 아래의 그림 위치를 유지한 채 배율을 바꾼다', () => {
     const before = { scale: 0.5, x: 20, y: 120 };
     const anchor = { x: 400, y: 300 };

@@ -9,7 +9,7 @@ import { createLowContrastOutline } from './lowContrastOutline';
 import { isLowContrast } from '../contrast';
 import type { HabitRecorder } from '../habits';
 import { hexToRgb, type LoadedPainting } from '../painting';
-import { clampPlacement, clampZoom, fitScale, scaleAround, type Placement, type Rect } from './viewport';
+import { clampPlacement, clampZoom, EDGE_ROOM, fitScale, scaleAround, type Placement, type Rect } from './viewport';
 
 /** 붓이 칠하는 반지름 (화면 픽셀). 확대하면 그림 기준으로는 가늘어진다. */
 /** 번호 글자를 만들어 둘 크기. 화면에서 보이는 크기는 배율로 맞춘다 */
@@ -412,7 +412,8 @@ export class ColoringView {
 
   private place(p: Placement): void {
     const { width, height } = this.painting.meta;
-    const next = clampPlacement(p, this.avail(), width, height);
+    // 확대했을 때는 가장자리 밖에 조금 여유를 두어 끝의 칸도 손가락으로 칠하기 쉽게 한다
+    const next = clampPlacement(p, this.avail(), width, height, EDGE_ROOM);
     this.world.scale.set(next.scale);
     this.world.position.set(next.x, next.y);
     this.applyBrushRadius(next.scale);

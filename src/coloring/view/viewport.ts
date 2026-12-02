@@ -29,19 +29,29 @@ export function fitScale(avail: Rect, width: number, height: number): number {
   return Math.min(w / width, h / height);
 }
 
-function clampAxis(pos: number, size: number, lo: number, hi: number): number {
+/**
+ * 확대했을 때 그림 가장자리를 화면 안쪽으로 이만큼(영역 폭·높이에 대한 비율) 더 끌어 올 수 있다.
+ * 가장자리가 화면 끝에 딱 붙어 있으면 손가락으로 끝의 칸을 칠하기 어렵다.
+ */
+export const EDGE_ROOM = 0.12;
+
+function clampAxis(pos: number, size: number, lo: number, hi: number, overscroll: number): number {
   const room = hi - lo;
-  // 그림이 더 작으면 가운데, 더 크면 가장자리가 안쪽으로 들어오지 않게.
+  // 그림이 더 작으면 가운데. 더 크면 가장자리가 안쪽으로 overscroll 넘게 들어오지 않게.
   if (size <= room) return lo + (room - size) / 2;
-  return Math.min(lo, Math.max(hi - size, pos));
+  const pad = room * overscroll;
+  return Math.min(lo + pad, Math.max(hi - size - pad, pos));
 }
 
-/** 그림이 avail 밖으로 벗어나 빈 공간이 생기지 않게 위치를 고친다. */
-export function clampPlacement(p: Placement, avail: Rect, width: number, height: number): Placement {
+/**
+ * 그림이 avail 밖으로 벗어나 빈 공간이 생기지 않게 위치를 고친다.
+ * overscroll: 확대했을 때 가장자리 밖에 둘 수 있는 여유 (영역에 대한 비율, 0 이면 여유 없음)
+ */
+export function clampPlacement(p: Placement, avail: Rect, width: number, height: number, overscroll = 0): Placement {
   return {
     scale: p.scale,
-    x: clampAxis(p.x, width * p.scale, avail.left, avail.right),
-    y: clampAxis(p.y, height * p.scale, avail.top, avail.bottom),
+    x: clampAxis(p.x, width * p.scale, avail.left, avail.right, overscroll),
+    y: clampAxis(p.y, height * p.scale, avail.top, avail.bottom, overscroll),
   };
 }
 
