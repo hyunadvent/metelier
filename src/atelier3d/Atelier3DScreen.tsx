@@ -101,7 +101,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
   const [area, setArea] = useState<RoomArea>('atelier');
   // 색칠 포인트: 완성한 그림에서 얻고, 전시관을 열 때 쓴다 (progress/points.ts)
   const completed = useCompleted();
-  const points = summarizePoints(completed ?? [], decor.unlocks).points;
+  const points = summarizePoints(completed ?? [], decor.unlocks, decor.bonusPoints).points;
   /** 붓 교체 창이 열려 있다 */
   const [brushShopOpen, setBrushShopOpen] = useState(false);
   /** 색칠 포인트로 연다 (붓, 벽지, 바닥): 로그인하고 포인트가 넉넉해야 한다. 열었으면 true */

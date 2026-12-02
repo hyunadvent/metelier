@@ -58,8 +58,9 @@ export interface PointsSummary {
   points: number;
 }
 
-export function summarizePoints(completed: Iterable<string>, unlocks: readonly UnlockId[] = []): PointsSummary {
-  let earned = 0;
+/** bonus: 운영자가 넣어 준 덤 포인트 (화실 꾸밈의 bonusPoints) */
+export function summarizePoints(completed: Iterable<string>, unlocks: readonly UnlockId[] = [], bonus = 0): PointsSummary {
+  let earned = Math.max(0, bonus);
   for (const id of new Set(completed)) earned += pointsFor(id);
   const spent = unlocks.reduce((sum, id) => sum + (UNLOCK_COST[id] ?? 0), 0);
   return { earned, spent, points: Math.max(0, earned - spent) };

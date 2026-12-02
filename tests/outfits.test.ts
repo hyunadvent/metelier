@@ -46,3 +46,11 @@ describe('전시관 크기', () => {
     expect(UNLOCK_COST['exhibit-expand']).toBe(100);
   });
 });
+
+describe('덤 포인트', () => {
+  it('DB 에 넣은 덤 포인트를 읽고, 이상한 값은 버린다', () => {
+    expect(normalizeDecor({ version: 1, bonusPoints: 300 }).bonusPoints).toBe(300);
+    expect(normalizeDecor({ version: 1, bonusPoints: -5 }).bonusPoints).toBeUndefined();
+    expect(normalizeDecor({ version: 1, bonusPoints: '300' }).bonusPoints).toBeUndefined();
+  });
+});

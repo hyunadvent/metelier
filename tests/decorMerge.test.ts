@@ -146,3 +146,12 @@ describe('꾸밈 합치기', () => {
     });
   });
 });
+
+describe('덤 포인트 합치기', () => {
+  it('DB 에서 넣은 덤 포인트는 옛 기기와 합쳐도 사라지지 않는다', () => {
+    const server: StampedDecor = { decor: { ...DEFAULT_DECOR, bonusPoints: 300 }, stamps: EMPTY_STAMPS };
+    const local = device({ ...DEFAULT_DECOR, wallpaper: 'wall-mint' }, 500);
+    expect(mergeDecor(local, server, 'a', 600).decor.bonusPoints).toBe(300);
+    expect(mergeDecor(server, local, 'a', 600).decor.bonusPoints).toBe(300);
+  });
+});

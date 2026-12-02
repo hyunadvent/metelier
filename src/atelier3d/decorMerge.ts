@@ -139,6 +139,8 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
   const wallpaper = pick('skin:wallpaper', first.decor.wallpaper, second.decor.wallpaper);
   const floor = pick('skin:floor', first.decor.floor, second.decor.floor);
   const outfit = pick('skin:outfit', first.decor.outfit, second.decor.outfit);
+  // 덤 포인트는 DB 에서만 넣는다: 두 쪽 가운데 큰 값 (기기에 남은 옛 값이 새 값을 덮지 않게)
+  const bonusPoints = Math.max(first.decor.bonusPoints ?? 0, second.decor.bonusPoints ?? 0);
   const exhibitSmall = pick('skin:exhibit-size', first.decor.exhibitSmall, second.decor.exhibitSmall);
   // 물건마다 나중에 바꾼 쪽을 따른다 (복사본은 지운 쪽이 나중이면 지운다)
   const props: Partial<Record<string, PropPlace>> = {};
@@ -164,6 +166,7 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
       ...(floor ? { floor } : {}),
       ...(outfit && Object.keys(outfit).length ? { outfit } : {}),
       ...(exhibitSmall ? { exhibitSmall } : {}),
+      ...(bonusPoints > 0 ? { bonusPoints } : {}),
     },
     stamps: { changed, removed },
   };

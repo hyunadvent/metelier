@@ -16,6 +16,8 @@ describe('색칠 포인트', () => {
     const done = ['swallows', 'cute-bunny', 'cloud-mountain', 'flower-basket', 'cypress-wheat'];
     expect(summarizePoints(done)).toEqual({ earned: 100, spent: 0, points: 100 });
     expect(summarizePoints(done, ['exhibition'])).toEqual({ earned: 100, spent: 80, points: 20 });
+    // 덤 포인트는 얻은 포인트에 더한다
+    expect(summarizePoints(done, ['exhibition'], 300)).toEqual({ earned: 400, spent: 80, points: 320 });
   });
 });
 

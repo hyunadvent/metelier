@@ -205,6 +205,11 @@ export interface AtelierDecor {
   /** 전시관 확장을 산 뒤 다시 처음 크기로 줄여 두었다 (메뉴의 축소/확장으로 바꾼다) */
   exhibitSmall?: true;
   /**
+   * 덤으로 받은 색칠 포인트 (운영자가 DB 에서 넣어 준다. 앱은 쓰지 않고 읽기만 한다).
+   * 완성한 그림에서 얻은 포인트에 더한다.
+   */
+  bonusPoints?: number;
+  /**
    * 옮긴 물건의 바닥 위 자리. 옮기지 않은 물건은 적지 않는다 (처음 자리에 있다).
    * 가구 추가로 늘린 복사본은 "crate--k3f9a" 처럼 종류 뒤에 이름표를 붙인 열쇠로 적는다.
    */
@@ -708,6 +713,12 @@ export type BaseUnlockId = (typeof BASE_UNLOCK_IDS)[number];
 export type UnlockId = BaseUnlockId | OutfitUnlockId;
 export const UNLOCK_IDS: readonly UnlockId[] = [...BASE_UNLOCK_IDS, ...OUTFIT_UNLOCK_IDS];
 
+/** 덤 포인트: 0 이상의 정수만 (너무 큰 값은 자른다) */
+export function parseBonus(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return 0;
+  return Math.min(1_000_000, Math.floor(raw));
+}
+
 /** 전시관이 지금 넓혀져 있는가: 확장을 샀고, 다시 줄여 두지 않았다 */
 export function exhibitExpandedOf(decor: Pick<AtelierDecor, 'unlocks' | 'exhibitSmall'>): boolean {
   return (decor.unlocks?.includes('exhibit-expand') ?? false) && !decor.exhibitSmall;
@@ -774,6 +785,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
           floor?: unknown;
           outfit?: unknown;
           exhibitSmall?: unknown;
+          bonusPoints?: unknown;
         })
       : {};
   const saved = source.pictures ?? {};
@@ -808,6 +820,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
     ...(isFloorId(source.floor) && source.floor !== 'wood' ? { floor: source.floor } : {}),
     ...(Object.keys(parseOutfit(source.outfit)).length ? { outfit: parseOutfit(source.outfit) } : {}),
     ...(source.exhibitSmall === true ? { exhibitSmall: true as const } : {}),
+    ...(parseBonus(source.bonusPoints) ? { bonusPoints: parseBonus(source.bonusPoints) } : {}),
   };
 }
 
