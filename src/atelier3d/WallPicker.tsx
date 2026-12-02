@@ -49,7 +49,8 @@ export function WallPicker({ hung, hungElsewhere, elsewhereLabel = '다른 벽',
   }, []);
 
   return (
-    <div className="photo-dialog__backdrop photo-dialog__backdrop--clear" role="presentation">
+    // 창 밖(방)을 누르면 닫는다: 그 누름은 방으로 가지 않는다 (다른 벽 자리에 다시 창이 뜨거나 걷지 않게)
+    <div className="photo-dialog__backdrop photo-dialog__backdrop--clear wall-picker__backdrop" role="presentation" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="photo-dialog photo-dialog--scroll" role="dialog" aria-modal="true" aria-label="벽에 걸 그림 고르기" data-testid="wall-picker">
         <button className="photo-dialog__close" aria-label="닫기" onClick={onClose}>
           ×

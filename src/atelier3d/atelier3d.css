@@ -1080,3 +1080,8 @@
     min-height: 0;
   }
 }
+
+/* 그림 걸기 창: 배경은 투명하지만 누름을 받아 창을 닫는다 */
+.photo-dialog__backdrop--clear.wall-picker__backdrop {
+  pointer-events: auto;
+}

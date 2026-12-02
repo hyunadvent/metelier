@@ -1940,6 +1940,13 @@ export class Atelier3DView {
    */
   private tapAt(clientX: number, clientY: number, held = false, touch = false): void {
     const e = { clientX, clientY };
+    // 벽에 건 그림을 고른 채로 다른 곳(벽이든 어디든)을 누르면: 고르기만 풀고 아무것도 하지 않는다
+    // (그 자리에 그림 걸기 창이 뜨거나 걷지 않는다)
+    if (this.wallSelection !== null) {
+      this.selectWallPicture(null);
+      this.events.onWallPictureSelect(null);
+      return;
+    }
     // 이젤 캔버스를 누르면: 올라 있는 그림을 이어서 칠하고, 비어 있으면 그림을 고른다 (이젤을 고르려면 다리를 누른다)
     if (this.isBoardAt(e.clientX, e.clientY)) {
       this.selectProp(null);
