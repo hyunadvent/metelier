@@ -17,7 +17,8 @@ const BASE_COST: Record<BaseUnlockId, number> = {
   'exhibit-expand': 100,
   // 시험용 값
   'brush-good': 10,
-  'brush-gogh': 20,
+  // 가장 비싼 것: 그림을 꽤 모아야 살 수 있다
+  'brush-gogh': 200,
   // 벽지와 바닥 색: 하나에 10
   'wall-blush': 10,
   'wall-mint': 10,
