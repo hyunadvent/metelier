@@ -25,3 +25,22 @@ export function saveSettings(settings: Settings): void {
     // 저장할 수 없는 환경이면 이번 접속 동안만 유지된다.
   }
 }
+
+/** 마지막으로 고른 그림 (이젤에 올려 둔다). 이 기기에만 저장한다. */
+const PICKED_KEY = 'metelier.picked';
+
+export function loadPickedPainting(): string | null {
+  try {
+    return localStorage.getItem(PICKED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function savePickedPainting(paintingId: string): void {
+  try {
+    localStorage.setItem(PICKED_KEY, paintingId);
+  } catch {
+    // 저장할 수 없는 환경이면 이번 접속 동안만 유지된다.
+  }
+}

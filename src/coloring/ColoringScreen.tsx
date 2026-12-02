@@ -20,7 +20,7 @@ import { clearHabits, HabitRecorder, judgePainter, loadHabits, saveHabits, saved
 import { hexToRgb, isCustomTool, loadPainting, type LoadedPainting, type PaintingMeta, type Tool } from './painting';
 import { onRemoteApplied } from '../storage/changes';
 import { restoreSession, saveSession } from './persistence';
-import { loadSettings, saveSettings, type Settings } from './settings';
+import { loadSettings, savePickedPainting, saveSettings, type Settings } from './settings';
 import { sound } from './sound';
 import { ColoringView } from './view/ColoringView';
 import { usePopupClose } from '../app/popups';
@@ -188,6 +188,9 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
       backdrop3dRef.current = null;
     };
   }, [use3d]);
+
+  // 이젤에는 마지막으로 고른 그림을 올린다 (아직 한 번도 칠하지 않았어도)
+  useEffect(() => savePickedPainting(paintingId), [paintingId]);
 
   // ── 그림 불러오기, 이어 칠하기 ─────────────────────
   useEffect(() => {

@@ -116,6 +116,15 @@ function hslToRgb(h: number, s: number, l: number, out: number[]): void {
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
+/**
+ * 붓자국마다 밝기를 이만큼까지 올리고 내린다 (0~1 의 밝기 기준).
+ * 크게 주면 결은 또렷하지만, 연한 물감이 흰색까지 올라가 칠이 깨진 것처럼 보인다.
+ */
+const LIGHT_ROOM = 0.085;
+/** 붓자국 색이 넘지 않는 밝기 (흰색·검정이 되면 칠하지 않은 틈처럼 보인다) */
+const LIGHT_MAX = 0.94;
+const LIGHT_MIN = 0.07;
+
 /** 밝기와 색조를 몇 단계로 나눠 둘지: 픽셀마다 색을 계산하지 않고, 물감 색마다 한 번 만든 표에서 찾는다 */
 const LIGHT_STEPS = 32;
 const HUE_STEPS = 16;
@@ -161,15 +170,17 @@ export function goghPalette(base: readonly [number, number, number]): Uint8Clamp
       let s: number;
       if (s0 < 0.18) {
         h = u > 0 ? 0.11 : 0.58;
-        s = 0.12 + Math.abs(u) * 0.22;
+        s = 0.08 + Math.abs(u) * 0.13;
       } else {
-        h += u * 0.055;
-        s = clamp01(s0 * 1.08 + 0.06 + Math.abs(u) * 0.08);
+        h += u * 0.05;
+        s = clamp01(s0 + 0.03 + Math.abs(u) * 0.05);
       }
-      // 아주 밝은 색은 어두운 쪽으로, 아주 어두운 색은 밝은 쪽으로 더 움직여 결이 보이게 한다
-      const room = l > 0.82 ? 0.22 : l < 0.2 ? 0.2 : 0.17;
-      const shift = l > 0.82 ? v * room - 0.05 : l < 0.2 ? v * room + 0.05 : v * room;
-      hslToRgb(h, s, clamp01(l + shift), rgb);
+      // 아주 밝은 색은 어두운 쪽으로, 아주 어두운 색은 밝은 쪽으로 조금 더 움직여 결이 보이게 한다
+      const room = l > 0.82 || l < 0.2 ? LIGHT_ROOM * 1.15 : LIGHT_ROOM;
+      const shift = l > 0.82 ? v * room - 0.02 : l < 0.2 ? v * room + 0.02 : v * room;
+      // 흰색·검정까지 가지 않게 묶는다: 끝까지 가면 칠하지 않은 틈처럼 보여 칠이 깨져 보인다
+      const lit = Math.min(LIGHT_MAX, Math.max(LIGHT_MIN, l + shift));
+      hslToRgb(h, s, lit, rgb);
       const o = (lq * HUE_STEPS + hq) * 3;
       table[o] = rgb[0];
       table[o + 1] = rgb[1];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickEaselProgress } from '../src/atelier3d/easelPicture';
+import { pickEaselPainting, pickEaselProgress } from '../src/atelier3d/easelPicture';
 
 describe('이젤에 올릴 그림', () => {
   const records = [
@@ -19,5 +19,22 @@ describe('이젤에 올릴 그림', () => {
 
   it('칠한 그림이 없으면 비워 둔다', () => {
     expect(pickEaselProgress([])).toBeNull();
+  });
+
+  describe('마지막으로 고른 그림', () => {
+    it('아직 한 번도 칠하지 않았어도 고른 그림을 올린다', () => {
+      expect(pickEaselPainting('fresh', records)).toBe('fresh');
+      expect(pickEaselPainting('fresh', [])).toBe('fresh');
+    });
+
+    it('고른 그림이 없으면 마지막으로 칠한 그림을 올린다', () => {
+      expect(pickEaselPainting(null, records)).toBe('done');
+      expect(pickEaselPainting(null, [])).toBeNull();
+    });
+
+    it('고른 그림이 벽에 걸려 있으면 마지막으로 칠한 그림을 올린다', () => {
+      expect(pickEaselPainting('hungOne', records, new Set(['hungOne']))).toBe('done');
+      expect(pickEaselPainting('hungOne', records, new Set(['hungOne', 'done']))).toBe('recent');
+    });
   });
 });
