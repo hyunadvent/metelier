@@ -16,8 +16,8 @@ interface OutfitDialogProps {
 export function OutfitDialog({ outfit, onChange, onClose }: OutfitDialogProps) {
   const host = useRef<HTMLDivElement>(null);
   const preview = useRef<Character3D | null>(null);
-  /** 고른 칸 (그 칸의 의상 목록을 보여 준다) */
-  const [slot, setSlot] = useState<OutfitSlot | null>(null);
+  /** 고른 칸 (그 칸의 의상 목록을 오른쪽에 보여 준다). 처음에는 머리 */
+  const [slot, setSlot] = useState<OutfitSlot>('head');
 
   // 미리 보기: 작은 화면에 캐릭터 하나만 그린다
   useEffect(() => {
@@ -102,7 +102,7 @@ export function OutfitDialog({ outfit, onChange, onClose }: OutfitDialogProps) {
               const worn = wornItem(outfit, s);
               return (
                 <li key={s}>
-                  <button type="button" className="outfit__slot" aria-pressed={slot === s} data-slot={s} onClick={() => setSlot(slot === s ? null : s)}>
+                  <button type="button" className="outfit__slot" aria-pressed={slot === s} data-slot={s} onClick={() => setSlot(s)}>
                     <span className="outfit__slot-icon" aria-hidden="true">
                       {worn?.icon ?? OUTFIT_SLOT_INFO[s].icon}
                     </span>
@@ -115,6 +115,9 @@ export function OutfitDialog({ outfit, onChange, onClose }: OutfitDialogProps) {
               );
             })}
           </ul>
+        </div>
+        {/* 고른 칸의 의상: 오른쪽 열, 많아지면 스크롤 */}
+        <div className="outfit__list">
           {slot && (
             <ul className="outfit__items" aria-label={`${OUTFIT_SLOT_INFO[slot].label} 고르기`}>
               {slot !== 'body' && (
