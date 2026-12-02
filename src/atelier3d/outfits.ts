@@ -26,12 +26,14 @@ export const OUTFIT_ITEMS: Record<OutfitSlot, OutfitItem[]> = {
     { id: 'flower-crown', label: '꽃 화관', icon: '🌼' },
     { id: 'beret', label: '화가 베레모', icon: '🎨' },
     { id: 'black-fedora', label: '블랙 중절모', icon: '🎩' },
+    { id: 'santa-hat', label: '산타 모자', icon: '🎅' },
   ],
   glasses: [
     { id: 'round', label: '동그란 안경', icon: '👓' },
     { id: 'star', label: '별 선글라스', icon: '⭐' },
     { id: 'heart', label: '하트 선글라스', icon: '💗' },
     { id: 'black-shades', label: '블랙 선글라스', icon: '🕶️' },
+    { id: 'santa-glasses', label: '산타 돋보기 안경', icon: '🧐' },
   ],
   body: [
     { id: 'apron', label: '기본 원피스', icon: '👗' },
@@ -39,18 +41,22 @@ export const OUTFIT_ITEMS: Record<OutfitSlot, OutfitItem[]> = {
     { id: 'sailor', label: '세일러복', icon: '⚓' },
     { id: 'strawberry', label: '딸기 원피스', icon: '🍓' },
     { id: 'black-tuxedo', label: '블랙 턱시도', icon: '🤵' },
+    { id: 'overalls', label: '멜빵 청바지', icon: '👖' },
+    { id: 'santa-suit', label: '산타 옷', icon: '🎁' },
   ],
   bracelet: [
     { id: 'pearl', label: '진주 팔찌', icon: '⚪' },
     { id: 'gold', label: '금팔찌', icon: '🟡' },
     { id: 'beads', label: '무지개 구슬 팔찌', icon: '🌈' },
     { id: 'black-leather', label: '블랙 가죽 팔찌', icon: '🖤' },
+    { id: 'jingle-bells', label: '방울 팔찌', icon: '🔔' },
   ],
   shoes: [
     { id: 'mary-jane', label: '빨간 구두', icon: '👠' },
     { id: 'sneakers', label: '흰 운동화', icon: '👟' },
     { id: 'boots', label: '노란 장화', icon: '🥾' },
     { id: 'black-boots', label: '블랙 부츠', icon: '👢' },
+    { id: 'santa-boots', label: '산타 부츠', icon: '🎄' },
   ],
 };
 

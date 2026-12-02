@@ -59,6 +59,8 @@ export class Character3D {
   /** 의상에 따라 색이 바뀌는 원피스와, 기본 원피스에만 있는 앞치마 */
   private dressMat!: THREE.MeshStandardMaterial;
   private readonly apronParts: THREE.Object3D[] = [];
+  /** 원피스 몸통과 치맛단 (바지 의상을 입으면 숨긴다) */
+  private readonly dressParts: THREE.Object3D[] = [];
   private readonly feet: THREE.Mesh[] = [];
   /** 지금 입힌 의상 부품들 (의상을 바꾸면 떼어 낸다) */
   private outfitParts: THREE.Object3D[] = [];
@@ -107,9 +109,11 @@ export class Character3D {
     model.add(this.upper);
     // 몸통: 아래가 넓은 원피스
     const body = mesh(lathe(smoothProfile(DRESS_PROFILE)), dress, this.upper);
+    this.dressParts.push(body);
     body.receiveShadow = true;
     // 치맛단과 앞치마, 주머니
     const hem = mesh(new THREE.TorusGeometry(0.295, 0.028, 8, 28), apron, this.upper);
+    this.dressParts.push(hem);
     hem.rotation.x = Math.PI / 2;
     hem.position.y = 0.44;
     const bib = mesh(new THREE.SphereGeometry(0.2, 18, 12), apron, this.upper);
@@ -336,6 +340,23 @@ export class Character3D {
       cap.scale.set(1.05, 0.32, 1.05);
       cap.rotation.z = -0.32;
       part(new THREE.CylinderGeometry(0.012, 0.018, 0.05, 8), red, this.head, 0.0, 0.36, -0.02).rotation.z = -0.32;
+    } else if (outfit.head === 'santa-hat') {
+      // 산타 모자: 흰 털 테두리, 끝이 한쪽으로 늘어진 빨간 고깔, 끝의 흰 방울
+      const red = mat(0xd8282f, { roughness: 0.75 });
+      const fur = mat(0xffffff, { roughness: 1 });
+      const hat = new THREE.Group();
+      hat.position.set(0, 0.24, -0.02);
+      hat.rotation.z = -0.15;
+      this.head.add(hat);
+      this.outfitParts.push(hat);
+      const band = part(new THREE.TorusGeometry(0.27, 0.06, 12, 32), fur, hat, 0, 0, 0);
+      band.rotation.x = Math.PI / 2;
+      const cone = part(new THREE.ConeGeometry(0.26, 0.34, 28), red, hat, 0, 0.17, 0);
+      cone.rotation.z = 0;
+      // 끝이 옆으로 접힌다
+      const tip = part(new THREE.ConeGeometry(0.11, 0.22, 20), red, hat, 0.11, 0.36, 0);
+      tip.rotation.z = -1.0;
+      ball(0.065, fur, hat, 0.22, 0.4, 0);
     } else if (outfit.head === 'black-fedora') {
       // 블랙 중절모: 넓은 챙과 윗면이 살짝 들어간 높은 모자, 회색 띠
       const black = mat(0x1e1d21, { roughness: 0.55 });
@@ -360,6 +381,18 @@ export class Character3D {
         rim.castShadow = false;
       }
       part(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 6), frame, this.head, 0, 0.05, 0.345).rotation.z = Math.PI / 2;
+    } else if (outfit.glasses === 'santa-glasses') {
+      // 산타 돋보기 안경: 코끝에 걸친 작은 반달 금테
+      const gold = mat(0xe3b649, { roughness: 0.25, metalness: 0.85 });
+      for (const x of [-0.105, 0.105]) {
+        const rim = part(new THREE.TorusGeometry(0.052, 0.009, 8, 20, Math.PI), gold, this.head, x, -0.005, 0.335);
+        rim.rotation.z = Math.PI;
+        rim.castShadow = false;
+        part(new THREE.BoxGeometry(0.104, 0.009, 0.006), gold, this.head, x, -0.005, 0.335).castShadow = false;
+        const glass = part(new THREE.CircleGeometry(0.052, 20, Math.PI, Math.PI), mat(0xe8f4fb, { roughness: 0.05, transparent: true, opacity: 0.45 }), this.head, x, -0.005, 0.333);
+        glass.castShadow = false;
+      }
+      part(new THREE.CylinderGeometry(0.007, 0.007, 0.1, 6), gold, this.head, 0, 0.005, 0.338).rotation.z = Math.PI / 2;
     } else if (outfit.glasses === 'black-shades') {
       // 블랙 선글라스: 둥근 네모 검은 알과 굵은 테
       const lensMat = mat(0x111114, { roughness: 0.15, metalness: 0.5 });
@@ -411,7 +444,18 @@ export class Character3D {
     // ── 몸 ──
     const body = outfit.body ?? 'apron';
     this.apronParts.forEach((p) => (p.visible = body === 'apron'));
-    const dressColor: Record<string, number> = { apron: 0xf7b6c8, raincoat: 0xffd54f, sailor: 0x34508f, strawberry: 0xe8505b, 'black-tuxedo': 0x1e1d21 };
+    // 바지 의상은 원피스 몸통을 숨기고 바지·윗옷을 따로 입힌다
+    this.dressParts.forEach((p) => (p.visible = body !== 'overalls'));
+    const dressColor: Record<string, number> = {
+      apron: 0xf7b6c8,
+      raincoat: 0xffd54f,
+      sailor: 0x34508f,
+      strawberry: 0xe8505b,
+      'black-tuxedo': 0x1e1d21,
+      // 멜빵 청바지: 소매는 노란 줄무늬 티셔츠 색
+      overalls: 0xffe082,
+      'santa-suit': 0xd8282f,
+    };
     this.dressMat.color.setHex(dressColor[body] ?? 0xf7b6c8);
     const onDress = (y: number, a: number, r: number, material: THREE.Material) => {
       const R = dressRadius(y) + r * 0.25;
@@ -430,6 +474,41 @@ export class Character3D {
       ball(0.05, red, this.upper, 0, 0.86, 0.2).scale.set(1.2, 0.8, 0.5);
       ball(0.035, red, this.upper, -0.03, 0.79, 0.215).scale.set(0.8, 1.3, 0.5);
       ball(0.035, red, this.upper, 0.03, 0.79, 0.215).scale.set(0.8, 1.3, 0.5);
+    } else if (body === 'overalls') {
+      // 멜빵 청바지: 노란 티셔츠 위에 청바지 바지통 둘과 가슴받이, 어깨끈, 금단추
+      const tee = mat(0xffe082, { roughness: 0.8 });
+      const denim = mat(0x4f74b8, { roughness: 0.85 });
+      const stitch = mat(0xf1c26a, { roughness: 0.5 });
+      // 윗옷: 어깨에서 허리까지 좁은 몸통
+      part(lathe(smoothProfile([[0, 0.6], [0.23, 0.6], [0.24, 0.72], [0.21, 0.86], [0.15, 0.98], [0, 1.0]])), tee, this.upper, 0, 0, 0);
+      // 바지 윗부분: 엉덩이를 감싸는 짧은 청바지
+      part(lathe(smoothProfile([[0, 0.34], [0.22, 0.34], [0.27, 0.42], [0.255, 0.56], [0.24, 0.64], [0, 0.65]])), denim, this.upper, 0, 0, 0);
+      // 바지통: 다리마다 무릎 아래까지, 끝단은 한 번 접는다
+      for (const leg of this.legs) {
+        part(new THREE.CylinderGeometry(0.105, 0.11, 0.24, 18), denim, leg, 0, -0.12, 0);
+        const cuff = part(new THREE.TorusGeometry(0.108, 0.02, 8, 20), mat(0x6f92cf, { roughness: 0.85 }), leg, 0, -0.24, 0);
+        cuff.rotation.x = Math.PI / 2;
+      }
+      // 가슴받이와 주머니, 어깨끈과 금단추
+      const bib = part(new THREE.BoxGeometry(0.28, 0.2, 0.04), denim, this.upper, 0, 0.74, 0.2);
+      bib.rotation.x = -0.18;
+      part(new THREE.BoxGeometry(0.12, 0.07, 0.012), mat(0x6f92cf, { roughness: 0.85 }), this.upper, 0, 0.73, 0.225).rotation.x = -0.18;
+      for (const side of [-1, 1]) {
+        const strap = part(new THREE.BoxGeometry(0.045, 0.34, 0.03), denim, this.upper, side * 0.11, 0.86, 0.06);
+        strap.rotation.x = 0.65;
+        part(new THREE.CylinderGeometry(0.022, 0.022, 0.012, 14), stitch, this.upper, side * 0.11, 0.83, 0.228).rotation.x = Math.PI / 2 - 0.18;
+      }
+    } else if (body === 'santa-suit') {
+      // 산타 옷: 빨간 옷에 흰 털 치맛단·목둘레, 검은 허리띠와 금 버클, 흰 털 단추
+      const fur = mat(0xffffff, { roughness: 1 });
+      const hemFur = part(new THREE.TorusGeometry(0.3, 0.05, 10, 32), fur, this.upper, 0, 0.44, 0);
+      hemFur.rotation.x = Math.PI / 2;
+      const neck = part(new THREE.TorusGeometry(0.15, 0.045, 10, 28), fur, this.upper, 0, 0.97, 0);
+      neck.rotation.x = Math.PI / 2;
+      const belt = part(new THREE.CylinderGeometry(dressRadius(0.6) + 0.012, dressRadius(0.6) + 0.012, 0.06, 32, 1, true), mat(0x1b1a1e, { roughness: 0.4, side: THREE.DoubleSide }), this.upper, 0, 0.6, 0);
+      belt.castShadow = true;
+      part(new THREE.BoxGeometry(0.09, 0.07, 0.02), mat(0xe3b649, { roughness: 0.25, metalness: 0.85 }), this.upper, 0, 0.6, dressRadius(0.6) + 0.02);
+      for (const y of [0.7, 0.8]) onDress(y, 0, 0.032, fur);
     } else if (body === 'black-tuxedo') {
       // 블랙 턱시도: 검은 옷에 흰 셔츠 앞판과 검은 나비넥타이, 셔츠 단추, 가슴의 흰 행커치프
       const white = mat(0xfdfcf8, { roughness: 0.5 });
@@ -465,7 +544,13 @@ export class Character3D {
     if (outfit.bracelet) {
       const wrist = this.arms[1];
       const y = -0.25;
-      if (outfit.bracelet === 'black-leather') {
+      if (outfit.bracelet === 'jingle-bells') {
+        // 방울 팔찌: 빨간 끈에 금방울 셋
+        const ring = part(new THREE.TorusGeometry(0.07, 0.012, 8, 24), mat(0xd8282f, { roughness: 0.6 }), wrist, 0, y, 0);
+        ring.rotation.x = Math.PI / 2;
+        const bell = mat(0xe8b84a, { roughness: 0.2, metalness: 0.9 });
+        for (const a of [-0.9, 0, 0.9]) ball(0.024, bell, wrist, Math.sin(a) * 0.085, y - 0.02, Math.cos(a) * 0.085);
+      } else if (outfit.bracelet === 'black-leather') {
         // 블랙 가죽 팔찌: 넓은 검은 띠에 은빛 징 셋
         const band = part(new THREE.CylinderGeometry(0.074, 0.074, 0.05, 20, 1, true), mat(0x18171a, { roughness: 0.7, side: THREE.DoubleSide }), wrist, 0, y, 0);
         band.castShadow = true;
@@ -486,7 +571,13 @@ export class Character3D {
     // ── 신발 ──
     if (outfit.shoes) {
       const color =
-        outfit.shoes === 'mary-jane' ? 0xd93a4a : outfit.shoes === 'sneakers' ? 0xffffff : outfit.shoes === 'black-boots' ? 0x1b1a1e : 0xffcf3f;
+        outfit.shoes === 'mary-jane'
+          ? 0xd93a4a
+          : outfit.shoes === 'sneakers'
+            ? 0xffffff
+            : outfit.shoes === 'black-boots' || outfit.shoes === 'santa-boots'
+              ? 0x1b1a1e
+              : 0xffcf3f;
       const shoe = mat(color, { roughness: outfit.shoes === 'mary-jane' || outfit.shoes === 'black-boots' ? 0.3 : 0.6 });
       for (const [k, foot] of this.feet.entries()) {
         const leg = this.legs[k];
@@ -498,6 +589,11 @@ export class Character3D {
         } else if (outfit.shoes === 'sneakers') {
           const sole = part(new THREE.CylinderGeometry(0.1, 0.1, 0.025, 16), mat(0xf48fb1), leg, 0, -0.395, 0.05);
           sole.scale.set(1, 1, 1.35);
+        } else if (outfit.shoes === 'santa-boots') {
+          // 산타 부츠: 검은 부츠 위에 흰 털 테두리
+          part(new THREE.CylinderGeometry(0.096, 0.1, 0.16, 16), shoe, leg, 0, -0.28, 0.01);
+          const cuff = part(new THREE.TorusGeometry(0.1, 0.035, 10, 20), mat(0xffffff, { roughness: 1 }), leg, 0, -0.19, 0.01);
+          cuff.rotation.x = Math.PI / 2;
         } else if (outfit.shoes === 'black-boots') {
           // 블랙 부츠: 발목 위까지 올라오는 목에 은빛 버클, 굽
           part(new THREE.CylinderGeometry(0.096, 0.1, 0.18, 16), shoe, leg, 0, -0.27, 0.01);

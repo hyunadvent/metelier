@@ -1883,6 +1883,58 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
         tail.rotation.z = 0.3;
         propContact(g, 0.65, 0.65);
       },
+      // 크리스마스 트리: 빨간 화분에 세 겹 초록 잎, 알록달록 장식 공과 반짝이는 꼬마전구, 꼭대기의 금별, 아래 선물 상자
+      'xmas-tree': (g) => {
+        turned([[0, 0], [0.2, 0], [0.23, 0.22], [0.25, 0.25], [0, 0.25]], mat(0xc8343c, { roughness: 0.6 }), 0, 0, 0, g);
+        cylinder(0.05, 0.06, 0.18, WOOD_DARK, 0, 0.33, 0, g);
+        const green = [0x2f8a4e, 0x37995a, 0x3fa864];
+        const tiers: [number, number, number][] = [
+          [0.48, 0.62, 0.42],
+          [0.38, 0.55, 0.78],
+          [0.27, 0.46, 1.1],
+        ];
+        tiers.forEach(([r, h, y], k) => {
+          const cone = add(new THREE.ConeGeometry(r, h, 24), mat(green[k], { roughness: 0.8 }), g);
+          cone.position.set(0, y + h / 2 - 0.05, 0);
+        });
+        const colors = [0xe8505b, 0xf9d65c, 0x6fb7e9, 0xffffff, 0xb388eb, 0xf4a24c];
+        let n = 0;
+        tiers.forEach(([r, h, y]) => {
+          for (let k = 0; k < 7; k++) {
+            const a = (k / 7) * Math.PI * 2 + y * 3;
+            const t = 0.25 + (k % 3) * 0.22;
+            const rr = r * (1 - t) * 0.98;
+            ball(0.035, colors[n++ % colors.length], Math.sin(a) * rr, y + h * t - 0.05, Math.cos(a) * rr, g);
+          }
+        });
+        // 꼬마전구: 저절로 빛나는 작은 알
+        const bulbs = [0xfff3a0, 0xffd0e0, 0xc8f0ff];
+        for (let k = 0; k < 18; k++) {
+          const tier = tiers[k % 3];
+          const a = k * 1.7;
+          const t = 0.1 + ((k * 0.37) % 0.8);
+          const rr = tier[0] * (1 - t);
+          const bulb = ball(0.018, bulbs[k % 3], Math.sin(a) * rr, tier[2] + tier[1] * t - 0.05, Math.cos(a) * rr, g);
+          bulb.material = mat(bulbs[k % 3], { emissive: bulbs[k % 3], emissiveIntensity: 0.9 });
+          bulb.castShadow = false;
+        }
+        // 꼭대기의 금별
+        const star = new THREE.Shape();
+        for (let k = 0; k < 10; k++) {
+          const r = k % 2 === 0 ? 0.12 : 0.05;
+          const a = (k / 10) * Math.PI * 2 + Math.PI / 2;
+          if (k === 0) star.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else star.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        const starMesh = add(new THREE.ExtrudeGeometry(star, { depth: 0.03, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008 }), mat(0xf6c445, { roughness: 0.3, metalness: 0.6, emissive: 0x8a6410, emissiveIntensity: 0.4 }), g);
+        starMesh.position.set(0, 1.62, -0.015);
+        // 트리 아래 선물 상자 둘
+        box(0.2, 0.16, 0.2, 0x6fb7e9, 0.3, 0.08, 0.2, g, 0.01);
+        box(0.21, 0.03, 0.04, 0xffffff, 0.3, 0.165, 0.2, g, 0.005);
+        box(0.16, 0.13, 0.16, 0xf48fb1, -0.28, 0.065, 0.25, g, 0.01);
+        box(0.04, 0.14, 0.17, 0xf9d65c, -0.28, 0.07, 0.25, g, 0.005);
+        propContact(g, 0.95, 0.95);
+      },
       'coat-stand': (g) => {
         for (let k = 0; k < 3; k++) {
           const a = (k / 3) * Math.PI * 2;
