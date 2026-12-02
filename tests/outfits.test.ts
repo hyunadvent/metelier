@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { OUTFIT_ITEMS, OUTFIT_SLOTS, parseOutfit, wornItem } from '../src/atelier3d/outfits';
+import { DEFAULT_BODY, OUTFIT_ITEMS, OUTFIT_SLOTS, OUTFIT_UNLOCK_IDS, outfitUnlockId, ownsOutfit, parseOutfit, wornItem } from '../src/atelier3d/outfits';
+import { normalizeDecor } from '../src/atelier3d/decor';
+import { summarizePoints, UNLOCK_COST } from '../src/progress/points';
 
 describe('캐릭터 의상', () => {
   it('머리·안경·팔찌·신발 칸마다 의상이 다섯, 몸은 기본 원피스까지 일곱', () => {
@@ -16,5 +18,22 @@ describe('캐릭터 의상', () => {
   it('모르는 의상과 기본 원피스는 저장하지 않는다', () => {
     expect(parseOutfit({ head: 'ribbon', glasses: 'nope', body: 'apron', shoes: 'boots' })).toEqual({ head: 'ribbon', shoes: 'boots' });
     expect(parseOutfit(null)).toEqual({});
+  });
+});
+
+describe('의상 값', () => {
+  it('기본 원피스를 뺀 의상은 모두 10포인트로 산다', () => {
+    const all = OUTFIT_SLOTS.flatMap((slot) => OUTFIT_ITEMS[slot]).filter((item) => item.id !== DEFAULT_BODY);
+    expect(OUTFIT_UNLOCK_IDS).toHaveLength(all.length);
+    for (const id of OUTFIT_UNLOCK_IDS) expect(UNLOCK_COST[id]).toBe(10);
+    expect(ownsOutfit(DEFAULT_BODY, [])).toBe(true);
+    expect(ownsOutfit('ribbon', [])).toBe(false);
+    expect(ownsOutfit('ribbon', [outfitUnlockId('ribbon')])).toBe(true);
+  });
+
+  it('산 의상은 꾸밈에 남고 포인트에서 빠진다', () => {
+    const decor = normalizeDecor({ version: 1, unlocks: ['outfit-ribbon', 'outfit-nope', 'brush-good'] });
+    expect(decor.unlocks).toEqual(['brush-good', 'outfit-ribbon']);
+    expect(summarizePoints([], decor.unlocks).spent).toBe(20);
   });
 });

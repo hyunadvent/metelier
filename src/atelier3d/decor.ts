@@ -1,4 +1,4 @@
-import { parseOutfit, type Outfit } from './outfits';
+import { OUTFIT_UNLOCK_IDS, parseOutfit, type Outfit, type OutfitUnlockId } from './outfits';
 import { isFloorId, isWallpaperId, type FloorId, type WallpaperId } from './skins';
 import { notifyLocalChange, notifyRemoteApplied } from '../storage/changes';
 import { normalizeStamps, stampChanges, type DecorStamps } from './decorMerge';
@@ -684,7 +684,7 @@ interface WallRange {
 export const EXHIBIT_RANGE: WallRange = { minZ: 0, maxZ: 64, minY: 0.3, maxY: 3.3 };
 
 /** 포인트로 열 수 있는 것 */
-export const UNLOCK_IDS = [
+const BASE_UNLOCK_IDS = [
   'exhibition',
   // 전시관 확장 (벽마다 2배)
   'exhibit-expand',
@@ -701,7 +701,10 @@ export const UNLOCK_IDS = [
   'floor-gray',
   'floor-walnut',
 ] as const;
-export type UnlockId = (typeof UNLOCK_IDS)[number];
+/** 포인트로 여는 것 (의상은 outfits.ts 의 "outfit-<id>") */
+export type BaseUnlockId = (typeof BASE_UNLOCK_IDS)[number];
+export type UnlockId = BaseUnlockId | OutfitUnlockId;
+export const UNLOCK_IDS: readonly UnlockId[] = [...BASE_UNLOCK_IDS, ...OUTFIT_UNLOCK_IDS];
 
 function parseUnlocks(raw: unknown): UnlockId[] {
   if (!Array.isArray(raw)) return [];

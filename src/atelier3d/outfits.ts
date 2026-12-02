@@ -2,6 +2,7 @@
  * 캐릭터 의상: 머리, 안경, 몸, 팔찌, 신발 다섯 칸. 칸마다 귀여운 의상 셋을 고를 수 있다.
  * 몸에는 처음부터 기본 원피스를 입고 있고, 나머지 칸은 비어 있다 (고르지 않으면 아무것도 쓰지 않는다).
  * 고른 의상은 화실 꾸밈(decor.outfit)에 남아 기기 사이에 같다.
+ * 기본 원피스를 뺀 의상은 하나에 색칠 포인트 10점으로 산다 (산 것은 decor.unlocks 에 "outfit-<id>" 로 남는다).
  */
 export const OUTFIT_SLOTS = ['head', 'glasses', 'body', 'bracelet', 'shoes'] as const;
 export type OutfitSlot = (typeof OUTFIT_SLOTS)[number];
@@ -82,4 +83,24 @@ export function parseOutfit(raw: unknown): Outfit {
 export function wornItem(outfit: Outfit, slot: OutfitSlot): OutfitItem | null {
   const id = outfit[slot] ?? (slot === 'body' ? DEFAULT_BODY : undefined);
   return OUTFIT_ITEMS[slot].find((item) => item.id === id) ?? null;
+}
+
+/** 의상 하나의 값 (색칠 포인트) */
+export const OUTFIT_COST = 10;
+
+/** 산 의상을 화실 꾸밈의 unlocks 에 적는 이름 */
+export type OutfitUnlockId = `outfit-${string}`;
+
+export function outfitUnlockId(id: string): OutfitUnlockId {
+  return `outfit-${id}`;
+}
+
+/** 사야 하는 의상 모두 (기본 원피스는 처음부터 있다) */
+export const OUTFIT_UNLOCK_IDS: readonly OutfitUnlockId[] = OUTFIT_SLOTS.flatMap((slot) =>
+  OUTFIT_ITEMS[slot].filter((item) => item.id !== DEFAULT_BODY).map((item) => outfitUnlockId(item.id)),
+);
+
+/** 이 의상을 가지고 있는가 */
+export function ownsOutfit(id: string, unlocks: readonly string[]): boolean {
+  return id === DEFAULT_BODY || unlocks.includes(outfitUnlockId(id));
 }

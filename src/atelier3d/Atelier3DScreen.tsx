@@ -22,7 +22,7 @@ import { ScreenshotDialog } from './ScreenshotDialog';
 import { BrushShopDialog } from './BrushShopDialog';
 import { SkinDialog } from './SkinDialog';
 import { OutfitDialog } from './OutfitDialog';
-import type { Outfit } from './outfits';
+import { outfitUnlockId, type Outfit } from './outfits';
 import { expandExhibitSpot } from './exhibitWall';
 import { FLOORS, WALLPAPERS, type FloorId, type WallpaperId } from './skins';
 import type { UnlockId } from './decor';
@@ -490,7 +490,16 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
           onExpandExhibit={area === 'exhibit' && !(decor.unlocks ?? []).includes('exhibit-expand') ? () => setAskExpand(true) : undefined}
         />
       </header>
-      {outfitOpen && <OutfitDialog outfit={decor.outfit ?? {}} onChange={changeOutfit} onClose={() => setOutfitOpen(false)} />}
+      {outfitOpen && (
+        <OutfitDialog
+          outfit={decor.outfit ?? {}}
+          onChange={changeOutfit}
+          unlocks={decor.unlocks ?? []}
+          points={points}
+          onBuy={(item) => buyUnlock(outfitUnlockId(item.id), item.label, `${item.icon} ${item.label}을(를) 샀어요!`)}
+          onClose={() => setOutfitOpen(false)}
+        />
+      )}
       {askExpand && (
         <ConfirmDialog
           title="전시관을 넓힐까요?"

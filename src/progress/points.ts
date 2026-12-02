@@ -1,5 +1,6 @@
 import { BUILTIN_PAINTINGS, PAINTING_LEVELS, RETIRED_PAINTINGS, type PaintingLevel } from '../coloring/builtinPaintings';
-import type { UnlockId } from '../atelier3d/decor';
+import type { BaseUnlockId, UnlockId } from '../atelier3d/decor';
+import { OUTFIT_COST, OUTFIT_UNLOCK_IDS } from '../atelier3d/outfits';
 
 /**
  * 색칠 포인트와 난이도 열기.
@@ -11,8 +12,7 @@ import type { UnlockId } from '../atelier3d/decor';
  */
 export const LEVEL_POINTS: Record<PaintingLevel, number> = { easy: 10, normal: 20, hard: 40 };
 
-/** 포인트로 여는 것의 값 */
-export const UNLOCK_COST: Record<UnlockId, number> = {
+const BASE_COST: Record<BaseUnlockId, number> = {
   exhibition: 80,
   // 시험용 값
   'exhibit-expand': 20,
@@ -29,6 +29,12 @@ export const UNLOCK_COST: Record<UnlockId, number> = {
   'floor-gray': 10,
   'floor-walnut': 10,
 };
+
+/** 포인트로 여는 것의 값 (의상은 하나에 10) */
+export const UNLOCK_COST = {
+  ...BASE_COST,
+  ...Object.fromEntries(OUTFIT_UNLOCK_IDS.map((id) => [id, OUTFIT_COST])),
+} as Record<UnlockId, number>;
 
 /** 다음 난이도를 열려면 앞 난이도의 그림을 이만큼 완성해야 한다 */
 export const LEVEL_UNLOCK_COUNT = 2;
@@ -56,7 +62,7 @@ export interface PointsSummary {
 export function summarizePoints(completed: Iterable<string>, unlocks: readonly UnlockId[] = []): PointsSummary {
   let earned = 0;
   for (const id of new Set(completed)) earned += pointsFor(id);
-  const spent = unlocks.reduce((sum, id) => sum + UNLOCK_COST[id], 0);
+  const spent = unlocks.reduce((sum, id) => sum + (UNLOCK_COST[id] ?? 0), 0);
   return { earned, spent, points: Math.max(0, earned - spent) };
 }
 
