@@ -15,6 +15,8 @@ export const LEVEL_POINTS: Record<PaintingLevel, number> = { easy: 10, normal: 2
 export const UNLOCK_COST: Record<UnlockId, number> = {
   exhibition: 80,
   // 시험용 값
+  'exhibit-expand': 20,
+  // 시험용 값
   'brush-good': 10,
   'brush-gogh': 20,
   // 벽지와 바닥 색: 하나에 10

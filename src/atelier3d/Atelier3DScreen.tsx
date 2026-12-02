@@ -21,6 +21,7 @@ import { AtelierMenu } from './AtelierMenu';
 import { ScreenshotDialog } from './ScreenshotDialog';
 import { BrushShopDialog } from './BrushShopDialog';
 import { SkinDialog } from './SkinDialog';
+import { expandExhibitSpot } from './exhibitWall';
 import { FLOORS, WALLPAPERS, type FloorId, type WallpaperId } from './skins';
 import type { UnlockId } from './decor';
 import { BRUSHES, type BrushId } from '../coloring/brushes';
@@ -110,6 +111,20 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     const key = BRUSHES[id].unlock;
     if (!key) return false;
     return buyUnlock(key, BRUSHES[id].label, `🖌️ ${BRUSHES[id].label}를 샀어요! 색칠할 때 이 붓으로 칠해요`);
+  };
+  /** 전시관을 넓힐지 묻는 중 */
+  const [askExpand, setAskExpand] = useState(false);
+  /** 전시관 확장: 벽마다 2배로 넓히고, 걸린 그림은 같은 벽의 같은 상대 위치로 옮겨 그대로 둔다 */
+  const expandExhibit = () => {
+    setAskExpand(false);
+    if (!buyUnlock('exhibit-expand', '전시관 확장', '🏛️ 전시관이 두 배로 넓어졌어요!')) return;
+    setDecor((previous) => {
+      const next = { ...previous };
+      if (previous.exhibit) next.exhibit = previous.exhibit.map((pic) => ({ ...pic, z: expandExhibitSpot(pic.z) }));
+      saveDecor(next);
+      viewRef.current?.applyDecor(next);
+      return next;
+    });
   };
   /** 벽지·바닥 변경 창 */
   const [skinOpen, setSkinOpen] = useState<'wallpaper' | 'floor' | null>(null);
@@ -399,8 +414,18 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
           onBrushShop={() => setBrushShopOpen(true)}
           onWallpaper={area === 'atelier' ? () => setSkinOpen('wallpaper') : undefined}
           onFloor={area === 'atelier' ? () => setSkinOpen('floor') : undefined}
+          onExpandExhibit={area === 'exhibit' && !(decor.unlocks ?? []).includes('exhibit-expand') ? () => setAskExpand(true) : undefined}
         />
       </header>
+      {askExpand && (
+        <ConfirmDialog
+          title="전시관을 넓힐까요?"
+          text={`색칠 포인트 ${UNLOCK_COST['exhibit-expand']}점으로 전시관의 벽을 모두 두 배로 넓혀요. 걸어 둔 그림과 조각은 그대로예요. (지금 ${points}점)`}
+          confirmLabel={`${UNLOCK_COST['exhibit-expand']}점으로 넓히기`}
+          onClose={() => setAskExpand(false)}
+          onConfirm={expandExhibit}
+        />
+      )}
       {skinOpen && (
         <SkinDialog
           kind={skinOpen}

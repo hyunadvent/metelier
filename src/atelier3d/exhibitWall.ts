@@ -1,9 +1,10 @@
-import { wallPictureSize, type WallPictureSizeKind } from './decor';
+import { setExhibitPropFloor, wallPictureSize, type WallPictureSizeKind } from './decor';
 
 /**
  * 전시관의 벽 자리.
  *
- * 전시관은 화실과 같은 너비(8m)의 정사각형 방이다. 네 벽을 한 줄로 펼쳐 0~32 의 자리(s)로 적는다:
+ * 전시관은 화실과 같은 너비(8m)의 정사각형 방이다 (전시관 확장을 하면 벽마다 2배, 16m). 네 벽을 한 줄로 펼쳐 0~4L 의 자리(s)로 적는다
+ * (L 은 벽 하나의 길이. 아래는 처음 크기 L = 8 일 때):
  * 벽 하나가 8m 이고, 방 안에서 그 벽을 바라볼 때 왼쪽에서 오른쪽으로 s 가 커진다.
  *   0~8   안쪽 벽 (들어와서 정면)
  *   8~16  왼쪽 벽
@@ -12,6 +13,7 @@ import { wallPictureSize, type WallPictureSizeKind } from './decor';
  * 화실의 그림 벽과 같은 { z, y } 자리(WallPicture)를 쓰고, z 에 이 s 를 넣는다.
  */
 export const EXHIBIT = {
+  /** 처음 크기. 전시관 확장을 하면 setExhibitExpanded 가 바꾼다 (z1 도 함께) */
   halfW: 4,
   /** 문이 있는 벽 안쪽 면의 z (화실과 겹치지 않게 멀리 둔다. 한 번에 한 방만 보인다) */
   z0: 40,
@@ -21,9 +23,13 @@ export const EXHIBIT = {
   /** 문: 문 벽 가운데, 너비와 높이 (화실 쪽 투명 문과 같은 한쪽 문) */
   doorHalfW: 0.4,
   doorHeight: 2.25,
-} as const;
+};
 
-export const EXHIBIT_WALL_LENGTH = EXHIBIT.halfW * 2;
+/** 처음 크기 (벽 하나 8m) */
+export const EXHIBIT_BASE_HALF_W = 4;
+
+/** 벽 하나의 길이 (전시관을 넓히면 바뀐다) */
+export let EXHIBIT_WALL_LENGTH = EXHIBIT.halfW * 2;
 /** 액자를 걸 수 있는 높이 (액자 바깥 테두리 기준) */
 const MIN_Y = 0.35;
 const MAX_Y = EXHIBIT.height - 0.3;
@@ -32,7 +38,45 @@ const CORNER = 0.3;
 /** 문 둘레에서 띄우는 거리 */
 const DOOR_GAP = 0.12;
 /** 문 벽에서 문이 차지하는 자리 (s) */
-const DOOR_S = { from: 16 + EXHIBIT.halfW - EXHIBIT.doorHalfW, to: 16 + EXHIBIT.halfW + EXHIBIT.doorHalfW };
+let DOOR_S = { from: 0, to: 0 };
+const placeDoor = () => {
+  const mid = EXHIBIT_WALL_LENGTH * 2 + EXHIBIT.halfW;
+  DOOR_S = { from: mid - EXHIBIT.doorHalfW, to: mid + EXHIBIT.doorHalfW };
+};
+placeDoor();
+
+/** 지금 크기에서 네 벽을 펼친 길이 */
+export function exhibitPerimeter(): number {
+  return EXHIBIT_WALL_LENGTH * 4;
+}
+
+/** 전시관이 넓혀졌는가 */
+export function isExhibitExpanded(): boolean {
+  return EXHIBIT.halfW > EXHIBIT_BASE_HALF_W;
+}
+
+/**
+ * 전시관을 넓히거나(벽마다 2배) 처음 크기로 둔다. 방을 다시 만들기 전에 부른다.
+ * 가구를 놓을 수 있는 바닥도 함께 바뀐다.
+ */
+export function setExhibitExpanded(expanded: boolean): void {
+  EXHIBIT.halfW = expanded ? EXHIBIT_BASE_HALF_W * 2 : EXHIBIT_BASE_HALF_W;
+  EXHIBIT.z1 = EXHIBIT.z0 + EXHIBIT.halfW * 2;
+  EXHIBIT_WALL_LENGTH = EXHIBIT.halfW * 2;
+  placeDoor();
+  setExhibitPropFloor(EXHIBIT.halfW, EXHIBIT.z0, EXHIBIT.z1);
+}
+
+/**
+ * 처음 크기의 벽 자리를 넓힌 전시관의 자리로 옮긴다: 같은 벽의 같은 상대 위치 (높이는 그대로).
+ * 전시관을 넓힐 때 걸려 있던 그림을 그대로 두는 데 쓴다.
+ */
+export function expandExhibitSpot(s: number): number {
+  const base = EXHIBIT_BASE_HALF_W * 2;
+  const wall = Math.min(3, Math.max(0, Math.floor(s / base)));
+  const u = s - wall * base;
+  return wall * base * 2 + u * 2;
+}
 
 /** 전시관 그림은 화실 그림 벽보다 크게 건다 */
 export const EXHIBIT_PICTURE_SCALE = 1.55;
@@ -129,7 +173,7 @@ export function findExhibitSpot(existing: ExhibitRect[], w: number, h: number, p
   const home = wallOf(start.z);
   let best: { z: number; y: number } | null = null;
   let bestScore = Infinity;
-  for (let s = 0; s < 32; s += 0.1) {
+  for (let s = 0; s < exhibitPerimeter(); s += 0.1) {
     for (let y = MIN_Y; y <= MAX_Y; y += 0.1) {
       const p = clampOnExhibitWall(s, y, w, h);
       if (Math.abs(p.z - s) > 1e-9 || Math.abs(p.y - y) > 1e-9) continue;
@@ -169,16 +213,16 @@ export function exhibitWallPointOfRay(
     if (inside(p.x, -halfW, halfW)) consider(t, halfW - p.x);
     t = (z0 - origin.z) / direction.z;
     p = at(t);
-    if (inside(p.x, -halfW, halfW)) consider(t, 16 + p.x + halfW);
+    if (inside(p.x, -halfW, halfW)) consider(t, EXHIBIT_WALL_LENGTH * 2 + p.x + halfW);
   }
   if (Math.abs(direction.x) > 1e-6) {
     let t = (-halfW - origin.x) / direction.x;
     let p = at(t);
-    if (inside(p.z, z0, z1)) consider(t, 8 + (z1 - p.z));
+    if (inside(p.z, z0, z1)) consider(t, EXHIBIT_WALL_LENGTH + (z1 - p.z));
     t = (halfW - origin.x) / direction.x;
     p = at(t);
-    if (inside(p.z, z0, z1)) consider(t, 24 + (p.z - z0));
+    if (inside(p.z, z0, z1)) consider(t, EXHIBIT_WALL_LENGTH * 3 + (p.z - z0));
   }
   const hit = best as { t: number; s: number; y: number } | null;
-  return hit ? { z: Math.min(31.999, Math.max(0, hit.s)), y: hit.y } : null;
+  return hit ? { z: Math.min(exhibitPerimeter() - 0.001, Math.max(0, hit.s)), y: hit.y } : null;
 }

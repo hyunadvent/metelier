@@ -39,7 +39,7 @@ import {
 } from './decor';
 import { WallImageCache } from './wallImages';
 import { buildExhibition, type ExhibitionRoom } from './exhibition';
-import { exhibitPictureSize, findExhibitSpot } from './exhibitWall';
+import { exhibitPictureSize, findExhibitSpot, isExhibitExpanded, setExhibitExpanded as setExhibitSize } from './exhibitWall';
 import { Stardust } from './Stardust';
 import { grantPaintBuff, paintBuffLeft, teaBuffReached } from '../app/paintBuff';
 import { loadEaselPicture } from './easelPicture';
@@ -325,7 +325,7 @@ export class Atelier3DView {
   private fading = false;
   /** 방을 오갈 때 화면을 덮는 검은 막 */
   private readonly fadeVeil = document.createElement('div');
-  private readonly exhibition: ExhibitionRoom;
+  private exhibition: ExhibitionRoom;
   /** 지금 방의 벽 그림 (화실이면 그림 벽, 전시관이면 전시관 벽) */
   private get wall(): WallPicture[] {
     return this.inExhibit ? this.exhibitWall : this.atelierWall;
@@ -403,6 +403,8 @@ export class Atelier3DView {
     this.room = buildAtelierRoom(decor);
     this.wallpaperShown = decor.wallpaper ?? 'plaster';
     this.floorShown = decor.floor ?? 'wood';
+    // 전시관을 넓혔으면 넓힌 크기로 짓는다
+    setExhibitSize(decor.unlocks?.includes('exhibit-expand') ?? false);
     this.exhibition = buildExhibition();
     this.exhibition.group.visible = false;
     // 전시관 가구는 화실의 가구 꾸러미(고르기·옮기기·돌리기)를 함께 쓰되, 전시관 묶음에 붙여 전시관에서만 보인다.
@@ -562,6 +564,7 @@ export class Atelier3DView {
     for (const slot of Object.keys(decor.plants) as PlantSlot[]) this.room.setPlant(slot, decor.plants[slot]);
     this.shadowDirty = true;
     this.atelierWall = decor.wall;
+    this.setExhibitExpanded(decor.unlocks?.includes('exhibit-expand') ?? false);
     this.exhibitWall = decor.exhibit ?? [];
     this.room.setExhibitOpen(decor.unlocks?.includes('exhibition') ?? false);
     this.setSkins(decor);
@@ -677,6 +680,32 @@ export class Atelier3DView {
     if (floor !== this.floorShown) {
       this.room.setFloor(floor);
       this.floorShown = floor;
+    }
+    this.shadowDirty = true;
+  }
+
+  /**
+   * 전시관을 넓히거나(벽마다 2배) 처음 크기로 되돌린다: 전시관을 새 크기로 다시 짓고 그림과 가구를 다시 둔다.
+   * 걸린 그림의 자리는 부르는 쪽이 넓힌 자리로 옮겨 둔다 (exhibitWall.ts 의 expandExhibitSpot).
+   */
+  setExhibitExpanded(expanded: boolean): void {
+    if (isExhibitExpanded() === expanded) return;
+    setExhibitSize(expanded);
+    const old = this.exhibition;
+    old.group.remove(this.room.exhibitPropGroup);
+    this.scene.remove(old.group);
+    old.dispose();
+    const next = buildExhibition();
+    next.group.visible = this.inExhibit;
+    next.group.add(this.room.exhibitPropGroup);
+    next.obstacles = this.room.obstacles;
+    this.scene.add(next.group);
+    this.exhibition = next;
+    this.spots.find((x) => x.hotspot.id === 'exhibit-back')?.hotspot.position.copy(next.doorSpot);
+    void this.rebuildWall('exhibit');
+    if (this.inExhibit) {
+      this.position = clampDestination(this.position, next);
+      this.placeCamera(1);
     }
     this.shadowDirty = true;
   }

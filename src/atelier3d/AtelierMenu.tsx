@@ -20,10 +20,12 @@ interface AtelierMenuProps {
   /** 벽지 변경·바닥 변경 창 열기. 없으면(전시관) 메뉴에 나오지 않는다 */
   onWallpaper?(): void;
   onFloor?(): void;
+  /** 전시관 확장 (전시관에서, 아직 넓히지 않았을 때만 나온다) */
+  onExpandExhibit?(): void;
 }
 
 /** 화실 왼쪽 위의 메뉴 버튼과 펼쳐지는 메뉴 */
-export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onToggleIcons, firstPerson, onTogglePerson, onScreenshot, onBrushShop, onWallpaper, onFloor }: AtelierMenuProps) {
+export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onToggleIcons, firstPerson, onTogglePerson, onScreenshot, onBrushShop, onWallpaper, onFloor, onExpandExhibit }: AtelierMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -102,6 +104,22 @@ export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onTogg
                 }}
               >
                 <span aria-hidden="true">🧱</span> 벽지 변경
+              </button>
+            </li>
+          )}
+          {onExpandExhibit && (
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                className="atelier3d__menu-item"
+                data-testid="menu-expand-exhibit"
+                onClick={() => {
+                  setOpen(false);
+                  onExpandExhibit();
+                }}
+              >
+                <span aria-hidden="true">🏛️</span> 전시관 확장
               </button>
             </li>
           )}

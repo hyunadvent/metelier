@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resizeRange } from '../src/atelier3d/decor';
-import { clampOnExhibitWall, EXHIBIT, EXHIBIT_BORDER, exhibitWallPoint, exhibitWallRange, exhibitWallPointOfRay, findExhibitSpot, wallOf } from '../src/atelier3d/exhibitWall';
+import { clampOnExhibitWall, EXHIBIT, EXHIBIT_BORDER, exhibitWallPoint, exhibitWallRange, expandExhibitSpot, setExhibitExpanded, exhibitPerimeter, exhibitWallPointOfRay, findExhibitSpot, wallOf } from '../src/atelier3d/exhibitWall';
 
 describe('전시관 벽 자리', () => {
   it('네 벽을 한 줄로 펼친 자리를 방 안의 점으로 바꾼다', () => {
@@ -53,5 +53,25 @@ describe('전시관 벽 자리', () => {
     // 문 벽에서는 문 옆까지만 키운다
     const door = exhibitWallRange(18);
     expect(door.maxZ).toBeLessThan(20 - EXHIBIT.doorHalfW);
+  });
+
+  it('전시관을 넓히면 벽마다 2배, 그림은 같은 벽의 같은 상대 위치로', () => {
+    expect(expandExhibitSpot(4)).toBe(8);
+    expect(expandExhibitSpot(12)).toBe(24);
+    expect(expandExhibitSpot(18)).toBe(36);
+    setExhibitExpanded(true);
+    try {
+      expect(exhibitPerimeter()).toBe(64);
+      expect(EXHIBIT.z1).toBe(EXHIBIT.z0 + 16);
+      expect(exhibitWallPoint(8)).toMatchObject({ x: 0, z: EXHIBIT.z1 });
+      expect(wallOf(expandExhibitSpot(12))).toBe(1);
+      // 문은 넓힌 문 벽의 가운데
+      const p = clampOnExhibitWall(40, 1.5, 1, 0.8);
+      const hw = (1 + EXHIBIT_BORDER) / 2;
+      expect(p.z + hw <= 40 - EXHIBIT.doorHalfW || p.z - hw >= 40 + EXHIBIT.doorHalfW).toBe(true);
+    } finally {
+      setExhibitExpanded(false);
+    }
+    expect(exhibitPerimeter()).toBe(32);
   });
 });

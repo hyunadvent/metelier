@@ -398,9 +398,17 @@ export function isExhibitProp(kind: PropKind): boolean {
 /** 물건을 놓을 수 있는 바닥 (방의 벽 안쪽). 물건이 차지하는 직사각형이 이 안에 들어가야 한다. */
 export const PROP_FLOOR = { minX: -4, maxX: 4, minZ: -3, maxZ: 7.5 } as const;
 /** 전시관 바닥 (exhibitWall.ts 의 EXHIBIT 와 같은 자리: z 40~48) */
-export const EXHIBIT_PROP_FLOOR = { minX: -4, maxX: 4, minZ: 40, maxZ: 48 } as const;
+export const EXHIBIT_PROP_FLOOR = { minX: -4, maxX: 4, minZ: 40, maxZ: 48 };
 /** 전시관 문 앞: 드나드는 길 */
-export const EXHIBIT_PROP_DOOR = { minX: -0.9, maxX: 0.9, maxZ: 41.4 } as const;
+export const EXHIBIT_PROP_DOOR = { minX: -0.9, maxX: 0.9, maxZ: 41.4 };
+
+/** 전시관을 넓히면 가구를 놓을 수 있는 바닥도 넓힌다 (exhibitWall.ts 의 setExhibitExpanded 가 부른다) */
+export function setExhibitPropFloor(halfW: number, minZ: number, maxZ: number): void {
+  EXHIBIT_PROP_FLOOR.minX = -halfW;
+  EXHIBIT_PROP_FLOOR.maxX = halfW;
+  EXHIBIT_PROP_FLOOR.minZ = minZ;
+  EXHIBIT_PROP_FLOOR.maxZ = maxZ;
+}
 /** 문 앞: 드나드는 길이라 물건을 둘 수 없다 */
 export const PROP_DOOR = { minX: 0.6, maxX: 2.2, minZ: 5.9 } as const;
 /** 물건을 한 번 톡 누르면 이만큼 돌아간다 */
@@ -668,11 +676,13 @@ interface WallRange {
 }
 
 /** 전시관 벽 (네 벽을 한 줄로 펼친 자리, exhibition.ts 와 같다) */
-export const EXHIBIT_RANGE: WallRange = { minZ: 0, maxZ: 32, minY: 0.3, maxY: 3.3 };
+export const EXHIBIT_RANGE: WallRange = { minZ: 0, maxZ: 64, minY: 0.3, maxY: 3.3 };
 
 /** 포인트로 열 수 있는 것 */
 export const UNLOCK_IDS = [
   'exhibition',
+  // 전시관 확장 (벽마다 2배)
+  'exhibit-expand',
   'brush-good',
   'brush-gogh',
   // 벽지 색 (skins.ts)

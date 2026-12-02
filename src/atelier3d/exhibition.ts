@@ -9,6 +9,7 @@ import {
   clampOnExhibitWall,
   EXHIBIT,
   EXHIBIT_BORDER,
+  EXHIBIT_WALL_LENGTH,
   EXHIBIT_FRAME,
   EXHIBIT_MAT,
   exhibitPictureSize,
@@ -81,6 +82,10 @@ export function buildExhibition(): ExhibitionRoom {
   };
 
   const { halfW, z0, z1, height, doorHalfW, doorHeight } = EXHIBIT;
+  /** 벽마다 시작하는 자리와, 벽 위 조명의 자리 (넓힌 전시관은 조명이 4개) */
+  const L = EXHIBIT_WALL_LENGTH;
+  const wallStarts = [0, L, L * 2, L * 3];
+  const spotOffsets = halfW > 4 ? [L * 0.125, L * 0.375, L * 0.625, L * 0.875] : [1.45, 4, 6.55];
   const depth = z1 - z0;
   const midZ = (z0 + z1) / 2;
 
@@ -151,7 +156,7 @@ export function buildExhibition(): ExhibitionRoom {
   /** 벽 하나의 레일과 조명 세 개. s0: 그 벽이 시작하는 자리 */
   const lightWall = (s0: number) => {
     const a = exhibitWallPoint(s0 + 0.01);
-    const b = exhibitWallPoint(s0 + 7.99);
+    const b = exhibitWallPoint(s0 + L - 0.01);
     const inset = 0.95;
     // 레일: 벽에서 조금 떨어진 천장에
     const rx0 = a.x + a.nx * inset;
@@ -162,7 +167,7 @@ export function buildExhibition(): ExhibitionRoom {
     const rail = box(a.nx !== 0 ? 0.05 : len, 0.04, a.nx !== 0 ? len : 0.05, trackMat, (rx0 + rx1) / 2, height - 0.04, (rz0 + rz1) / 2);
     rail.castShadow = false;
     // 벽마다 세 개: 양 끝 가까이와 가운데 (문 벽의 가운데 조명은 문 위를 비춘다)
-    const spots = [1.45, 4, 6.55];
+    const spots = spotOffsets;
     for (const u of spots) {
       const w = exhibitWallPoint(s0 + u);
       const lx = w.x + w.nx * inset;
@@ -186,7 +191,7 @@ export function buildExhibition(): ExhibitionRoom {
       group.add(light, light.target);
     }
   };
-  for (const s0 of [0, 8, 16, 24]) lightWall(s0);
+  for (const s0 of wallStarts) lightWall(s0);
   // 윤나는 바닥에 비친 벽의 밝은 빛: 조명이 비추는 벽 밑 바닥에 흐린 빛을 깐다 (진짜 반사보다 훨씬 가볍다)
   const sheenMat = noOutline(
     keep(
@@ -200,8 +205,8 @@ export function buildExhibition(): ExhibitionRoom {
     ),
   );
   const sheenGeometry = keep(new THREE.PlaneGeometry(1, 1));
-  for (const s0 of [0, 8, 16, 24]) {
-    for (const u of [1.45, 4, 6.55]) {
+  for (const s0 of wallStarts) {
+    for (const u of spotOffsets) {
       const w = exhibitWallPoint(s0 + u);
       const sheen = new THREE.Mesh(sheenGeometry, sheenMat);
       sheen.rotation.set(-Math.PI / 2, 0, w.turn);
