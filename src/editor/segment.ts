@@ -166,6 +166,119 @@ export function segment(darkness: Uint8Array, width: number, height: number, opt
   return { ids, count: kept };
 }
 
+export interface MergeOptions {
+  /** 이보다 작은 칸은 이웃 칸에 합친다 (픽셀 수) */
+  minPixels: number;
+  /** 합치지 않고 그대로 둘 칸 (눈의 반짝이처럼 비워 두는 곳): 칸 ID 를 받아 참이면 남긴다 */
+  keep?(id: number): boolean;
+  /** 칸의 색. 주면 맞닿은 길이가 비슷할 때 색이 가까운 이웃을 고른다 */
+  colorOf?(id: number): readonly number[] | undefined;
+}
+
+/**
+ * 작은 칸을 이웃 칸에 통째로 합친다.
+ * 꽃잎 사이처럼 가는 칸은 손가락으로 칠하기도 어렵고, 비워 두면 칠할 수 없는 구멍이 된다.
+ * 선은 그대로 그려져 있으므로, 합친 칸을 한 색으로 칠하면 선 위로 같은 색이 이어져 자연스럽다.
+ *
+ * 합칠 이웃은 맞닿은 길이가 가장 긴 칸으로 고르고, 색을 주면 비슷한 색을 먼저 본다.
+ * 작은 칸끼리 맞닿아 있으면 합친 뒤에도 작을 수 있으므로, 작은 것부터 차례로 합친다.
+ */
+export function mergeSmallRegions(seg: Segmentation, width: number, height: number, options: MergeOptions): Segmentation {
+  const { ids, count } = seg;
+  if (count === 0) return seg;
+  const keep = options.keep ?? (() => false);
+
+  // 칸마다 픽셀 수
+  const size = new Int32Array(count + 1);
+  for (let i = 0; i < ids.length; i++) size[ids[i]]++;
+
+  // 칸끼리 맞닿은 길이 (오른쪽·아래쪽만 보면 모든 맞닿음을 한 번씩 센다)
+  const border = new Map<number, Map<number, number>>();
+  const touch = (a: number, b: number) => {
+    if (a === b || a === 0 || b === 0) return;
+    for (const [from, to] of [
+      [a, b],
+      [b, a],
+    ]) {
+      let row = border.get(from);
+      if (!row) border.set(from, (row = new Map()));
+      row.set(to, (row.get(to) ?? 0) + 1);
+    }
+  };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (x < width - 1) touch(ids[i], ids[i + 1]);
+      if (y < height - 1) touch(ids[i], ids[i + width]);
+    }
+  }
+
+  // 합치기: 작은 칸을 이웃에 붙인다 (큰 칸이 남는다)
+  const parent = new Int32Array(count + 1);
+  for (let id = 1; id <= count; id++) parent[id] = id;
+  const find = (id: number): number => {
+    let root = id;
+    while (parent[root] !== root) root = parent[root];
+    for (let at = id; parent[at] !== root; ) {
+      const next = parent[at];
+      parent[at] = root;
+      at = next;
+    }
+    return root;
+  };
+  const distance = (a: number, b: number): number => {
+    const ca = options.colorOf?.(a);
+    const cb = options.colorOf?.(b);
+    if (!ca || !cb) return 0;
+    return Math.hypot(ca[0] - cb[0], ca[1] - cb[1], ca[2] - cb[2]);
+  };
+
+  const order = [...Array(count).keys()].map((k) => k + 1).sort((a, b) => size[a] - size[b]);
+  for (const id of order) {
+    const small = find(id);
+    if (size[small] >= options.minPixels || keep(small)) continue;
+    const neighbours = border.get(small);
+    if (!neighbours) continue;
+    let best = 0;
+    let bestBorder = 0;
+    let bestDistance = Infinity;
+    for (const [other, length] of neighbours) {
+      const root = find(other);
+      if (root === small || keep(root)) continue;
+      const far = distance(small, root);
+      // 맞닿은 길이가 10% 안쪽으로 비슷하면 색이 가까운 쪽을 고른다
+      const similar = length >= bestBorder * 0.9 && length <= bestBorder * 1.1;
+      if (length > bestBorder * 1.1 || (similar && far < bestDistance)) {
+        best = root;
+        bestBorder = Math.max(bestBorder, length);
+        bestDistance = far;
+      }
+    }
+    if (!best) continue;
+    // 큰 칸이 부모가 된다 (번호 자리와 색은 큰 쪽을 따른다)
+    const [from, to] = size[small] <= size[best] ? [small, best] : [best, small];
+    parent[from] = to;
+    size[to] += size[from];
+    size[from] = 0;
+    const merged = border.get(to) ?? new Map<number, number>();
+    for (const [other, length] of border.get(from) ?? []) {
+      if (find(other) === to) continue;
+      merged.set(other, (merged.get(other) ?? 0) + length);
+    }
+    merged.delete(from);
+    border.set(to, merged);
+    border.delete(from);
+  }
+
+  // 남은 칸에 1부터 번호를 다시 매긴다 (처음 번호 차례를 지킨다)
+  const newId = new Int32Array(count + 1);
+  let kept = 0;
+  for (let id = 1; id <= count; id++) if (find(id) === id) newId[id] = ++kept;
+  const out = new Uint16Array(ids.length);
+  for (let i = 0; i < ids.length; i++) out[i] = ids[i] === 0 ? 0 : newId[find(ids[i])];
+  return { ids: out, count: kept };
+}
+
 /** 칸마다 픽셀 수와 번호를 놓을 자리를 구한다. */
 export function describeRegions(
   seg: Segmentation,

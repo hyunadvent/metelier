@@ -34,11 +34,23 @@ describe('선화와 완성본으로 그림 만들기', () => {
     expect(p.palette.map((e) => e.color)).toEqual(['#FFFFFF', '#FFD866']);
   });
 
-  it('아주 작은 칸은 칠하지 않는 칸으로 둔다', () => {
+  it('작은 칸은 이웃 칸에 합쳐 칠할 수 있게 한다', () => {
+    // 가운데 작은 칸(색이 있는 칸)은 바탕에 합쳐져 사라진다
+    const { lines, colored } = pair(80, 80, [{ x: 30, y: 30, w: 9, h: 9, color: [240, 90, 90] }]);
+    const p = paintingFromPair(lines, colored, 80, 80, { threshold: 110, minArea: 10, minPaintable: 60, mergeDistance: 22, glintPixels: 0 });
+    const at = p.seg.ids[34 * 80 + 34];
+    expect(p.assignment[at - 1]).toBeGreaterThan(0);
+    // 바탕과 한 칸이 되었다
+    expect(at).toBe(p.seg.ids[5 * 80 + 5]);
+  });
+
+  it('아주 작고 흰 칸은 반짝이로 보고 비워 둔다', () => {
     const { lines, colored } = pair(80, 80, [{ x: 30, y: 30, w: 9, h: 9, color: [255, 255, 255] }]);
-    const p = paintingFromPair(lines, colored, 80, 80, { threshold: 110, minArea: 10, minPaintable: 60, mergeDistance: 22 });
+    const p = paintingFromPair(lines, colored, 80, 80, { threshold: 110, minArea: 10, minPaintable: 60, mergeDistance: 22, glintPixels: 60 });
     const tiny = p.seg.ids[34 * 80 + 34];
     expect(p.assignment[tiny - 1]).toBe(EXCLUDED);
+    // 바탕과는 다른 칸으로 남는다
+    expect(tiny).not.toBe(p.seg.ids[5 * 80 + 5]);
   });
 
   it('비슷한 색은 묶고, 넓게 쓰인 색이 앞 번호가 된다', () => {

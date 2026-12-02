@@ -6,10 +6,11 @@ const W = 2000;
 const H = 1000;
 
 describe('viewport', () => {
-  it('줌은 100% ~ 500% 로 제한된다', () => {
+  it('줌은 100% ~ 700% 로 제한된다', () => {
     expect(clampZoom(0.3)).toBe(1);
     expect(clampZoom(2.5)).toBe(2.5);
-    expect(clampZoom(9)).toBe(5);
+    expect(clampZoom(6.5)).toBe(6.5);
+    expect(clampZoom(9)).toBe(7);
   });
 
   it('맞춤 배율은 그림 전체가 보이는 가장 큰 배율이다', () => {

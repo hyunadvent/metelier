@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clusterColors, describeRegions, meanColors, segment, toDarkness } from '../src/editor/segment';
+import { clusterColors, describeRegions, meanColors, mergeSmallRegions, segment, toDarkness } from '../src/editor/segment';
 
 const W = 60;
 const H = 30;
@@ -122,5 +122,66 @@ describe('색 자동 지정', () => {
   it('색 수가 칸 수보다 많으면 칸 수만큼만 만든다', () => {
     const { centers } = clusterColors([[1, 2, 3]], [1], 9);
     expect(centers).toHaveLength(1);
+  });
+});
+
+describe('작은 칸 합치기', () => {
+  /** 가로로 세 칸: 왼쪽 넓은 칸, 가운데 가는 칸, 오른쪽 넓은 칸 (칸 ID 1, 2, 3) */
+  const threeCells = (narrowWidth: number) => {
+    const w = 30;
+    const h = 10;
+    const ids = new Uint16Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const left = 12;
+        ids[y * w + x] = x < left ? 1 : x < left + narrowWidth ? 2 : 3;
+      }
+    }
+    return { seg: { ids, count: 3 }, width: w, height: h };
+  };
+
+  it('작은 칸을 이웃 칸에 통째로 합친다', () => {
+    const { seg, width, height } = threeCells(2);
+    const merged = mergeSmallRegions(seg, width, height, { minPixels: 40 });
+    // 가는 칸(20픽셀)이 사라지고 두 칸만 남는다
+    expect(merged.count).toBe(2);
+    expect(new Set(merged.ids)).toEqual(new Set([1, 2]));
+  });
+
+  it('색을 주면 색이 비슷한 이웃에 합친다', () => {
+    const { seg, width, height } = threeCells(2);
+    const colors: Record<number, number[]> = { 1: [250, 10, 10], 2: [240, 20, 20], 3: [10, 10, 250] };
+    const merged = mergeSmallRegions(seg, width, height, { minPixels: 40, colorOf: (id) => colors[id] });
+    // 가는 칸은 빨강(1번)에 붙는다: 합쳐진 왼쪽 칸이 더 넓어진다
+    const sizes = new Map<number, number>();
+    for (const id of merged.ids) sizes.set(id, (sizes.get(id) ?? 0) + 1);
+    expect(merged.count).toBe(2);
+    expect(sizes.get(1)).toBe(12 * 10 + 2 * 10);
+  });
+
+  it('남기기로 한 칸(반짝이)은 합치지 않고, 거기에 합치지도 않는다', () => {
+    const { seg, width, height } = threeCells(2);
+    const merged = mergeSmallRegions(seg, width, height, { minPixels: 40, keep: (id) => id === 2 });
+    expect(merged.count).toBe(3);
+  });
+
+  it('큰 칸만 있으면 그대로 둔다', () => {
+    const { seg, width, height } = threeCells(6);
+    const merged = mergeSmallRegions(seg, width, height, { minPixels: 40 });
+    expect(merged.count).toBe(3);
+  });
+
+  it('작은 칸끼리 붙어 있으면 서로 합쳐 기준 넓이를 넘긴다 (넘기면 더 합치지 않는다)', () => {
+    const w = 24;
+    const h = 10;
+    const ids = new Uint16Array(w * h);
+    // 가는 칸 넷(각 20픽셀)과 넓은 칸 하나
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) ids[y * w + x] = x < 8 ? Math.floor(x / 2) + 1 : 5;
+    const merged = mergeSmallRegions({ ids, count: 5 }, w, h, { minPixels: 40 });
+    // 가는 칸 넷이 하나로 합쳐지고(80픽셀), 넓은 칸은 그대로
+    expect(merged.count).toBe(2);
+    const sizes = new Map<number, number>();
+    for (const id of merged.ids) sizes.set(id, (sizes.get(id) ?? 0) + 1);
+    expect([...sizes.values()].sort((a, b) => a - b)).toEqual([80, 160]);
   });
 });

@@ -1,13 +1,14 @@
 import type { PaletteEntry } from '../coloring/painting';
 import { EXCLUDED, rgbToHex, type Assignment } from './exportPainting';
-import { describeRegions, segment, toDarkness, type RegionInfo, type Segmentation } from './segment';
+import { describeRegions, mergeSmallRegions, segment, toDarkness, type RegionInfo, type Segmentation } from './segment';
 
 /**
  * 선화와 그것을 칠한 완성본 한 쌍으로 색칠 그림을 만든다.
  * - 칸은 선화에서 나눈다 (선이 닫힌 곳마다 한 칸).
  * - 칸의 물감 색은 완성본에서 그 칸의 가운데 값으로 정한다. 선 가까이는 보지 않는다 (번진 선 색이 섞이지 않게).
  * - 거의 같은 색은 한 물감 번호로 묶는다. 넓게 쓰인 색이 앞 번호다.
- * - 아주 작은 칸(눈의 반짝이 같은 것)은 칠하지 않는 칸으로 남긴다.
+ * - 작은 칸은 이웃 칸에 합친다 (손가락으로 칠하기 어렵고, 비워 두면 칠할 수 없는 구멍이 된다).
+ *   다만 아주 작고 완성본이 흰 칸은 눈의 반짝이로 보고 비워 둔다.
  * DOM 과 무관하다.
  */
 export interface PairOptions {
@@ -15,13 +16,18 @@ export interface PairOptions {
   threshold: number;
   /** 이보다 작은 덩어리는 칸이 되지 않고 이웃 칸에 붙는다 (픽셀 수) */
   minArea: number;
-  /** 이보다 작은 칸은 칠하지 않는 칸으로 둔다 (픽셀 수) */
+  /** 이보다 작은 칸은 이웃 칸에 합친다 (픽셀 수) */
   minPaintable: number;
   /** 이 거리(RGB) 안의 색은 한 물감으로 묶는다 */
   mergeDistance: number;
+  /** 이보다 작고 완성본 색이 흰 칸은 합치지 않고 비워 둔다 (반짝이). 0 이면 모두 합친다 */
+  glintPixels?: number;
 }
 
-export const DEFAULT_PAIR_OPTIONS: PairOptions = { threshold: 110, minArea: 40, minPaintable: 260, mergeDistance: 22 };
+export const DEFAULT_PAIR_OPTIONS: PairOptions = { threshold: 110, minArea: 40, minPaintable: 260, mergeDistance: 22, glintPixels: 150 };
+
+/** 반짝이로 볼 밝기: 세 색이 모두 이보다 밝으면 종이에 가까운 흰 칸으로 본다 */
+const GLINT_CHANNEL = 228;
 
 export interface PairPainting {
   width: number;
@@ -108,11 +114,25 @@ export function paintingFromPair(
   options: PairOptions = DEFAULT_PAIR_OPTIONS,
 ): PairPainting {
   const darkness = toDarkness(lines);
-  const seg = segment(darkness, width, height, { threshold: options.threshold, gapRadius: 0, minArea: options.minArea });
+  const first = segment(darkness, width, height, { threshold: options.threshold, gapRadius: 0, minArea: options.minArea });
+  // 작은 칸은 이웃에 합친다. 합칠 이웃은 색이 비슷한 쪽을 먼저 보므로, 합치기 전 색을 미리 구한다.
+  const firstColors = regionColors(first, colored, darkness);
+  const firstSizes = regionSizes(first);
+  const glintPixels = options.glintPixels ?? 0;
+  const isGlint = (id: number) => {
+    const color = firstColors[id - 1];
+    return glintPixels > 0 && firstSizes[id] < glintPixels && !!color && Math.min(...color) > GLINT_CHANNEL;
+  };
+  const seg = mergeSmallRegions(first, width, height, {
+    minPixels: options.minPaintable,
+    keep: isGlint,
+    colorOf: (id) => firstColors[id - 1],
+  });
+
   const regions = describeRegions(seg, width, height, darkness, options.threshold);
   const colors = regionColors(seg, colored, darkness);
-  const paintable = regions.map((r) => r.pixels >= options.minPaintable);
-  const kept = regions.map((_, i) => i).filter((i) => paintable[i]);
+  // 합치고도 작게 남은 칸은 비워 두기로 한 반짝이다 (합칠 이웃이 없던 칸도 여기로 온다)
+  const kept = regions.map((_, i) => i).filter((i) => regions[i].pixels >= options.minPaintable);
   const { palette, groupOf } = groupColors(
     kept.map((i) => colors[i]),
     kept.map((i) => regions[i].pixels),
@@ -129,4 +149,11 @@ export function paintingFromPair(
     assignment,
     palette: palette.map((c, g) => ({ number: g + 1, color: rgbToHex(c) })),
   };
+}
+
+/** 칸마다 픽셀 수 (칸 ID 로 찾는다) */
+function regionSizes(seg: Segmentation): Int32Array {
+  const size = new Int32Array(seg.count + 1);
+  for (let i = 0; i < seg.ids.length; i++) size[seg.ids[i]]++;
+  return size;
 }

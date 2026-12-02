@@ -15,7 +15,8 @@ export interface Placement {
 
 /** 줌 배율. 1 = 그림 전체가 화면에 맞는 크기. */
 export const MIN_ZOOM = 1;
-export const MAX_ZOOM = 5;
+/** 가장 크게 볼 수 있는 배율 (700%). 가는 칸을 칠할 때 더 크게 볼 수 있게 한다 */
+export const MAX_ZOOM = 7;
 
 export function clampZoom(zoom: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
