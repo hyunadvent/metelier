@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAtelierBgm } from '../app/bgm';
 
 interface AtelierMenuProps {
   /** "가구 추가" 를 골랐을 때 */
@@ -27,6 +28,8 @@ interface AtelierMenuProps {
 /** 화실 왼쪽 위의 메뉴 버튼과 펼쳐지는 메뉴 */
 export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onToggleIcons, firstPerson, onTogglePerson, onScreenshot, onBrushShop, onWallpaper, onFloor, onExpandExhibit }: AtelierMenuProps) {
   const [open, setOpen] = useState(false);
+  // 화실 배경 음악: 이 메뉴가 떠 있는 동안(화실·전시관) 튼다
+  const bgm = useAtelierBgm();
   const root = useRef<HTMLDivElement>(null);
 
   // 메뉴 밖을 누르거나 Esc 를 누르면 닫는다
@@ -151,6 +154,20 @@ export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onTogg
               }}
             >
               <span aria-hidden="true">🔄</span> 방 배치 초기화
+            </button>
+          </li>
+          <li role="none">
+            <button
+              type="button"
+              role="menuitem"
+              className="atelier3d__menu-item"
+              data-testid="menu-bgm"
+              onClick={() => {
+                setOpen(false);
+                bgm.toggle();
+              }}
+            >
+              <span aria-hidden="true">{bgm.on ? '🔇' : '🎵'}</span> {bgm.on ? '배경 음악 끄기' : '배경 음악 켜기'}
             </button>
           </li>
           <li role="none">
