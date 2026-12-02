@@ -1,25 +1,65 @@
 import { describe, expect, it } from 'vitest';
+import { addEarned, normalizeDecor, MAX_EARNED_IDS, MAX_EARNED_TIMES } from '../src/atelier3d/decor';
 import { BUILTIN_PAINTINGS } from '../src/coloring/builtinPaintings';
-import { LEVEL_UNLOCK_COUNT, levelLocks, pointsFor, summarizePoints, unlockCountFor } from '../src/progress/points';
+import { earnedTimes, LEVEL_UNLOCK_COUNT, levelLocks, pointsFor, summarizePoints, unlockCountFor } from '../src/progress/points';
 
 describe('색칠 포인트', () => {
-  it('초급 10, 중급 20, 고급 40. 같은 그림은 한 번만, 사진 그림은 0', () => {
+  it('초급 10, 중급 20, 고급 40. 사진 그림은 0', () => {
     expect(pointsFor('sunny-kitten')).toBe(10);
     expect(pointsFor('cloud-mountain')).toBe(20);
     expect(pointsFor('cypress-wheat')).toBe(40);
     expect(pointsFor('photo-abc')).toBe(0);
     // 파일까지 지운 그림은 포인트도 없다 (그 기록은 들어올 때 치워진다)
     expect(pointsFor('duck-pond')).toBe(0);
-    expect(summarizePoints(['sunny-kitten', 'sunny-kitten', 'cloud-mountain', 'photo-abc'])).toEqual({ earned: 30, spent: 0, points: 30 });
+  });
+
+  it('완성할 때마다 쌓인다 (같은 그림을 다시 칠해도)', () => {
+    expect(summarizePoints({ 'sunny-kitten': 1 }).earned).toBe(10);
+    expect(summarizePoints({ 'sunny-kitten': 3 }).earned).toBe(30);
+    expect(summarizePoints({ 'sunny-kitten': 2, 'cypress-wheat': 1, 'photo-abc': 5 }).earned).toBe(60);
   });
 
   it('전시관을 열면 80 포인트를 쓴다', () => {
-    const done = BUILTIN_PAINTINGS.map((p) => p.id);
+    const done = Object.fromEntries(BUILTIN_PAINTINGS.map((p) => [p.id, 1]));
     expect(summarizePoints(done)).toEqual({ earned: 70, spent: 0, points: 70 });
     // 덤 포인트는 얻은 포인트에 더한다
     expect(summarizePoints(done, ['exhibition'], 300)).toEqual({ earned: 370, spent: 80, points: 290 });
-    // 쓴 것이 더 많아도 0 아래로는 내려가지 않는다 (그림이 줄어 얻은 포인트가 깎였을 때)
+    // 쓴 것이 더 많아도 0 아래로는 내려가지 않는다
     expect(summarizePoints(done, ['exhibition'])).toEqual({ earned: 70, spent: 80, points: 0 });
+  });
+});
+
+describe('포인트를 받은 횟수', () => {
+  it('적어 둔 횟수가 없으면 작품집에 있는 그림을 한 번으로 본다', () => {
+    expect(earnedTimes(undefined, ['sunny-kitten'])).toEqual({ 'sunny-kitten': 1 });
+    expect(earnedTimes({}, [])).toEqual({});
+  });
+
+  it('적어 둔 횟수가 더 많으면 그것을 따른다', () => {
+    expect(earnedTimes({ 'sunny-kitten': 3 }, ['sunny-kitten'])).toEqual({ 'sunny-kitten': 3 });
+    // 작품집에서 뺀(벽에 건 뒤 지운) 그림의 횟수도 그대로 남는다
+    expect(earnedTimes({ 'cloud-mountain': 2 }, [])).toEqual({ 'cloud-mountain': 2 });
+  });
+
+  it('완성할 때마다 한 번씩 는다', () => {
+    const once = addEarned(normalizeDecor(null), 'sunny-kitten');
+    expect(once.earned).toEqual({ 'sunny-kitten': 1 });
+    expect(addEarned(once, 'sunny-kitten').earned).toEqual({ 'sunny-kitten': 2 });
+    expect(addEarned(once, 'cloud-mountain').earned).toEqual({ 'sunny-kitten': 1, 'cloud-mountain': 1 });
+  });
+
+  it('끝없이 늘지 않는다', () => {
+    const many = Object.fromEntries(Array.from({ length: MAX_EARNED_IDS }, (_, i) => [`p${i}`, 1]));
+    const decor = { ...normalizeDecor(null), earned: many };
+    // 적어 둘 자리가 다 찼으면 새 그림은 적지 않고, 이미 있는 그림은 그대로 센다
+    expect(addEarned(decor, 'sunny-kitten').earned?.['sunny-kitten']).toBeUndefined();
+    expect(addEarned(decor, 'p0').earned?.p0).toBe(2);
+    expect(addEarned({ ...decor, earned: { p0: MAX_EARNED_TIMES } }, 'p0').earned?.p0).toBe(MAX_EARNED_TIMES);
+  });
+
+  it('저장된 값을 읽을 때 이상한 것은 거른다', () => {
+    const decor = normalizeDecor({ version: 1, earned: { 'sunny-kitten': 2.7, 'cloud-mountain': 0, '나쁜 이름': 3, 'cypress-wheat': '5' } });
+    expect(decor.earned).toEqual({ 'sunny-kitten': 2 });
   });
 });
 
@@ -38,8 +78,9 @@ describe('난이도 열기', () => {
     expect(levelLocks([])[1]).toEqual({ level: 'normal', unlocked: false, previousLabel: '초급', remaining: 1 });
   });
 
-  it('앞 난이도를 다 완성하면 다음 난이도가 열린다', () => {
+  it('앞 난이도를 다 완성하면 다음 난이도가 열린다 (같은 그림을 다시 칠해도 한 장으로 센다)', () => {
     expect(unlocked(['sunny-kitten'])).toEqual([true, true, false]);
+    expect(unlocked(['sunny-kitten', 'sunny-kitten'])).toEqual([true, true, false]);
     expect(levelLocks(['sunny-kitten'])[2].remaining).toBe(1);
     expect(unlocked(['sunny-kitten', 'cloud-mountain'])).toEqual([true, true, true]);
     // 사진으로 만든 그림은 난이도가 없어 열리지 않는다

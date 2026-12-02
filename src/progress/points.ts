@@ -5,9 +5,11 @@ import { OUTFIT_COST, OUTFIT_UNLOCK_IDS } from '../atelier3d/outfits';
 /**
  * 색칠 포인트와 난이도 열기.
  *
- * 포인트는 따로 저장하지 않고, 완성한 작품(작품집)과 포인트로 연 것(화실 꾸밈의 unlocks)에서 그때그때 셈한다.
- * 둘 다 이미 계정에 저장·동기화되므로 기기를 바꿔도 같고, 같은 그림을 다시 완성해도 두 번 쌓이지 않는다.
- * - 얻은 포인트: 완성한 그림마다 난이도의 포인트 (초급 10, 중급 20, 고급 40). 사진으로 만든 그림은 0.
+ * 포인트는 따로 저장하지 않고, 그림을 완성해 포인트를 받은 횟수(화실 꾸밈의 earned)와
+ * 포인트로 연 것(화실 꾸밈의 unlocks)에서 그때그때 셈한다.
+ * 둘 다 이미 계정에 저장·동기화되므로 기기를 바꿔도 같다.
+ * - 얻은 포인트: 완성할 때마다 난이도의 포인트 (초급 10, 중급 20, 고급 40). 사진으로 만든 그림은 0.
+ *   같은 그림을 처음부터 다시 칠해 완성해도 또 받는다.
  * - 쓴 포인트: 연 것마다의 값 (전시관 80, 고급 붓 10, 고흐의 붓 20 — 시험용 값).
  */
 export const LEVEL_POINTS: Record<PaintingLevel, number> = { easy: 10, normal: 20, hard: 40 };
@@ -65,10 +67,28 @@ export interface PointsSummary {
   points: number;
 }
 
-/** bonus: 운영자가 넣어 준 덤 포인트 (화실 꾸밈의 bonusPoints) */
-export function summarizePoints(completed: Iterable<string>, unlocks: readonly UnlockId[] = [], bonus = 0): PointsSummary {
+/** 그림마다 포인트를 받은 횟수 */
+export type EarnedTimes = Readonly<Record<string, number>>;
+
+/**
+ * 포인트를 받은 횟수를 셈한다.
+ * 횟수가 적혀 있지 않은데 작품집에 있는 그림은 한 번으로 본다 (횟수를 적기 전에 완성한 그림).
+ * @param earned 화실 꾸밈의 earned
+ * @param completed 작품집에 있는 그림의 ID 들
+ */
+export function earnedTimes(earned: EarnedTimes | undefined, completed: Iterable<string> = []): Record<string, number> {
+  const times: Record<string, number> = { ...earned };
+  for (const id of completed) times[id] = Math.max(1, times[id] ?? 0);
+  return times;
+}
+
+/**
+ * @param times 그림마다 포인트를 받은 횟수 (earnedTimes 로 셈한 것)
+ * @param bonus 운영자가 넣어 준 덤 포인트 (화실 꾸밈의 bonusPoints)
+ */
+export function summarizePoints(times: EarnedTimes, unlocks: readonly UnlockId[] = [], bonus = 0): PointsSummary {
   let earned = Math.max(0, bonus);
-  for (const id of new Set(completed)) earned += pointsFor(id);
+  for (const [id, count] of Object.entries(times)) earned += pointsFor(id) * Math.max(0, Math.floor(count));
   const spent = unlocks.reduce((sum, id) => sum + (UNLOCK_COST[id] ?? 0), 0);
   return { earned, spent, points: Math.max(0, earned - spent) };
 }

@@ -210,6 +210,12 @@ export interface AtelierDecor {
    */
   bonusPoints?: number;
   /**
+   * 그림마다 색칠 포인트를 받은 횟수. 같은 그림을 처음부터 다시 칠해 완성하면 또 한 번 쌓인다.
+   * 작품집은 그림마다 한 장만 남으므로 횟수를 여기에 적어 둔다 (progress/points.ts).
+   * 적혀 있지 않은 그림은 작품집에 있으면 한 번으로 본다 (이 기록을 두기 전에 완성한 그림).
+   */
+  earned?: Record<string, number>;
+  /**
    * 옮긴 물건의 바닥 위 자리. 옮기지 않은 물건은 적지 않는다 (처음 자리에 있다).
    * 가구 추가로 늘린 복사본은 "crate--k3f9a" 처럼 종류 뒤에 이름표를 붙인 열쇠로 적는다.
    */
@@ -714,6 +720,32 @@ export type UnlockId = BaseUnlockId | OutfitUnlockId;
 export const UNLOCK_IDS: readonly UnlockId[] = [...BASE_UNLOCK_IDS, ...OUTFIT_UNLOCK_IDS];
 
 /** 덤 포인트: 0 이상의 정수만 (너무 큰 값은 자른다) */
+/** 포인트를 받은 횟수를 적어 둘 그림 수 (끝없이 늘지 않게) */
+export const MAX_EARNED_IDS = 200;
+/** 한 그림에서 받을 수 있는 횟수 */
+export const MAX_EARNED_TIMES = 9999;
+
+/** 그림마다 포인트를 받은 횟수 */
+export function parseEarned(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (typeof raw !== 'object' || raw === null) return out;
+  for (const [id, value] of Object.entries(raw)) {
+    if (Object.keys(out).length >= MAX_EARNED_IDS) break;
+    if (!PAINTING_ID.test(id)) continue;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 1) continue;
+    out[id] = Math.min(MAX_EARNED_TIMES, Math.floor(value));
+  }
+  return out;
+}
+
+/** 그림을 완성해 포인트를 받았다고 적는다 (한 번 더 쌓는다) */
+export function addEarned(decor: AtelierDecor, paintingId: string): AtelierDecor {
+  const earned = { ...decor.earned };
+  if (!PAINTING_ID.test(paintingId) || (!(paintingId in earned) && Object.keys(earned).length >= MAX_EARNED_IDS)) return decor;
+  earned[paintingId] = Math.min(MAX_EARNED_TIMES, (earned[paintingId] ?? 0) + 1);
+  return { ...decor, earned };
+}
+
 export function parseBonus(raw: unknown): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return 0;
   return Math.min(1_000_000, Math.floor(raw));
@@ -786,6 +818,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
           outfit?: unknown;
           exhibitSmall?: unknown;
           bonusPoints?: unknown;
+          earned?: unknown;
         })
       : {};
   const saved = source.pictures ?? {};
@@ -821,6 +854,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
     ...(Object.keys(parseOutfit(source.outfit)).length ? { outfit: parseOutfit(source.outfit) } : {}),
     ...(source.exhibitSmall === true ? { exhibitSmall: true as const } : {}),
     ...(parseBonus(source.bonusPoints) ? { bonusPoints: parseBonus(source.bonusPoints) } : {}),
+    ...(Object.keys(parseEarned(source.earned)).length ? { earned: parseEarned(source.earned) } : {}),
   };
 }
 

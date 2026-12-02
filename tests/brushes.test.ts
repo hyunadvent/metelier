@@ -22,7 +22,7 @@ describe('붓', () => {
   });
 
   it('붓을 사면 포인트를 쓴다', () => {
-    const done = ['sunny-kitten', 'cloud-mountain', 'cypress-wheat'];
+    const done = { 'sunny-kitten': 1, 'cloud-mountain': 1, 'cypress-wheat': 1 };
     expect(summarizePoints(done, ['brush-good']).spent).toBe(10);
     // 고흐의 붓은 200
     expect(summarizePoints(done, ['brush-good', 'brush-gogh']).spent).toBe(210);

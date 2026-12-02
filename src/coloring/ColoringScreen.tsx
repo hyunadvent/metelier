@@ -5,8 +5,8 @@ import { Brush, type BrushHandle } from './Brush';
 import { StardustOverlay } from './StardustOverlay';
 import { PaintingPicker } from '../photo/PaintingPicker';
 import { BUILTIN_PAINTINGS } from './builtinPaintings';
-import { loadDecor } from '../atelier3d/decor';
-import { listStoredPaintings, loadGalleryItem, type StoredPaintingSummary } from '../storage/db';
+import { addEarned, loadDecor, saveDecor } from '../atelier3d/decor';
+import { listStoredPaintings, type StoredPaintingSummary } from '../storage/db';
 import { pointsFor } from '../progress/points';
 
 /** 칸을 이만큼 칠하면 그림을 완성한 것으로 친다 (남은 칸은 저절로 채운다) */
@@ -305,12 +305,13 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
       setIsComplete(true);
       sound.complete();
       setDialog('complete');
-      // 처음 완성한 그림이면 색칠 포인트를 얻는다 (작품집에 저장하기 전에 처음인지 본다)
+      // 완성할 때마다 색칠 포인트를 얻는다 (같은 그림을 다시 칠해 완성해도 또 받는다).
+      // 작품집은 그림마다 한 장만 남으므로, 받은 횟수는 화실 꾸밈에 적어 둔다 (계정에 동기화된다).
       const id = paintingId;
-      void loadGalleryItem(id)
-        .then((item) => setEarned(item ? 0 : pointsFor(id)))
-        .catch(() => setEarned(0))
-        .finally(() => void saveNow());
+      const points = pointsFor(id);
+      if (points > 0) saveDecor(addEarned(loadDecor(), id));
+      setEarned(points);
+      void saveNow();
     }
   }, [progress, view, saveNow, paintingId]);
 

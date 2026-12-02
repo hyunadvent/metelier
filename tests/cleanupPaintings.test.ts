@@ -61,3 +61,19 @@ describe('꾸밈에서 없어진 그림 빼기', () => {
     expect(next?.props).toEqual({ crate: { x: 1, z: 2 } });
   });
 });
+
+describe('없어진 그림의 포인트 기록', () => {
+  it('없어진 그림에서 받은 횟수도 뺀다 (완성작을 지우면 그 포인트도 없어지므로)', () => {
+    const decor = { ...normalizeDecor(null), earned: { 'sunny-kitten': 2, swallows: 3 } };
+    expect(decorWithoutRemoved(decor, known)?.earned).toEqual({ 'sunny-kitten': 2 });
+  });
+
+  it('남은 그림의 횟수뿐이면 건드리지 않는다', () => {
+    expect(decorWithoutRemoved({ ...normalizeDecor(null), earned: { 'sunny-kitten': 2 } }, known)).toBeNull();
+  });
+
+  it('모두 없어졌으면 기록을 비운다', () => {
+    const next = decorWithoutRemoved({ ...normalizeDecor(null), earned: { swallows: 3 } }, known);
+    expect(next?.earned).toBeUndefined();
+  });
+});

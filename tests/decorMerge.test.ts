@@ -155,3 +155,17 @@ describe('덤 포인트 합치기', () => {
     expect(mergeDecor(server, local, 'a', 600).decor.bonusPoints).toBe(300);
   });
 });
+
+describe('포인트를 받은 횟수 합치기', () => {
+  it('그림마다 많이 센 쪽을 따른다 (기기마다 따로 완성했을 때)', () => {
+    const server: StampedDecor = { decor: { ...DEFAULT_DECOR, earned: { 'sunny-kitten': 3, 'cloud-mountain': 1 } }, stamps: EMPTY_STAMPS };
+    const local = device({ ...DEFAULT_DECOR, earned: { 'sunny-kitten': 1, 'cypress-wheat': 2 } }, 500);
+    const merged = { 'sunny-kitten': 3, 'cloud-mountain': 1, 'cypress-wheat': 2 };
+    expect(mergeDecor(local, server, 'a', 600).decor.earned).toEqual(merged);
+    expect(mergeDecor(server, local, 'a', 600).decor.earned).toEqual(merged);
+  });
+
+  it('한 번도 받지 않았으면 적지 않는다', () => {
+    expect(mergeDecor(device(DEFAULT_DECOR, 500), device(DEFAULT_DECOR, 400), 'a', 600).decor.earned).toBeUndefined();
+  });
+});

@@ -59,8 +59,13 @@ export function decorWithoutRemoved(decor: AtelierDecor, known: ReadonlySet<stri
       changed = true;
     }
   }
+  // 포인트를 받은 횟수도 지운다 (완성작을 지우면 그 포인트도 없어지므로 함께 맞춘다)
+  const earned = Object.fromEntries(Object.entries(decor.earned ?? {}).filter(([id]) => paintingExists(id, known)));
+  if (Object.keys(earned).length !== Object.keys(decor.earned ?? {}).length) changed = true;
   if (!changed) return null;
   const next: AtelierDecor = { ...decor, pictures, wall };
+  if (Object.keys(earned).length > 0) next.earned = earned;
+  else delete next.earned;
   if (exhibit && exhibit.length > 0) next.exhibit = exhibit;
   else delete next.exhibit;
   return next;
