@@ -16,16 +16,16 @@ import { PaletteDialog } from './PaletteDialog';
 import { PhotoDialog } from '../photo/PhotoDialog';
 import { listStoredPaintings, type StoredPaintingSummary } from '../storage/db';
 import { BUILTIN_PAINTINGS } from '../coloring/builtinPaintings';
-import { ConfirmDialog } from '../coloring/dialogs';
+import { ConfirmDialog, NoticeDialog } from '../coloring/dialogs';
 import { AtelierMenu } from './AtelierMenu';
 import { ScreenshotDialog } from './ScreenshotDialog';
 import { BrushShopDialog } from './BrushShopDialog';
 import { SkinDialog } from './SkinDialog';
 import { OutfitDialog } from './OutfitDialog';
 import { outfitUnlockId, type Outfit } from './outfits';
-import { expandExhibitSpot } from './exhibitWall';
+import { expandExhibitSpot, shrinkExhibitProps } from './exhibitWall';
 import { FLOORS, WALLPAPERS, type FloorId, type WallpaperId } from './skins';
-import type { UnlockId } from './decor';
+import { exhibitExpandedOf, type UnlockId } from './decor';
 import { BRUSHES, type BrushId } from '../coloring/brushes';
 import { useCompleted } from '../progress/useCompleted';
 import { summarizePoints, UNLOCK_COST } from '../progress/points';
@@ -140,17 +140,42 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
   };
   /** 전시관을 넓힐지 묻는 중 */
   const [askExpand, setAskExpand] = useState(false);
-  /** 전시관 확장: 벽마다 2배로 넓히고, 걸린 그림은 같은 벽의 같은 상대 위치로 옮겨 그대로 둔다 */
+  /** 확장을 샀는가, 지금 넓혀져 있는가 */
+  const expandOwned = decor.unlocks?.includes('exhibit-expand') ?? false;
+  const exhibitExpanded = exhibitExpandedOf(decor);
+  /** 줄이려 했는데 그림이 겹쳐서 줄이지 못했다 */
+  const [shrinkBlocked, setShrinkBlocked] = useState(false);
+  /** 전시관 확장: 벽마다 2배로 넓히고, 걸린 그림은 같은 벽의 같은 상대 위치로 옮겨 그대로 둔다 (이미 샀으면 포인트 없이) */
   const expandExhibit = () => {
     setAskExpand(false);
-    if (!buyUnlock('exhibit-expand', '전시관 확장', '🏛️ 전시관이 두 배로 넓어졌어요!')) return;
+    if (expandOwned) setToast('🏛️ 전시관을 다시 넓혔어요');
+    else if (!buyUnlock('exhibit-expand', '전시관 확장', '🏛️ 전시관이 두 배로 넓어졌어요!')) return;
     setDecor((previous) => {
       const next = { ...previous };
+      delete next.exhibitSmall;
       if (previous.exhibit) next.exhibit = previous.exhibit.map((pic) => ({ ...pic, z: expandExhibitSpot(pic.z) }));
       saveDecor(next);
       viewRef.current?.applyDecor(next);
       return next;
     });
+  };
+  /** 전시관 축소: 처음 크기로 되돌린다. 그림은 같은 벽의 같은 상대 위치로(겹치면 빈자리로) 옮기고, 다 걸 수 없으면 떼어 달라고 한다 */
+  const shrinkExhibit = () => {
+    const plan = viewRef.current?.planExhibitShrink();
+    if (!plan) {
+      setShrinkBlocked(true);
+      return;
+    }
+    setDecor((previous) => {
+      const next = { ...previous, exhibitSmall: true as const };
+      if (previous.exhibit) next.exhibit = plan;
+      const props = shrinkExhibitProps(previous.props);
+      if (props) next.props = props;
+      saveDecor(next);
+      viewRef.current?.applyDecor(next);
+      return next;
+    });
+    setToast('↙️ 전시관을 처음 크기로 줄였어요. 그림 자리도 맞춰 두었어요');
   };
   /** 벽지·바닥 변경 창 */
   const [skinOpen, setSkinOpen] = useState<'wallpaper' | 'floor' | null>(null);
@@ -487,7 +512,8 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
           onBrushShop={() => setBrushShopOpen(true)}
           onWallpaper={area === 'atelier' ? () => setSkinOpen('wallpaper') : undefined}
           onFloor={area === 'atelier' ? () => setSkinOpen('floor') : undefined}
-          onExpandExhibit={area === 'exhibit' && !(decor.unlocks ?? []).includes('exhibit-expand') ? () => setAskExpand(true) : undefined}
+          onExpandExhibit={area === 'exhibit' ? () => (exhibitExpanded ? shrinkExhibit() : expandOwned ? expandExhibit() : setAskExpand(true)) : undefined}
+          exhibitSize={exhibitExpanded ? 'shrink' : 'expand'}
         />
       </header>
       {outfitOpen && (
@@ -503,10 +529,18 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
       {askExpand && (
         <ConfirmDialog
           title="전시관을 넓힐까요?"
-          text={`색칠 포인트 ${UNLOCK_COST['exhibit-expand']}점으로 전시관의 벽을 모두 두 배로 넓혀요. 걸어 둔 그림과 조각은 그대로예요. (지금 ${points}점)`}
+          text={`색칠 포인트 ${UNLOCK_COST['exhibit-expand']}점으로 전시관의 벽을 모두 두 배로 넓혀요. 걸어 둔 그림과 조각은 그대로예요. 넓힌 뒤에는 메뉴에서 언제든 줄이고 다시 넓힐 수 있어요. (지금 ${points}점)`}
           confirmLabel={`${UNLOCK_COST['exhibit-expand']}점으로 넓히기`}
           onClose={() => setAskExpand(false)}
           onConfirm={expandExhibit}
+        />
+      )}
+      {shrinkBlocked && (
+        <NoticeDialog
+          title="그림이 겹쳐요"
+          text="걸어 둔 그림이 많아서 전시관을 줄이면 그림끼리 겹쳐요. 그림을 몇 점 떼어 낸 뒤 다시 줄여 주세요."
+          closeLabel="알겠어요"
+          onClose={() => setShrinkBlocked(false)}
         />
       )}
       {skinOpen && (

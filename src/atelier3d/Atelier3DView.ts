@@ -27,6 +27,7 @@ import {
   propPlace,
   wallPictureSize,
   clampScale,
+  exhibitExpandedOf,
   type PropId,
   type PropKind,
   type PropPlace,
@@ -40,7 +41,7 @@ import {
 import { WallImageCache } from './wallImages';
 import { buildExhibition, type ExhibitionRoom } from './exhibition';
 import type { Outfit } from './outfits';
-import { exhibitPictureSize, findExhibitSpot, isExhibitExpanded, setExhibitExpanded as setExhibitSize } from './exhibitWall';
+import { exhibitPictureSize, findExhibitSpot, isExhibitExpanded, setExhibitExpanded as setExhibitSize, shrinkExhibitLayout, shrinkExhibitSpot } from './exhibitWall';
 import { Stardust } from './Stardust';
 import { grantPaintBuff, paintBuffLeft, teaBuffReached } from '../app/paintBuff';
 import { loadEaselPicture } from './easelPicture';
@@ -429,7 +430,7 @@ export class Atelier3DView {
     this.wallpaperShown = decor.wallpaper ?? 'plaster';
     this.floorShown = decor.floor ?? 'wood';
     // 전시관을 넓혔으면 넓힌 크기로 짓는다
-    setExhibitSize(decor.unlocks?.includes('exhibit-expand') ?? false);
+    setExhibitSize(exhibitExpandedOf(decor));
     this.exhibition = buildExhibition();
     this.exhibition.group.visible = false;
     // 전시관 가구는 화실의 가구 꾸러미(고르기·옮기기·돌리기)를 함께 쓰되, 전시관 묶음에 붙여 전시관에서만 보인다.
@@ -597,7 +598,7 @@ export class Atelier3DView {
     for (const slot of Object.keys(decor.plants) as PlantSlot[]) this.room.setPlant(slot, decor.plants[slot]);
     this.shadowDirty = true;
     this.atelierWall = decor.wall;
-    this.setExhibitExpanded(decor.unlocks?.includes('exhibit-expand') ?? false);
+    this.setExhibitExpanded(exhibitExpandedOf(decor));
     this.exhibitWall = decor.exhibit ?? [];
     this.room.setExhibitOpen(decor.unlocks?.includes('exhibition') ?? false);
     this.setSkins(decor);
@@ -740,6 +741,22 @@ export class Atelier3DView {
       this.placeCamera(1);
     }
     this.shadowDirty = true;
+  }
+
+  /**
+   * 넓힌 전시관을 처음 크기로 줄이면 걸린 그림이 놓일 자리. 겹치지 않게 다 걸 수 없으면 null.
+   * (방은 바꾸지 않는다: 부르는 쪽이 이 자리를 꾸밈에 적고 applyDecor 로 다시 짓는다)
+   */
+  planExhibitShrink(): WallPicture[] | null {
+    const list = this.exhibitWall;
+    const rects = list.map((p) => {
+      const r = this.exhibition.wallPictureRect(p.id);
+      // 아직 그림을 불러오지 못했으면 보통 크기의 정사각형으로 셈한다
+      return r ?? { z: p.z, y: p.y, ...exhibitPictureSize(1, p.size, p.scale) };
+    });
+    const spots = shrinkExhibitLayout(rects);
+    if (!spots) return null;
+    return list.map((p, i) => ({ ...p, z: spots[i]?.z ?? shrinkExhibitSpot(p.z), y: spots[i]?.y ?? p.y }));
   }
 
   /** 전시관을 열었는지 화실의 문에 보여 준다 */

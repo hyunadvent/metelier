@@ -1,4 +1,4 @@
-import { setExhibitPropFloor, wallPictureSize, type WallPictureSizeKind } from './decor';
+import { clampProp, isExhibitProp, propKind, setExhibitPropFloor, wallPictureSize, type PropPlace, type WallPictureSizeKind } from './decor';
 
 /**
  * 전시관의 벽 자리.
@@ -76,6 +76,65 @@ export function expandExhibitSpot(s: number): number {
   const wall = Math.min(3, Math.max(0, Math.floor(s / base)));
   const u = s - wall * base;
   return wall * base * 2 + u * 2;
+}
+
+/** expandExhibitSpot 의 반대: 넓힌 전시관의 자리를 처음 크기의 같은 벽, 같은 상대 위치로 */
+export function shrinkExhibitSpot(s: number): number {
+  const big = EXHIBIT_BASE_HALF_W * 4;
+  const wall = Math.min(3, Math.max(0, Math.floor(s / big)));
+  const u = s - wall * big;
+  return wall * (big / 2) + u / 2;
+}
+
+/** 잠깐 다른 크기로 셈한다 (방은 다시 짓지 않는다) */
+function withExhibitSize<T>(expanded: boolean, run: () => T): T {
+  const was = isExhibitExpanded();
+  setExhibitExpanded(expanded);
+  try {
+    return run();
+  } finally {
+    setExhibitExpanded(was);
+  }
+}
+
+/**
+ * 넓힌 전시관을 처음 크기로 줄일 때 걸린 그림의 새 자리 (rects 와 같은 순서).
+ * 같은 벽의 같은 상대 위치를 먼저 보고, 겹치면 가까운 빈자리(다른 벽 포함)로 옮긴다.
+ * 그림이 너무 많거나 커서 겹치지 않게 다 걸 수 없으면 null.
+ */
+export function shrinkExhibitLayout(rects: readonly ExhibitRect[]): { z: number; y: number }[] | null {
+  return withExhibitSize(false, () => {
+    const placed: ExhibitRect[] = [];
+    const out: ({ z: number; y: number } | null)[] = rects.map(() => null);
+    // 큰 그림부터 자리를 잡는다 (작은 그림이 빈틈에 들어가기 쉽다)
+    const order = rects.map((_, i) => i).sort((a, b) => rects[b].w * rects[b].h - rects[a].w * rects[a].h);
+    for (const i of order) {
+      const r = rects[i];
+      const spot = findExhibitSpot(placed, r.w, r.h, { z: shrinkExhibitSpot(r.z), y: r.y });
+      if (!exhibitSpotFree(placed, spot.z, spot.y, r.w, r.h)) return null;
+      placed.push({ z: spot.z, y: spot.y, w: r.w, h: r.h });
+      out[i] = spot;
+    }
+    return out as { z: number; y: number }[];
+  });
+}
+
+/** 넓힌 전시관을 줄일 때 전시관 가구를 작은 바닥 안으로 들인다 (다른 가구는 그대로) */
+export function shrinkExhibitProps(props: Partial<Record<string, PropPlace>> | undefined): Partial<Record<string, PropPlace>> | undefined {
+  if (!props) return props;
+  return withExhibitSize(false, () => {
+    const out: Partial<Record<string, PropPlace>> = {};
+    for (const [key, place] of Object.entries(props)) {
+      const kind = propKind(key);
+      if (!place || !kind || !isExhibitProp(kind) || place.gone || place.on) {
+        out[key] = place;
+        continue;
+      }
+      const fit = clampProp(kind, place.x, place.z, place.r ?? 0);
+      out[key] = { ...place, x: fit.x, z: fit.z };
+    }
+    return out;
+  });
 }
 
 /** 전시관 그림은 화실 그림 벽보다 크게 건다 */
@@ -158,16 +217,30 @@ export interface ExhibitRect {
   h: number;
 }
 
+const SPOT_GAP = 0.25;
+
+function overlapsAny(existing: readonly ExhibitRect[], z: number, y: number, w: number, h: number): boolean {
+  return existing.some(
+    (r) =>
+      wallOf(r.z) === wallOf(z) &&
+      Math.abs(r.z - z) < (r.w + w) / 2 + EXHIBIT_BORDER + SPOT_GAP &&
+      Math.abs(r.y - y) < (r.h + h) / 2 + EXHIBIT_BORDER + SPOT_GAP,
+  );
+}
+
+/** 그 자리에 액자가 벽(모서리·문) 안에 들어가고 다른 액자와 겹치지 않는가 */
+export function exhibitSpotFree(existing: readonly ExhibitRect[], z: number, y: number, w: number, h: number): boolean {
+  const range = exhibitWallRange(z);
+  const hw = (w + EXHIBIT_BORDER) / 2;
+  const hh = (h + EXHIBIT_BORDER) / 2;
+  const e = 1e-6;
+  if (z - hw < range.minZ - e || z + hw > range.maxZ + e || y - hh < range.minY - e || y + hh > range.maxY + e) return false;
+  return !overlapsAny(existing, z, y, w, h);
+}
+
 /** 다른 액자와 겹치지 않는 자리 가운데 prefer 에 가장 가까운 곳. 같은 벽을 먼저, 없으면 다른 벽에서 찾는다. */
 export function findExhibitSpot(existing: ExhibitRect[], w: number, h: number, prefer: { z: number; y: number }): { z: number; y: number } {
-  const gap = 0.25;
-  const overlaps = (z: number, y: number) =>
-    existing.some(
-      (r) =>
-        wallOf(r.z) === wallOf(z) &&
-        Math.abs(r.z - z) < (r.w + w) / 2 + EXHIBIT_BORDER + gap &&
-        Math.abs(r.y - y) < (r.h + h) / 2 + EXHIBIT_BORDER + gap,
-    );
+  const overlaps = (z: number, y: number) => overlapsAny(existing, z, y, w, h);
   const start = clampOnExhibitWall(prefer.z, prefer.y, w, h);
   if (!overlaps(start.z, start.y)) return start;
   const home = wallOf(start.z);

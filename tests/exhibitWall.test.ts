@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resizeRange } from '../src/atelier3d/decor';
-import { clampOnExhibitWall, EXHIBIT, EXHIBIT_BORDER, exhibitWallPoint, exhibitWallRange, expandExhibitSpot, setExhibitExpanded, exhibitPerimeter, exhibitWallPointOfRay, findExhibitSpot, wallOf } from '../src/atelier3d/exhibitWall';
+import { clampOnExhibitWall, EXHIBIT, EXHIBIT_BORDER, exhibitWallPoint, exhibitWallRange, expandExhibitSpot, setExhibitExpanded, exhibitPerimeter, exhibitWallPointOfRay, findExhibitSpot, wallOf, shrinkExhibitSpot, shrinkExhibitLayout, exhibitSpotFree, isExhibitExpanded } from '../src/atelier3d/exhibitWall';
 
 describe('전시관 벽 자리', () => {
   it('네 벽을 한 줄로 펼친 자리를 방 안의 점으로 바꾼다', () => {
@@ -73,5 +73,33 @@ describe('전시관 벽 자리', () => {
       setExhibitExpanded(false);
     }
     expect(exhibitPerimeter()).toBe(32);
+  });
+});
+
+describe('전시관 축소', () => {
+  it('넓힌 자리를 처음 크기의 같은 벽, 같은 상대 위치로 되돌린다', () => {
+    for (const s of [1, 7.5, 12.3, 20, 30.7]) expect(shrinkExhibitSpot(expandExhibitSpot(s))).toBeCloseTo(s);
+  });
+
+  it('겹치지 않으면 그림을 작은 벽에 다시 놓고, 크기는 그대로 둔다', () => {
+    setExhibitExpanded(true);
+    const rects = [
+      { z: 4, y: 1.6, w: 1.2, h: 1 },
+      { z: 12, y: 1.6, w: 1.2, h: 1 },
+      { z: 20, y: 1.6, w: 1.2, h: 1 },
+    ];
+    const spots = shrinkExhibitLayout(rects);
+    expect(isExhibitExpanded()).toBe(true);
+    expect(spots).not.toBeNull();
+    setExhibitExpanded(false);
+    const placed = spots!.map((p, i) => ({ ...p, w: rects[i].w, h: rects[i].h }));
+    placed.forEach((r, i) => expect(exhibitSpotFree(placed.filter((_, k) => k !== i), r.z, r.y, r.w, r.h)).toBe(true));
+  });
+
+  it('그림이 너무 많으면 줄이지 못한다', () => {
+    setExhibitExpanded(true);
+    const rects = Array.from({ length: 24 }, (_, i) => ({ z: 0.8 + i * 2.6, y: 1.8, w: 1.8, h: 1.9 }));
+    expect(shrinkExhibitLayout(rects)).toBeNull();
+    setExhibitExpanded(false);
   });
 });

@@ -202,6 +202,8 @@ export interface AtelierDecor {
   floor?: FloorId;
   /** 캐릭터 의상 (outfits.ts). 없으면 기본 원피스만 */
   outfit?: Outfit;
+  /** 전시관 확장을 산 뒤 다시 처음 크기로 줄여 두었다 (메뉴의 축소/확장으로 바꾼다) */
+  exhibitSmall?: true;
   /**
    * 옮긴 물건의 바닥 위 자리. 옮기지 않은 물건은 적지 않는다 (처음 자리에 있다).
    * 가구 추가로 늘린 복사본은 "crate--k3f9a" 처럼 종류 뒤에 이름표를 붙인 열쇠로 적는다.
@@ -706,6 +708,11 @@ export type BaseUnlockId = (typeof BASE_UNLOCK_IDS)[number];
 export type UnlockId = BaseUnlockId | OutfitUnlockId;
 export const UNLOCK_IDS: readonly UnlockId[] = [...BASE_UNLOCK_IDS, ...OUTFIT_UNLOCK_IDS];
 
+/** 전시관이 지금 넓혀져 있는가: 확장을 샀고, 다시 줄여 두지 않았다 */
+export function exhibitExpandedOf(decor: Pick<AtelierDecor, 'unlocks' | 'exhibitSmall'>): boolean {
+  return (decor.unlocks?.includes('exhibit-expand') ?? false) && !decor.exhibitSmall;
+}
+
 function parseUnlocks(raw: unknown): UnlockId[] {
   if (!Array.isArray(raw)) return [];
   return UNLOCK_IDS.filter((id) => raw.includes(id));
@@ -766,6 +773,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
           wallpaper?: unknown;
           floor?: unknown;
           outfit?: unknown;
+          exhibitSmall?: unknown;
         })
       : {};
   const saved = source.pictures ?? {};
@@ -799,6 +807,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
     ...(isWallpaperId(source.wallpaper) && source.wallpaper !== 'plaster' ? { wallpaper: source.wallpaper } : {}),
     ...(isFloorId(source.floor) && source.floor !== 'wood' ? { floor: source.floor } : {}),
     ...(Object.keys(parseOutfit(source.outfit)).length ? { outfit: parseOutfit(source.outfit) } : {}),
+    ...(source.exhibitSmall === true ? { exhibitSmall: true as const } : {}),
   };
 }
 

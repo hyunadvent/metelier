@@ -85,7 +85,8 @@ export function buildExhibition(): ExhibitionRoom {
   /** 벽마다 시작하는 자리와, 벽 위 조명의 자리 (넓힌 전시관은 조명이 4개) */
   const L = EXHIBIT_WALL_LENGTH;
   const wallStarts = [0, L, L * 2, L * 3];
-  const spotOffsets = halfW > 4 ? [L * 0.125, L * 0.375, L * 0.625, L * 0.875] : [1.45, 4, 6.55];
+  // 처음 크기는 벽마다 셋, 넓히면 벽마다 다섯 (고르게)
+  const spotOffsets = halfW > 4 ? [0.1, 0.3, 0.5, 0.7, 0.9].map((t) => L * t) : [1.45, 4, 6.55];
   const depth = z1 - z0;
   const midZ = (z0 + z1) / 2;
 
@@ -166,7 +167,7 @@ export function buildExhibition(): ExhibitionRoom {
     const len = Math.hypot(rx1 - rx0, rz1 - rz0) - 1.2;
     const rail = box(a.nx !== 0 ? 0.05 : len, 0.04, a.nx !== 0 ? len : 0.05, trackMat, (rx0 + rx1) / 2, height - 0.04, (rz0 + rz1) / 2);
     rail.castShadow = false;
-    // 벽마다 세 개: 양 끝 가까이와 가운데 (문 벽의 가운데 조명은 문 위를 비춘다)
+    // 벽마다 셋(넓히면 다섯): 양 끝 가까이와 가운데 (문 벽의 가운데 조명은 문 위를 비춘다)
     const spots = spotOffsets;
     for (const u of spots) {
       const w = exhibitWallPoint(s0 + u);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_BODY, OUTFIT_ITEMS, OUTFIT_SLOTS, OUTFIT_UNLOCK_IDS, outfitUnlockId, ownsOutfit, parseOutfit, wornItem } from '../src/atelier3d/outfits';
-import { normalizeDecor } from '../src/atelier3d/decor';
+import { exhibitExpandedOf, normalizeDecor } from '../src/atelier3d/decor';
 import { summarizePoints, UNLOCK_COST } from '../src/progress/points';
 
 describe('캐릭터 의상', () => {
@@ -35,5 +35,14 @@ describe('의상 값', () => {
     const decor = normalizeDecor({ version: 1, unlocks: ['outfit-ribbon', 'outfit-nope', 'brush-good'] });
     expect(decor.unlocks).toEqual(['brush-good', 'outfit-ribbon']);
     expect(summarizePoints([], decor.unlocks).spent).toBe(20);
+  });
+});
+
+describe('전시관 크기', () => {
+  it('확장을 샀어도 줄여 두면 처음 크기', () => {
+    expect(exhibitExpandedOf({ unlocks: ['exhibit-expand'] })).toBe(true);
+    expect(exhibitExpandedOf(normalizeDecor({ version: 1, unlocks: ['exhibit-expand'], exhibitSmall: true }))).toBe(false);
+    expect(exhibitExpandedOf({})).toBe(false);
+    expect(UNLOCK_COST['exhibit-expand']).toBe(100);
   });
 });
