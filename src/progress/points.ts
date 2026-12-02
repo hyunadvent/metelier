@@ -17,15 +17,15 @@ export const UNLOCK_COST: Record<UnlockId, number> = {
   // 시험용 값
   'brush-good': 10,
   'brush-gogh': 20,
-  // 벽지와 바닥: 하나에 10
-  'wall-stripe': 10,
-  'wall-floral': 10,
-  'wall-dots': 10,
-  'wall-gingham': 10,
-  'floor-chevron': 10,
+  // 벽지와 바닥 색: 하나에 10
+  'wall-blush': 10,
+  'wall-mint': 10,
+  'wall-sky': 10,
+  'wall-lavender': 10,
+  'floor-whitewash': 10,
+  'floor-honey': 10,
+  'floor-gray': 10,
   'floor-walnut': 10,
-  'floor-checker': 10,
-  'floor-marble': 10,
 };
 
 /** 다음 난이도를 열려면 앞 난이도의 그림을 이만큼 완성해야 한다 */

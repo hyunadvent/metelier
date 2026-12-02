@@ -79,11 +79,11 @@ export function woodFloorTexture(
 }
 
 /** 벽: 크림색 바탕에 은은한 얼룩 */
-export function plasterTexture(repeatX: number, repeatY: number): THREE.CanvasTexture {
+export function plasterTexture(repeatX: number, repeatY: number, base = '#fdf1df'): THREE.CanvasTexture {
   const size = 512;
   const [canvas, ctx] = makeCanvas(size, size);
   const random = seededRandom(21);
-  ctx.fillStyle = '#fdf1df';
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, size, size);
   for (let k = 0; k < 90; k++) {
     const x = random() * size;

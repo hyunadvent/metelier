@@ -13,15 +13,15 @@ const device = (next: AtelierDecor, now: number, from: StampedDecor = { decor: D
 
 describe('꾸밈 합치기', () => {
   it('벽지와 바닥은 나중에 바꾼 쪽을 따르고, 처음 것은 저장하지 않는다', () => {
-    const a = device({ ...DEFAULT_DECOR, wallpaper: 'wall-stripe' }, 100);
-    const b = device({ ...DEFAULT_DECOR, floor: 'floor-marble' }, 200);
+    const a = device({ ...DEFAULT_DECOR, wallpaper: 'wall-blush' }, 100);
+    const b = device({ ...DEFAULT_DECOR, floor: 'floor-honey' }, 200);
     const merged = mergeDecor(a, b, 'a', 300).decor;
-    expect(merged.wallpaper).toBe('wall-stripe');
-    expect(merged.floor).toBe('floor-marble');
-    const later = device({ ...DEFAULT_DECOR, wallpaper: 'wall-dots' }, 400, a);
-    expect(mergeDecor(a, later, 'a', 500).decor.wallpaper).toBe('wall-dots');
+    expect(merged.wallpaper).toBe('wall-blush');
+    expect(merged.floor).toBe('floor-honey');
+    const later = device({ ...DEFAULT_DECOR, wallpaper: 'wall-sky' }, 400, a);
+    expect(mergeDecor(a, later, 'a', 500).decor.wallpaper).toBe('wall-sky');
     expect(normalizeDecor({ wallpaper: 'plaster', floor: 'nope' }).wallpaper).toBeUndefined();
-    expect(normalizeDecor({ wallpaper: 'wall-floral', floor: 'floor-chevron' })).toMatchObject({ wallpaper: 'wall-floral', floor: 'floor-chevron' });
+    expect(normalizeDecor({ wallpaper: 'wall-mint', floor: 'floor-gray' })).toMatchObject({ wallpaper: 'wall-mint', floor: 'floor-gray' });
   });
 
   it('전시관 그림도 그림마다 합치고, 같은 작품은 화실 벽과 전시관에 한 번만 건다', () => {

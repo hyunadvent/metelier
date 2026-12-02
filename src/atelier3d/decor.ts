@@ -675,16 +675,16 @@ export const UNLOCK_IDS = [
   'exhibition',
   'brush-good',
   'brush-gogh',
-  // 벽지 (skins.ts)
-  'wall-stripe',
-  'wall-floral',
-  'wall-dots',
-  'wall-gingham',
-  // 바닥 (skins.ts)
-  'floor-chevron',
+  // 벽지 색 (skins.ts)
+  'wall-blush',
+  'wall-mint',
+  'wall-sky',
+  'wall-lavender',
+  // 바닥 색 (skins.ts)
+  'floor-whitewash',
+  'floor-honey',
+  'floor-gray',
   'floor-walnut',
-  'floor-checker',
-  'floor-marble',
 ] as const;
 export type UnlockId = (typeof UNLOCK_IDS)[number];
 

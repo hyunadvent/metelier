@@ -26,7 +26,7 @@ import {
   type WallPicture,
 } from './decor';
 import type { WallImage } from './wallImages';
-import type { FloorId, WallpaperId } from './skins';
+import { WALLPAPERS, type FloorId, type WallpaperId } from './skins';
 import { FLOOR_TILE, floorTexture, WALLPAPER_TILE, wallpaperTexture } from './skinTextures';
 import type { Box3D, Ground, WalkArea } from './movement';
 import { curtainGeometry, lathe, roundedBox, smoothProfile } from './shapes';
@@ -359,14 +359,17 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   const floor = add(new THREE.BoxGeometry(halfW * 2, 0.2, depth), floorMat);
   floor.position.set(0, -0.1, midZ);
   floor.castShadow = false;
-  at(add(new THREE.BoxGeometry(halfW * 2 + 0.4, 0.2, depth + 0.4), mat(CREAM)), 0, height + 0.1, midZ);
+  // 천장: 벽지를 바꾸면 같은 색 계열로 바뀐다 (다른 크림색 물건과 재질을 함께 쓰지 않는다)
+  const ceilingMat = keep(new THREE.MeshStandardMaterial({ color: CREAM, roughness: 0.82 }));
+  at(add(new THREE.BoxGeometry(halfW * 2 + 0.4, 0.2, depth + 0.4), ceilingMat), 0, height + 0.1, midZ);
   // ── 벽지와 바닥 (꾸미기: skins.ts) ──────────────
   let wallSkin: THREE.Texture | null = null;
   let floorSkin: THREE.Texture | null = null;
-  /** 벽지를 바꾼다: 네 벽 모두 같은 무늬 (무늬 한 장의 크기는 미터로 정한다) */
+  /** 벽지를 바꾼다: 네 벽 모두 같은 색, 천장도 같은 색 계열로 (무늬 한 장의 크기는 미터로 정한다) */
   const setWallpaper = (id: WallpaperId) => {
     const t = wallpaperTexture(id);
-    const [tw, th] = WALLPAPER_TILE[id];
+    const [tw, th] = WALLPAPER_TILE;
+    ceilingMat.color.setHex(WALLPAPERS[id].ceiling);
     t.repeat.set(1 / tw, 1 / th);
     for (const m of [wallMat, sideWallMat] as THREE.MeshStandardMaterial[]) {
       m.map = t;
@@ -378,7 +381,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   /** 바닥을 바꾼다 (바닥 판 하나에 무늬를 되풀이해 깐다) */
   const setFloor = (id: FloorId) => {
     const t = floorTexture(id);
-    const [tw, th] = FLOOR_TILE[id];
+    const [tw, th] = FLOOR_TILE;
     t.repeat.set((halfW * 2) / tw, depth / th);
     floorMat.map = t;
     floorMat.needsUpdate = true;

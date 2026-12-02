@@ -53,7 +53,7 @@ export function SkinDialog({ kind, current, unlocks, points, onChoose, onBuy, on
   return (
     <Dialog title={kind === 'wallpaper' ? '🧱 벽지 변경' : '🪵 바닥 변경'} onClose={onClose}>
       <p className="dialog__text">
-        누르면 바로 바뀌어요. 새 {kind === 'wallpaper' ? '벽지' : '바닥'}는 색칠 포인트로 사요. (지금 {points}포인트)
+        누르면 바로 바뀌어요. 새 색은 색칠 포인트로 사요. (지금 {points}포인트)
       </p>
       <ul className="skin-list" data-testid={`skin-${kind}`}>
         {ids.map((id) => {
