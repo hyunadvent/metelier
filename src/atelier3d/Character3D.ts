@@ -498,6 +498,21 @@ export class Character3D {
         strap.rotation.x = 0.65;
         part(new THREE.CylinderGeometry(0.022, 0.022, 0.012, 14), stitch, this.upper, side * 0.11, 0.83, 0.228).rotation.x = Math.PI / 2 - 0.18;
       }
+      // 등 쪽 어깨끈: 어깨를 넘어 등을 따라 바지 허리까지 (두 마디로 등의 둥근 면을 따른다), 끝에 금단추
+      const Y = new THREE.Vector3(0, 1, 0);
+      const strapPiece = (a: THREE.Vector3, b: THREE.Vector3) => {
+        const d = b.clone().sub(a);
+        const piece = part(new THREE.BoxGeometry(0.045, d.length() + 0.02, 0.03), denim, this.upper, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+        piece.quaternion.setFromUnitVectors(Y, d.normalize());
+      };
+      for (const side of [-1, 1]) {
+        const top = new THREE.Vector3(side * 0.11, 0.99, 0.02);
+        const shoulder = new THREE.Vector3(side * 0.105, 0.9, -0.19);
+        const waist = new THREE.Vector3(side * 0.085, 0.63, -0.25);
+        strapPiece(top, shoulder);
+        strapPiece(shoulder, waist);
+        part(new THREE.CylinderGeometry(0.02, 0.02, 0.012, 14), stitch, this.upper, side * 0.085, 0.64, -0.262).rotation.x = Math.PI / 2;
+      }
     } else if (body === 'santa-suit') {
       // 산타 옷: 빨간 옷에 흰 털 치맛단·목둘레, 검은 허리띠와 금 버클, 흰 털 단추
       const fur = mat(0xffffff, { roughness: 1 });
