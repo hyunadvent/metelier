@@ -336,6 +336,20 @@ export class Character3D {
       cap.scale.set(1.05, 0.32, 1.05);
       cap.rotation.z = -0.32;
       part(new THREE.CylinderGeometry(0.012, 0.018, 0.05, 8), red, this.head, 0.0, 0.36, -0.02).rotation.z = -0.32;
+    } else if (outfit.head === 'black-fedora') {
+      // 블랙 중절모: 넓은 챙과 윗면이 살짝 들어간 높은 모자, 회색 띠
+      const black = mat(0x1e1d21, { roughness: 0.55 });
+      const hat = new THREE.Group();
+      hat.position.set(0, 0.27, -0.02);
+      hat.rotation.z = -0.12;
+      this.head.add(hat);
+      this.outfitParts.push(hat);
+      const brim = part(new THREE.CylinderGeometry(0.36, 0.36, 0.022, 32), black, hat, 0, 0, 0);
+      brim.scale.set(1, 1, 0.92);
+      part(new THREE.CylinderGeometry(0.19, 0.22, 0.2, 28), black, hat, 0, 0.11, 0);
+      const dent = part(new THREE.SphereGeometry(0.19, 20, 10), black, hat, 0, 0.2, 0);
+      dent.scale.set(1, 0.28, 1);
+      part(new THREE.CylinderGeometry(0.222, 0.222, 0.04, 28), mat(0x8d8a93, { roughness: 0.4 }), hat, 0, 0.035, 0);
     }
 
     // ── 안경 ──
@@ -346,6 +360,29 @@ export class Character3D {
         rim.castShadow = false;
       }
       part(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 6), frame, this.head, 0, 0.05, 0.345).rotation.z = Math.PI / 2;
+    } else if (outfit.glasses === 'black-shades') {
+      // 블랙 선글라스: 둥근 네모 검은 알과 굵은 테
+      const lensMat = mat(0x111114, { roughness: 0.15, metalness: 0.5 });
+      const frameMat = mat(0x000000, { roughness: 0.4 });
+      for (const x of [-0.125, 0.125]) {
+        const shape = new THREE.Shape();
+        const w = 0.075;
+        const h = 0.055;
+        const r = 0.02;
+        shape.moveTo(-w + r, -h);
+        shape.lineTo(w - r, -h);
+        shape.quadraticCurveTo(w, -h, w, -h + r);
+        shape.lineTo(w, h - r);
+        shape.quadraticCurveTo(w, h, w - r, h);
+        shape.lineTo(-w + r, h);
+        shape.quadraticCurveTo(-w, h, -w, h - r);
+        shape.lineTo(-w, -h + r);
+        shape.quadraticCurveTo(-w, -h, -w + r, -h);
+        const lens = part(new THREE.ExtrudeGeometry(shape, { depth: 0.014, bevelEnabled: false }), lensMat, this.head, x, 0.035, 0.33);
+        lens.castShadow = false;
+      }
+      part(new THREE.BoxGeometry(0.42, 0.018, 0.02), frameMat, this.head, 0, 0.088, 0.34);
+      part(new THREE.CylinderGeometry(0.009, 0.009, 0.08, 6), frameMat, this.head, 0, 0.05, 0.342).rotation.z = Math.PI / 2;
     } else if (outfit.glasses === 'star' || outfit.glasses === 'heart') {
       const star = outfit.glasses === 'star';
       const shape = new THREE.Shape();
@@ -414,7 +451,13 @@ export class Character3D {
     if (outfit.bracelet) {
       const wrist = this.arms[1];
       const y = -0.25;
-      if (outfit.bracelet === 'gold') {
+      if (outfit.bracelet === 'black-leather') {
+        // 블랙 가죽 팔찌: 넓은 검은 띠에 은빛 징 셋
+        const band = part(new THREE.CylinderGeometry(0.074, 0.074, 0.05, 20, 1, true), mat(0x18171a, { roughness: 0.7, side: THREE.DoubleSide }), wrist, 0, y, 0);
+        band.castShadow = true;
+        const stud = mat(0xd8dde2, { roughness: 0.25, metalness: 0.85 });
+        for (const a of [-0.5, 0, 0.5]) ball(0.012, stud, wrist, Math.sin(a) * 0.076, y, Math.cos(a) * 0.076);
+      } else if (outfit.bracelet === 'gold') {
         const ring = part(new THREE.TorusGeometry(0.07, 0.016, 8, 24), mat(0xe8b84a, { roughness: 0.25, metalness: 0.8 }), wrist, 0, y, 0);
         ring.rotation.x = Math.PI / 2;
       } else {
@@ -428,8 +471,9 @@ export class Character3D {
 
     // ── 신발 ──
     if (outfit.shoes) {
-      const color = outfit.shoes === 'mary-jane' ? 0xd93a4a : outfit.shoes === 'sneakers' ? 0xffffff : 0xffcf3f;
-      const shoe = mat(color, { roughness: outfit.shoes === 'mary-jane' ? 0.3 : 0.6 });
+      const color =
+        outfit.shoes === 'mary-jane' ? 0xd93a4a : outfit.shoes === 'sneakers' ? 0xffffff : outfit.shoes === 'black-boots' ? 0x1b1a1e : 0xffcf3f;
+      const shoe = mat(color, { roughness: outfit.shoes === 'mary-jane' || outfit.shoes === 'black-boots' ? 0.3 : 0.6 });
       for (const [k, foot] of this.feet.entries()) {
         const leg = this.legs[k];
         const s1 = part(new THREE.SphereGeometry(0.108, 16, 12), shoe, leg, foot.position.x, foot.position.y - 0.005, foot.position.z + 0.005);
@@ -440,6 +484,11 @@ export class Character3D {
         } else if (outfit.shoes === 'sneakers') {
           const sole = part(new THREE.CylinderGeometry(0.1, 0.1, 0.025, 16), mat(0xf48fb1), leg, 0, -0.395, 0.05);
           sole.scale.set(1, 1, 1.35);
+        } else if (outfit.shoes === 'black-boots') {
+          // 블랙 부츠: 발목 위까지 올라오는 목에 은빛 버클, 굽
+          part(new THREE.CylinderGeometry(0.096, 0.1, 0.18, 16), shoe, leg, 0, -0.27, 0.01);
+          part(new THREE.BoxGeometry(0.05, 0.035, 0.02), mat(0xd8dde2, { roughness: 0.25, metalness: 0.85 }), leg, 0.06, -0.24, 0.085).rotation.y = 0.6;
+          part(new THREE.BoxGeometry(0.11, 0.04, 0.07), shoe, leg, 0, -0.4, -0.06);
         } else {
           // 장화: 발목 위까지 올라오는 목
           part(new THREE.CylinderGeometry(0.098, 0.1, 0.2, 16), shoe, leg, 0, -0.26, 0.01);
