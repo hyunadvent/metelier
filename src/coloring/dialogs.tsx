@@ -118,11 +118,11 @@ export function PainterDialog(props: {
         <p className="painter-card__text">{type.description}</p>
         <p className="painter-card__who">누가 있나? : {type.who}</p>
       </div>
-      <ul className="painter-axes" aria-label="색칠 습관">
+      <ul className="painter-axes" aria-label="성격">
         {PAINTER_AXES.map((axis) => {
           const v = axes[axis.key];
           return (
-            <li key={axis.key} className="painter-axes__row" title={axis.hint}>
+            <li key={axis.key} className="painter-axes__row">
               <span className={`painter-axes__side${v > 0 ? ' painter-axes__side--on' : ''}`}>{axis.plusLabel}</span>
               <span className="painter-axes__bar">
                 <span className="painter-axes__fill" style={{ left: `${50 - Math.max(0, v) * 50}%`, right: `${50 + Math.min(0, v) * 50}%` }} />
