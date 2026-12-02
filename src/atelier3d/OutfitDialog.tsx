@@ -58,12 +58,40 @@ export function OutfitDialog({ outfit, onChange, onClose }: OutfitDialogProps) {
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(el);
+    // 끌면 손가락(마우스)을 따라 돌리고, 놓으면 다시 천천히 저절로 돈다
+    let drag: { pointer: number; x: number } | null = null;
+    const canvas = renderer.domElement;
+    canvas.style.touchAction = 'none';
+    canvas.style.cursor = 'grab';
+    const onDown = (e: PointerEvent) => {
+      drag = { pointer: e.pointerId, x: e.clientX };
+      canvas.style.cursor = 'grabbing';
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // 캡처가 안 되는 포인터여도 계속한다.
+      }
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.pointer) return;
+      character.group.rotation.y += (e.clientX - drag.x) * 0.012;
+      drag.x = e.clientX;
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.pointer) return;
+      drag = null;
+      canvas.style.cursor = 'grab';
+    };
+    canvas.addEventListener('pointerdown', onDown);
+    canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerup', onUp);
+    canvas.addEventListener('pointercancel', onUp);
     let frame = 0;
     let last = performance.now();
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      character.group.rotation.y += dt * 0.6;
+      if (!drag) character.group.rotation.y += dt * 0.6;
       character.update(dt);
       outline.render(scene, camera);
       frame = requestAnimationFrame(tick);

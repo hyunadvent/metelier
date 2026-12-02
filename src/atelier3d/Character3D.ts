@@ -411,7 +411,7 @@ export class Character3D {
     // ── 몸 ──
     const body = outfit.body ?? 'apron';
     this.apronParts.forEach((p) => (p.visible = body === 'apron'));
-    const dressColor: Record<string, number> = { apron: 0xf7b6c8, raincoat: 0xffd54f, sailor: 0x34508f, strawberry: 0xe8505b };
+    const dressColor: Record<string, number> = { apron: 0xf7b6c8, raincoat: 0xffd54f, sailor: 0x34508f, strawberry: 0xe8505b, 'black-tuxedo': 0x1e1d21 };
     this.dressMat.color.setHex(dressColor[body] ?? 0xf7b6c8);
     const onDress = (y: number, a: number, r: number, material: THREE.Material) => {
       const R = dressRadius(y) + r * 0.25;
@@ -430,6 +430,20 @@ export class Character3D {
       ball(0.05, red, this.upper, 0, 0.86, 0.2).scale.set(1.2, 0.8, 0.5);
       ball(0.035, red, this.upper, -0.03, 0.79, 0.215).scale.set(0.8, 1.3, 0.5);
       ball(0.035, red, this.upper, 0.03, 0.79, 0.215).scale.set(0.8, 1.3, 0.5);
+    } else if (body === 'black-tuxedo') {
+      // 블랙 턱시도: 검은 옷에 흰 셔츠 앞판과 검은 나비넥타이, 셔츠 단추, 가슴의 흰 행커치프
+      const white = mat(0xfdfcf8, { roughness: 0.5 });
+      const shirt = ball(0.13, white, this.upper, 0, 0.76, 0.2);
+      shirt.scale.set(0.75, 1.35, 0.55);
+      const black = mat(0x111113, { roughness: 0.4 });
+      for (const side of [-1, 1]) {
+        const wing = ball(0.075, black, this.upper, side * 0.075, 0.97, 0.205);
+        wing.scale.set(1.25, 0.82, 0.48);
+      }
+      ball(0.036, black, this.upper, 0, 0.97, 0.225);
+      for (const y of [0.84, 0.75, 0.66]) ball(0.016, black, this.upper, 0, y, 0.272);
+      const hanky = ball(0.03, white, this.upper, -0.15, 0.82, 0.2);
+      hanky.scale.set(1.2, 0.8, 0.5);
     } else if (body === 'strawberry') {
       // 딸기 씨 같은 흰 점과, 목둘레의 초록 꼭지 잎
       const seed = mat(0xfff2c8, { roughness: 0.5 });

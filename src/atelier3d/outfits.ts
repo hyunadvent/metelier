@@ -38,6 +38,7 @@ export const OUTFIT_ITEMS: Record<OutfitSlot, OutfitItem[]> = {
     { id: 'raincoat', label: '노란 우비', icon: '🧥' },
     { id: 'sailor', label: '세일러복', icon: '⚓' },
     { id: 'strawberry', label: '딸기 원피스', icon: '🍓' },
+    { id: 'black-tuxedo', label: '블랙 턱시도', icon: '🤵' },
   ],
   bracelet: [
     { id: 'pearl', label: '진주 팔찌', icon: '⚪' },
