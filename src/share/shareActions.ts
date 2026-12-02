@@ -74,3 +74,39 @@ export function downloadImage(card: Blob, name = 'metelier-card.png'): void {
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
+/** 파일 이름으로 쓸 수 없는 글자를 빼고, 비면 대신할 이름을 쓴다 */
+export function safeFileName(title: string, fallback = 'metelier'): string {
+  // 파일 이름에 쓸 수 없는 글자(\ / : * ? " < > |)와 보이지 않는 글자를 뺀다
+  const banned = '\\/:*?"<>|';
+  const name = [...title]
+    .filter((c) => c >= ' ' && !banned.includes(c))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+  return name || fallback;
+}
+
+/**
+ * 그림을 PNG 파일로 내려받는다. 저장된 그림이 PNG 가 아니어도(서버에서 받은 그림 등) 캔버스에 다시 그려 PNG 로 만든다.
+ * @returns 내려받기를 시작했으면 true
+ */
+export async function downloadAsPng(image: Blob, title: string): Promise<boolean> {
+  try {
+    const bitmap = await createImageBitmap(image);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close?.();
+    const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!png) return false;
+    downloadImage(png, `${safeFileName(title)}.png`);
+    return true;
+  } catch {
+    return false;
+  }
+}

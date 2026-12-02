@@ -7,6 +7,7 @@ import { ShareButtons } from '../share/ShareButtons';
 import { renderPainterCard } from '../share/cardImage';
 import { buildShareUrl, shareText, siteBase, type SharedCard } from '../share/shareLink';
 import { isTouchDevice } from '../app/device';
+import { downloadAsPng } from '../share/shareActions';
 import { usePopupClose } from '../app/popups';
 
 export function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
@@ -177,11 +178,19 @@ interface GalleryEntry {
   paintingId: string;
   title: string;
   url: string;
+  /** 내려받을 때 PNG 로 다시 그릴 원본 */
+  image: Blob;
   updatedAt: number;
 }
 
 export function GalleryDialog({ onClose }: { onClose(): void }) {
   const [items, setItems] = useState<GalleryEntry[] | null>(null);
+  /** 내려받기에 실패했을 때 알릴 말 */
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const download = async (item: GalleryEntry) => {
+    setDownloadError(null);
+    if (!(await downloadAsPng(item.image, item.title))) setDownloadError('그림을 내려받지 못했어요. 잠시 뒤에 다시 해 보세요.');
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -193,6 +202,7 @@ export function GalleryDialog({ onClose }: { onClose(): void }) {
           paintingId: item.paintingId,
           title: item.title,
           url: URL.createObjectURL(item.image),
+          image: item.image,
           updatedAt: item.updatedAt,
         }));
         urls = entries.map((e) => e.url);
@@ -217,14 +227,15 @@ export function GalleryDialog({ onClose }: { onClose(): void }) {
               <div className="gallery__caption">
                 <strong>{item.title}</strong>
                 <span>{new Date(item.updatedAt).toLocaleDateString('ko-KR')}</span>
-                <a className="gallery__download" href={item.url} download={`${item.title}.png`}>
+                <button type="button" className="gallery__download" onClick={() => void download(item)}>
                   내려받기
-                </a>
+                </button>
               </div>
             </li>
           ))}
         </ul>
       )}
+      {downloadError && <p className="dialog__text dialog__text--error">{downloadError}</p>}
       <div className="dialog__actions">
         <button className="button button--primary" onClick={onClose}>
           닫기

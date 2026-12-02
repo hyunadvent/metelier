@@ -507,7 +507,19 @@ button.pill {
 
 .gallery__download {
   margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
   color: #9a5f2a;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.dialog__text--error {
+  color: #c0453c;
   font-weight: 700;
 }
 
