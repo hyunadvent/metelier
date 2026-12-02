@@ -1,7 +1,4 @@
-import { goghColor } from './goghStrokes';
-
-/** 고흐 붓자국 색을 받아 둘 자리 (픽셀마다 새로 만들지 않게) */
-const goghOut = [0, 0, 0];
+import { goghIndex, goghPalette } from './goghStrokes';
 export type Rgb = readonly [number, number, number];
 
 /** 칠하는 붓. style 'gogh': 한 색이어도 고흐 그림처럼 짧은 붓자국 무늬로 칠한다 (goghStrokes.ts) */
@@ -467,6 +464,10 @@ export class PaintEngine {
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
+    // 고흐의 붓: 물감 색의 붓자국 색 표를 한 번만 만든다
+    const fillBrush = this.brush;
+    const goghTable = fillBrush?.kind === 'paint' && fillBrush.style === 'gogh' ? goghPalette(fillBrush.color) : null;
+    const goghScale = this.goghScale;
     const spread = (from: number, nx: number, ny: number) => {
       if (nx < x0 || nx > x1 || ny < y0 || ny > y1) return;
       const i = ny * width + nx;
@@ -477,10 +478,10 @@ export class PaintEngine {
       const brush = this.brush;
       if (brush?.kind === 'paint' && brush.style === 'gogh') {
         // 고흐의 붓: 남은 곳도 붓자국 무늬로 채운다 (옆 픽셀 색을 그대로 번지게 하면 무늬가 뭉개진다)
-        goghColor(brush.color, Math.floor(nx / this.goghScale), Math.floor(ny / this.goghScale), goghOut);
-        pixels[i * 4] = goghOut[0];
-        pixels[i * 4 + 1] = goghOut[1];
-        pixels[i * 4 + 2] = goghOut[2];
+        const k = goghIndex(Math.floor(nx / goghScale), Math.floor(ny / goghScale)) * 3;
+        pixels[i * 4] = goghTable![k];
+        pixels[i * 4 + 1] = goghTable![k + 1];
+        pixels[i * 4 + 2] = goghTable![k + 2];
       } else {
         pixels[i * 4] = pixels[from * 4];
         pixels[i * 4 + 1] = pixels[from * 4 + 1];
@@ -540,6 +541,9 @@ export class PaintEngine {
     const lenSq = dx * dx + dy * dy;
     const erase = brush.kind === 'erase';
     const gogh = brush.kind === 'paint' && brush.style === 'gogh';
+    // 픽셀마다 색을 계산하지 않고, 물감 색마다 한 번 만든 붓자국 색 표에서 찾는다 (큰 붓에서도 버벅이지 않게)
+    const goghTable = brush.kind === 'paint' && gogh ? goghPalette(brush.color) : null;
+    const goghScale = this.goghScale;
     const br = erase ? 0 : brush.color[0];
     const bg = erase ? 0 : brush.color[1];
     const bb = erase ? 0 : brush.color[2];
@@ -581,10 +585,10 @@ export class PaintEngine {
 
         if (gogh) {
           // 붓자국 무늬: 픽셀마다 같은 색을 조금씩 밝히거나 어둡게
-          goghColor(brush.color, Math.floor(px / this.goghScale), Math.floor(py / this.goghScale), goghOut);
-          cr = goghOut[0];
-          cg = goghOut[1];
-          cb = goghOut[2];
+          const k = goghIndex(Math.floor(px / goghScale), Math.floor(py / goghScale)) * 3;
+          cr = goghTable![k];
+          cg = goghTable![k + 1];
+          cb = goghTable![k + 2];
         }
         const o = i * 4;
         if (erase) {

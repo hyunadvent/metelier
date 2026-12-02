@@ -115,35 +115,69 @@ function hslToRgb(h: number, s: number, l: number, out: number[]): void {
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-let cacheKey = -1;
-let cacheHsl: [number, number, number] = [0, 0, 0];
+
+/** 밝기와 색조를 몇 단계로 나눠 둘지: 픽셀마다 색을 계산하지 않고, 물감 색마다 한 번 만든 표에서 찾는다 */
+const LIGHT_STEPS = 32;
+const HUE_STEPS = 16;
+let indexTile: Uint16Array | null = null;
+const palettes = new Map<number, Uint8ClampedArray>();
+
+/** 타일의 픽셀마다 표의 몇 번째 색인지 (밝기 단계 × 색조 단계) */
+function goghIndexTile(): Uint16Array {
+  if (indexTile) return indexTile;
+  const { light, hue } = goghTile();
+  const out = new Uint16Array(light.length);
+  for (let i = 0; i < light.length; i++) {
+    const lq = Math.min(LIGHT_STEPS - 1, Math.max(0, Math.round(((light[i] + 1) / 2) * (LIGHT_STEPS - 1))));
+    const hq = Math.min(HUE_STEPS - 1, Math.max(0, Math.round(((hue[i] + 1) / 2) * (HUE_STEPS - 1))));
+    out[i] = lq * HUE_STEPS + hq;
+  }
+  indexTile = out;
+  return out;
+}
+
+/** (x, y) 픽셀이 표에서 몇 번째 색인가 (타일 좌표로 넘긴다) */
+export function goghIndex(x: number, y: number): number {
+  return goghIndexTile()[(y % GOGH_TILE) * GOGH_TILE + (x % GOGH_TILE)];
+}
 
 /**
- * (x, y) 픽셀에 칠할 고흐 붓자국 색. base 는 물감 색, out 에 [r, g, b] 를 쓴다.
+ * 물감 색 하나로 칠할 고흐 붓자국 색 표 (밝기 단계 × 색조 단계 × RGB).
  * 색조를 조금 돌리고(±20도), 채도를 살짝 올리고, 밝기를 붓자국마다 다르게 한다.
+ * 흰색·회색은 따뜻한 크림빛과 차가운 하늘빛 붓자국을 섞는다.
  */
-export function goghColor(base: readonly [number, number, number], x: number, y: number, out: number[]): void {
-  const { light, hue } = goghTile();
-  const i = (y % GOGH_TILE) * GOGH_TILE + (x % GOGH_TILE);
-  const v = light[i];
-  const u = hue[i];
+export function goghPalette(base: readonly [number, number, number]): Uint8ClampedArray {
   const key = (base[0] << 16) | (base[1] << 8) | base[2];
-  if (key !== cacheKey) {
-    cacheKey = key;
-    cacheHsl = rgbToHsl(base[0], base[1], base[2]);
+  const cached = palettes.get(key);
+  if (cached) return cached;
+  const [h0, s0, l] = rgbToHsl(base[0], base[1], base[2]);
+  const table = new Uint8ClampedArray(LIGHT_STEPS * HUE_STEPS * 3);
+  const rgb = [0, 0, 0];
+  for (let lq = 0; lq < LIGHT_STEPS; lq++) {
+    const v = (lq / (LIGHT_STEPS - 1)) * 2 - 1;
+    for (let hq = 0; hq < HUE_STEPS; hq++) {
+      const u = (hq / (HUE_STEPS - 1)) * 2 - 1;
+      let h = h0;
+      let s: number;
+      if (s0 < 0.18) {
+        h = u > 0 ? 0.11 : 0.58;
+        s = 0.12 + Math.abs(u) * 0.22;
+      } else {
+        h += u * 0.055;
+        s = clamp01(s0 * 1.08 + 0.06 + Math.abs(u) * 0.08);
+      }
+      // 아주 밝은 색은 어두운 쪽으로, 아주 어두운 색은 밝은 쪽으로 더 움직여 결이 보이게 한다
+      const room = l > 0.82 ? 0.22 : l < 0.2 ? 0.2 : 0.17;
+      const shift = l > 0.82 ? v * room - 0.05 : l < 0.2 ? v * room + 0.05 : v * room;
+      hslToRgb(h, s, clamp01(l + shift), rgb);
+      const o = (lq * HUE_STEPS + hq) * 3;
+      table[o] = rgb[0];
+      table[o + 1] = rgb[1];
+      table[o + 2] = rgb[2];
+    }
   }
-  let [h, s] = cacheHsl;
-  const l = cacheHsl[2];
-  if (s < 0.18) {
-    // 흰색·회색: 따뜻한 크림빛과 차가운 하늘빛 붓자국을 섞는다
-    h = u > 0 ? 0.11 : 0.58;
-    s = 0.12 + Math.abs(u) * 0.22;
-  } else {
-    h += u * 0.055;
-    s = clamp01(s * 1.08 + 0.06 + Math.abs(u) * 0.08);
-  }
-  // 아주 밝은 색은 어두운 쪽으로, 아주 어두운 색은 밝은 쪽으로 더 움직여 결이 보이게 한다
-  const room = l > 0.82 ? 0.22 : l < 0.2 ? 0.2 : 0.17;
-  const shift = l > 0.82 ? v * room - 0.05 : l < 0.2 ? v * room + 0.05 : v * room;
-  hslToRgb(h, s, clamp01(l + shift), out);
+  // 물감은 많아야 수십 가지: 너무 쌓이면 비운다
+  if (palettes.size > 64) palettes.clear();
+  palettes.set(key, table);
+  return table;
 }
