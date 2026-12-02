@@ -1,0 +1,153 @@
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { Dialog } from '../coloring/dialogs';
+import { Character3D } from './Character3D';
+import { configureRenderer, createOutline } from './room';
+import { DEFAULT_BODY, OUTFIT_ITEMS, OUTFIT_SLOT_INFO, OUTFIT_SLOTS, wornItem, type Outfit, type OutfitSlot } from './outfits';
+
+interface OutfitDialogProps {
+  outfit: Outfit;
+  /** 의상을 바꿀 때마다 (화실의 캐릭터에도 바로 입히고 저장한다) */
+  onChange(outfit: Outfit): void;
+  onClose(): void;
+}
+
+/** 의상 교체 창: 왼쪽은 의상을 입은 캐릭터(천천히 돈다), 오른쪽은 다섯 칸과 그 칸에서 고를 수 있는 의상 */
+export function OutfitDialog({ outfit, onChange, onClose }: OutfitDialogProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const preview = useRef<Character3D | null>(null);
+  /** 고른 칸 (그 칸의 의상 목록을 보여 준다) */
+  const [slot, setSlot] = useState<OutfitSlot | null>(null);
+
+  // 미리 보기: 작은 화면에 캐릭터 하나만 그린다
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch {
+      return;
+    }
+    configureRenderer(renderer);
+    renderer.shadowMap.enabled = false;
+    const outline = createOutline(renderer);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xfff6e8, 0xe9c9a4, 1.4), new THREE.AmbientLight(0xfff3e4, 0.6));
+    const sun = new THREE.DirectionalLight(0xffe2b0, 2.2);
+    sun.position.set(2, 4, 3);
+    scene.add(sun);
+    const character = new Character3D();
+    character.setOutfit(outfit);
+    preview.current = character;
+    scene.add(character.group);
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
+    camera.position.set(0, 0.85, 3.4);
+    camera.lookAt(0, 0.68, 0);
+    el.appendChild(renderer.domElement);
+    renderer.domElement.style.display = 'block';
+    const resize = () => {
+      const w = el.clientWidth || 200;
+      const h = el.clientHeight || 260;
+      renderer.setSize(w, h, false);
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(el);
+    let frame = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      character.group.rotation.y += dt * 0.6;
+      character.update(dt);
+      outline.render(scene, camera);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      character.dispose();
+      preview.current = null;
+      renderer.dispose();
+      renderer.domElement.remove();
+    };
+    // 미리 보기는 창을 열 때 한 번 만든다 (의상은 아래에서 바꾼다)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    preview.current?.setOutfit(outfit);
+  }, [outfit]);
+
+  const choose = (s: OutfitSlot, id: string | null) => {
+    const next: Outfit = { ...outfit };
+    if (id === null || (s === 'body' && id === DEFAULT_BODY)) delete next[s];
+    else next[s] = id;
+    onChange(next);
+  };
+
+  return (
+    <Dialog title="👗 의상 교체" onClose={onClose}>
+      <div className="outfit" data-testid="outfit-dialog">
+        <div className="outfit__preview" ref={host} aria-label="의상을 입은 캐릭터" />
+        <div className="outfit__side">
+          <ul className="outfit__slots">
+            {OUTFIT_SLOTS.map((s) => {
+              const worn = wornItem(outfit, s);
+              return (
+                <li key={s}>
+                  <button type="button" className="outfit__slot" aria-pressed={slot === s} data-slot={s} onClick={() => setSlot(slot === s ? null : s)}>
+                    <span className="outfit__slot-icon" aria-hidden="true">
+                      {worn?.icon ?? OUTFIT_SLOT_INFO[s].icon}
+                    </span>
+                    <span className="outfit__slot-text">
+                      <strong>{OUTFIT_SLOT_INFO[s].label}</strong>
+                      <span>{worn?.label ?? '없음'}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {slot && (
+            <ul className="outfit__items" aria-label={`${OUTFIT_SLOT_INFO[slot].label} 고르기`}>
+              {slot !== 'body' && (
+                <li>
+                  <button type="button" className="outfit__item" aria-pressed={!outfit[slot]} onClick={() => choose(slot, null)}>
+                    <span aria-hidden="true">🚫</span>
+                    <span>없음</span>
+                  </button>
+                </li>
+              )}
+              {OUTFIT_ITEMS[slot].map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="outfit__item"
+                    aria-pressed={wornItem(outfit, slot)?.id === item.id}
+                    data-item={item.id}
+                    onClick={() => choose(slot, item.id)}
+                  >
+                    <span aria-hidden="true">{item.icon}</span>
+                    <span>{item.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+      <div className="dialog__actions">
+        <button className="button button--primary" onClick={onClose}>
+          다 했어요
+        </button>
+      </div>
+    </Dialog>
+  );
+}

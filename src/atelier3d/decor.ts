@@ -1,3 +1,4 @@
+import { parseOutfit, type Outfit } from './outfits';
 import { isFloorId, isWallpaperId, type FloorId, type WallpaperId } from './skins';
 import { notifyLocalChange, notifyRemoteApplied } from '../storage/changes';
 import { normalizeStamps, stampChanges, type DecorStamps } from './decorMerge';
@@ -199,6 +200,8 @@ export interface AtelierDecor {
   wallpaper?: WallpaperId;
   /** 화실 바닥 (없으면 처음의 나무 마루) */
   floor?: FloorId;
+  /** 캐릭터 의상 (outfits.ts). 없으면 기본 원피스만 */
+  outfit?: Outfit;
   /**
    * 옮긴 물건의 바닥 위 자리. 옮기지 않은 물건은 적지 않는다 (처음 자리에 있다).
    * 가구 추가로 늘린 복사본은 "crate--k3f9a" 처럼 종류 뒤에 이름표를 붙인 열쇠로 적는다.
@@ -757,6 +760,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
           unlocks?: unknown;
           wallpaper?: unknown;
           floor?: unknown;
+          outfit?: unknown;
         })
       : {};
   const saved = source.pictures ?? {};
@@ -789,6 +793,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
     ...(unlocks.length ? { unlocks } : {}),
     ...(isWallpaperId(source.wallpaper) && source.wallpaper !== 'plaster' ? { wallpaper: source.wallpaper } : {}),
     ...(isFloorId(source.floor) && source.floor !== 'wood' ? { floor: source.floor } : {}),
+    ...(Object.keys(parseOutfit(source.outfit)).length ? { outfit: parseOutfit(source.outfit) } : {}),
   };
 }
 

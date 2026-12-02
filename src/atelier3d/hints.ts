@@ -32,7 +32,7 @@ export interface HintItem {
 
 const MOUSE: Record<'walk' | 'look' | 'zoom' | 'jump', string> = {
   walk: '바닥을 누르거나 WASD로 걷기',
-  jump: '캐릭터나 스페이스로 점프',
+  jump: '',
   look: '끌어서 둘러보기',
   zoom: '휠로 확대',
 };
@@ -41,7 +41,7 @@ const TOUCH: Record<'walk' | 'look' | 'zoom' | 'jump', string> = {
   walk: '왼쪽 끌기: 걷기',
   look: '오른쪽 끌기: 둘러보기',
   zoom: '두 손가락: 확대',
-  jump: '캐릭터 누르기: 점프',
+  jump: '',
 };
 
 /** 지금 보여 줄 안내 (이미 해 본 조작은 뺀다). 비면 안내를 숨긴다. */
@@ -55,10 +55,8 @@ export function hintItems({ activity, touch, easelPainting, firstPerson = false 
     add('walk', words.walk);
     add('look', words.look);
     // 1인칭: 확대는 없고, 캐릭터가 보이지 않으니 누르기 점프도 없다 (스페이스 점프는 PC 에서만)
-    if (!firstPerson) {
-      add('zoom', words.zoom);
-      add('jump', words.jump);
-    } else if (!touch) add('jump', '스페이스로 점프');
+    // 점프 안내는 하지 않는다 (캐릭터를 누르면 포즈·의상 아이콘이 뜬다)
+    if (!firstPerson) add('zoom', words.zoom);
     if (easelPainting) add('continue', '캔버스를 누르면 이어서 칠해요');
     add('hang', '그림 벽을 누르면 완성한 그림을 걸어요');
   } else if (activity === 'paint') {

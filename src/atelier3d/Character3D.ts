@@ -1,9 +1,30 @@
 import * as THREE from 'three';
 import { lathe, smoothProfile } from './shapes';
+import type { Outfit } from './outfits';
 
 /** 자세: 서 있기, 걷기, 앉기, 앉아서 차 마시기, 앉아서 책 읽기 */
 /** rest: 의자·소파에 앉아 쉬기, lounge: 빈백에 살짝 누워 기대기 */
-export type Pose3D = 'idle' | 'walk' | 'sit' | 'tea' | 'read' | 'rest' | 'lounge';
+/** 스크린샷용 포즈: bow 그랜절, crane 비둘기 쫓는 학, cute 귀요미 */
+export type Pose3D = 'idle' | 'walk' | 'sit' | 'tea' | 'read' | 'rest' | 'lounge' | 'bow' | 'crane' | 'cute';
+
+/** 스크린샷용 포즈 (머리 위의 포즈 아이콘에서 고른다) */
+export const PHOTO_POSES: { id: 'bow' | 'crane' | 'cute'; label: string; icon: string }[] = [
+  { id: 'bow', label: '그랜절', icon: '🙇' },
+  { id: 'crane', label: '비둘기 쫓는 학', icon: '🦩' },
+  { id: 'cute', label: '귀요미', icon: '🥰' },
+];
+
+/** 원피스 단면 (높이, 반지름): 몸 의상의 무늬를 몸 겉에 붙일 때 쓴다 */
+const DRESS_PROFILE: [number, number][] = [[0, 0.36], [0.2, 0.37], [0.31, 0.45], [0.3, 0.62], [0.22, 0.86], [0.15, 0.98], [0, 1.0]];
+/** 높이 y 에서 원피스의 반지름 */
+function dressRadius(y: number): number {
+  for (let k = 1; k < DRESS_PROFILE.length; k++) {
+    const [r0, y0] = DRESS_PROFILE[k - 1];
+    const [r1, y1] = DRESS_PROFILE[k];
+    if (y >= y0 && y <= y1) return r0 + ((r1 - r0) * (y - y0)) / (y1 - y0 || 1);
+  }
+  return 0.2;
+}
 
 /** 팔을 벌린 각도 (어깨의 z 축 회전) */
 const ARM_SPREAD = 0.32;
@@ -35,6 +56,13 @@ export class Character3D {
   private readonly book = new THREE.Group();
   private readonly disposables: { dispose(): void }[] = [];
   private pose: Pose3D = 'idle';
+  /** 의상에 따라 색이 바뀌는 원피스와, 기본 원피스에만 있는 앞치마 */
+  private dressMat!: THREE.MeshStandardMaterial;
+  private readonly apronParts: THREE.Object3D[] = [];
+  private readonly feet: THREE.Mesh[] = [];
+  /** 지금 입힌 의상 부품들 (의상을 바꾸면 떼어 낸다) */
+  private outfitParts: THREE.Object3D[] = [];
+  private readonly outfitTrash: { dispose(): void }[] = [];
   private wasAirborne = false;
   private time = 0;
 
@@ -53,6 +81,7 @@ export class Character3D {
     };
     const fur = mat(0xfff6ea);
     const dress = mat(0xf7b6c8);
+    this.dressMat = dress;
     const apron = mat(0xfffaf2);
     const dark = mat(0x5b4636, 0.4);
     const pink = mat(0xf48fb1);
@@ -70,13 +99,14 @@ export class Character3D {
       const foot = mesh(new THREE.SphereGeometry(0.1, 14, 10), fur, hip);
       foot.position.set(0, -0.35, 0.045);
       foot.scale.set(1, 0.6, 1.35);
+      this.feet.push(foot);
       model.add(hip);
       this.legs.push(hip);
     }
 
     model.add(this.upper);
     // 몸통: 아래가 넓은 원피스
-    const body = mesh(lathe(smoothProfile([[0, 0.36], [0.2, 0.37], [0.31, 0.45], [0.3, 0.62], [0.22, 0.86], [0.15, 0.98], [0, 1.0]])), dress, this.upper);
+    const body = mesh(lathe(smoothProfile(DRESS_PROFILE)), dress, this.upper);
     body.receiveShadow = true;
     // 치맛단과 앞치마, 주머니
     const hem = mesh(new THREE.TorusGeometry(0.295, 0.028, 8, 28), apron, this.upper);
@@ -88,6 +118,7 @@ export class Character3D {
     const pocket = mesh(new THREE.SphereGeometry(0.07, 12, 8), pink, this.upper);
     pocket.position.set(0, 0.6, 0.255);
     pocket.scale.set(1.2, 0.85, 0.3);
+    this.apronParts.push(bib, pocket);
     mesh(new THREE.SphereGeometry(0.11, 14, 10), fur, this.upper).position.set(0, 0.52, -0.29); // 꼬리
     // 목의 리본
     for (const side of [-1, 1]) {
@@ -209,9 +240,212 @@ export class Character3D {
     }
     this.cup.visible = pose === 'tea';
     this.book.visible = pose === 'read';
-    this.upper.position.y = 0;
-    this.upper.rotation.z = 0;
+    this.upper.position.set(0, 0, 0);
+    this.upper.rotation.set(0, 0, 0);
     this.head.rotation.set(0, 0, 0);
+    this.legs.forEach((leg) => (leg.rotation.z = 0));
+    if (pose === 'bow') {
+      // 그랜절: 무릎을 꿇고 앉아, 엉덩이를 축으로 몸을 깊이 숙이고 두 손을 바닥 앞에 모은다
+      this.legs.forEach((leg) => (leg.rotation.x = 1.45));
+      this.model.position.set(0, -(HIP - 0.13) * SCALE, 0);
+      this.bendAtHip(1.22);
+      this.arms.forEach((arm, k) => {
+        arm.rotation.x = -1.5;
+        arm.rotation.z = (k === 1 ? 1 : -1) * 0.18;
+      });
+      this.head.rotation.x = 0.35;
+    } else if (pose === 'crane') {
+      // 비둘기 쫓는 학: 한 발로 서서 다른 무릎을 들고, 두 팔을 날개처럼 펼친 채 앞으로 살짝 숙인다
+      this.legs[0].rotation.x = 0;
+      this.legs[1].rotation.x = -1.15;
+      this.bendAtHip(0.18);
+      this.arms.forEach((arm, k) => {
+        arm.rotation.x = 0;
+        arm.rotation.z = (k === 1 ? 1 : -1) * 1.9;
+      });
+      this.head.rotation.x = 0.12;
+    } else if (pose === 'cute') {
+      // 귀요미: 두 손을 볼에 대고 고개를 갸웃한다
+      this.arms.forEach((arm, k) => {
+        arm.rotation.x = -2.35;
+        arm.rotation.z = (k === 1 ? -1 : 1) * 0.42;
+      });
+      this.head.rotation.z = 0.2;
+    }
+  }
+
+  /** 지금 자세 */
+  get currentPose(): Pose3D {
+    return this.pose;
+  }
+
+  /** 엉덩이 높이를 축으로 윗몸을 앞으로 숙인다 (윗몸 묶음은 발 높이가 원점이라 자리를 함께 옮긴다) */
+  private bendAtHip(angle: number): void {
+    this.upper.rotation.x = angle;
+    this.upper.position.set(0, HIP - HIP * Math.cos(angle), -HIP * Math.sin(angle));
+  }
+
+  /**
+   * 의상을 입힌다: 머리(리본·화관·베레모), 안경, 몸(원피스 색과 무늬), 팔찌(오른손), 신발.
+   * 칸이 비어 있으면 그 칸은 아무것도 입지 않는다 (몸은 기본 원피스).
+   */
+  setOutfit(outfit: Outfit): void {
+    for (const part of this.outfitParts) part.removeFromParent();
+    this.outfitParts = [];
+    this.outfitTrash.splice(0).forEach((d) => d.dispose());
+    const mat = (color: number, options: THREE.MeshStandardMaterialParameters = {}) => {
+      const m = new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...options });
+      this.outfitTrash.push(m);
+      return m;
+    };
+    const part = (geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number) => {
+      this.outfitTrash.push(geometry);
+      const m = new THREE.Mesh(geometry, material);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      parent.add(m);
+      this.outfitParts.push(m);
+      return m;
+    };
+    const ball = (r: number, material: THREE.Material, parent: THREE.Object3D, x: number, y: number, z: number) =>
+      part(new THREE.SphereGeometry(r, 14, 10), material, parent, x, y, z);
+
+    // ── 머리 ──
+    if (outfit.head === 'ribbon') {
+      const red = mat(0xff6f91, { roughness: 0.45 });
+      for (const side of [-1, 1]) {
+        const loop = ball(0.085, red, this.head, side * 0.1, 0.31, 0.12);
+        loop.scale.set(1.25, 0.8, 0.5);
+        loop.rotation.z = side * 0.35;
+      }
+      ball(0.04, mat(0xe24d73), this.head, 0, 0.31, 0.15);
+    } else if (outfit.head === 'flower-crown') {
+      const leaf = mat(0x7cb86a);
+      const petals = [0xffffff, 0xf9c5d8, 0xfff3a0, 0xc9b6f5];
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2;
+        const x = Math.sin(a) * 0.29;
+        const z = Math.cos(a) * 0.29;
+        ball(0.048, mat(petals[k % petals.length]), this.head, x, 0.2, z);
+        ball(0.02, mat(0xf6c445), this.head, x * 1.07, 0.21, z * 1.07);
+        if (k % 2 === 0) ball(0.03, leaf, this.head, Math.sin(a + 0.3) * 0.3, 0.19, Math.cos(a + 0.3) * 0.3).scale.set(1.4, 0.5, 0.8);
+      }
+    } else if (outfit.head === 'beret') {
+      const red = mat(0xd2453c, { roughness: 0.8 });
+      const cap = ball(0.3, red, this.head, 0.06, 0.25, -0.02);
+      cap.scale.set(1.05, 0.32, 1.05);
+      cap.rotation.z = -0.32;
+      part(new THREE.CylinderGeometry(0.012, 0.018, 0.05, 8), red, this.head, 0.0, 0.36, -0.02).rotation.z = -0.32;
+    }
+
+    // ── 안경 ──
+    if (outfit.glasses === 'round') {
+      const frame = mat(0x5b4636, { roughness: 0.4 });
+      for (const x of [-0.125, 0.125]) {
+        const rim = part(new THREE.TorusGeometry(0.068, 0.011, 8, 24), frame, this.head, x, 0.035, 0.34);
+        rim.castShadow = false;
+      }
+      part(new THREE.CylinderGeometry(0.008, 0.008, 0.1, 6), frame, this.head, 0, 0.05, 0.345).rotation.z = Math.PI / 2;
+    } else if (outfit.glasses === 'star' || outfit.glasses === 'heart') {
+      const star = outfit.glasses === 'star';
+      const shape = new THREE.Shape();
+      if (star) {
+        for (let k = 0; k < 10; k++) {
+          const r = k % 2 === 0 ? 0.085 : 0.04;
+          const a = (k / 10) * Math.PI * 2 + Math.PI / 2;
+          if (k === 0) shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        shape.closePath();
+      } else {
+        shape.moveTo(0, -0.06);
+        shape.bezierCurveTo(-0.11, 0.0, -0.06, 0.09, 0, 0.035);
+        shape.bezierCurveTo(0.06, 0.09, 0.11, 0.0, 0, -0.06);
+      }
+      const lens = mat(star ? 0xffcf3f : 0xff6f9c, { roughness: 0.25, metalness: 0.2 });
+      for (const x of [-0.125, 0.125]) {
+        const g = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: false });
+        const m = part(g, lens, this.head, x, 0.035, 0.33);
+        m.castShadow = false;
+      }
+      part(new THREE.CylinderGeometry(0.008, 0.008, 0.08, 6), lens, this.head, 0, 0.05, 0.338).rotation.z = Math.PI / 2;
+    }
+
+    // ── 몸 ──
+    const body = outfit.body ?? 'apron';
+    this.apronParts.forEach((p) => (p.visible = body === 'apron'));
+    const dressColor: Record<string, number> = { apron: 0xf7b6c8, raincoat: 0xffd54f, sailor: 0x34508f, strawberry: 0xe8505b };
+    this.dressMat.color.setHex(dressColor[body] ?? 0xf7b6c8);
+    const onDress = (y: number, a: number, r: number, material: THREE.Material) => {
+      const R = dressRadius(y) + r * 0.25;
+      return ball(r, material, this.upper, Math.sin(a) * R, y, Math.cos(a) * R);
+    };
+    if (body === 'raincoat') {
+      // 앞섶의 흰 단추 셋과 모자 끈
+      const white = mat(0xffffff, { roughness: 0.3 });
+      for (const y of [0.56, 0.69, 0.82]) onDress(y, 0, 0.028, white).scale.set(1, 1, 0.5);
+    } else if (body === 'sailor') {
+      // 흰 세일러 깃과 빨간 스카프
+      const white = mat(0xffffff, { roughness: 0.5 });
+      const collar = ball(0.2, white, this.upper, 0, 0.9, 0.06);
+      collar.scale.set(1.25, 0.32, 1.1);
+      const red = mat(0xe24d4d, { roughness: 0.5 });
+      ball(0.05, red, this.upper, 0, 0.86, 0.2).scale.set(1.2, 0.8, 0.5);
+      ball(0.035, red, this.upper, -0.03, 0.79, 0.215).scale.set(0.8, 1.3, 0.5);
+      ball(0.035, red, this.upper, 0.03, 0.79, 0.215).scale.set(0.8, 1.3, 0.5);
+    } else if (body === 'strawberry') {
+      // 딸기 씨 같은 흰 점과, 목둘레의 초록 꼭지 잎
+      const seed = mat(0xfff2c8, { roughness: 0.5 });
+      for (let k = 0; k < 14; k++) {
+        const y = 0.5 + (k % 4) * 0.09 + (k % 2) * 0.03;
+        const a = (k / 14) * Math.PI * 2 + (k % 3) * 0.3;
+        onDress(y, a, 0.02, seed).scale.set(0.7, 1.1, 0.5);
+      }
+      const green = mat(0x6fb35b, { roughness: 0.7 });
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        const leaf = ball(0.07, green, this.upper, Math.sin(a) * 0.14, 0.95, Math.cos(a) * 0.14);
+        leaf.scale.set(1, 0.35, 0.6);
+        leaf.rotation.y = a;
+      }
+    }
+
+    // ── 팔찌: 오른손 손목 ──
+    if (outfit.bracelet) {
+      const wrist = this.arms[1];
+      const y = -0.25;
+      if (outfit.bracelet === 'gold') {
+        const ring = part(new THREE.TorusGeometry(0.07, 0.016, 8, 24), mat(0xe8b84a, { roughness: 0.25, metalness: 0.8 }), wrist, 0, y, 0);
+        ring.rotation.x = Math.PI / 2;
+      } else {
+        const colors = outfit.bracelet === 'pearl' ? [0xfdfbf6] : [0xff6f6f, 0xffb14d, 0xffe35c, 0x7ccf6a, 0x5fb3f0, 0xb38bf0];
+        for (let k = 0; k < 10; k++) {
+          const a = (k / 10) * Math.PI * 2;
+          ball(0.022, mat(colors[k % colors.length], { roughness: 0.25, metalness: outfit.bracelet === 'pearl' ? 0.15 : 0 }), wrist, Math.sin(a) * 0.072, y, Math.cos(a) * 0.072);
+        }
+      }
+    }
+
+    // ── 신발 ──
+    if (outfit.shoes) {
+      const color = outfit.shoes === 'mary-jane' ? 0xd93a4a : outfit.shoes === 'sneakers' ? 0xffffff : 0xffcf3f;
+      const shoe = mat(color, { roughness: outfit.shoes === 'mary-jane' ? 0.3 : 0.6 });
+      for (const [k, foot] of this.feet.entries()) {
+        const leg = this.legs[k];
+        const s1 = part(new THREE.SphereGeometry(0.108, 16, 12), shoe, leg, foot.position.x, foot.position.y - 0.005, foot.position.z + 0.005);
+        s1.scale.set(1, 0.62, 1.32);
+        if (outfit.shoes === 'mary-jane') {
+          const strap = part(new THREE.TorusGeometry(0.09, 0.012, 6, 16, Math.PI), mat(0x8e1f2c), leg, 0, -0.33, 0.06);
+          strap.rotation.y = Math.PI / 2;
+        } else if (outfit.shoes === 'sneakers') {
+          const sole = part(new THREE.CylinderGeometry(0.1, 0.1, 0.025, 16), mat(0xf48fb1), leg, 0, -0.395, 0.05);
+          sole.scale.set(1, 1, 1.35);
+        } else {
+          // 장화: 발목 위까지 올라오는 목
+          part(new THREE.CylinderGeometry(0.098, 0.1, 0.2, 16), shoe, leg, 0, -0.26, 0.01);
+        }
+      }
+    }
   }
 
   /** 머리 가운데의 월드 좌표 */
@@ -288,6 +522,22 @@ export class Character3D {
       this.head.rotation.y = Math.sin(t * 0.35) * 0.12;
       this.upper.position.y = Math.sin(t * 2.2) * 0.006;
       this.ears.forEach((ear, k) => (ear.rotation.x = Math.sin(t * 0.9 + k) * 0.04));
+    } else if (this.pose === 'bow') {
+      // 그랜절: 숙인 채로 천천히 숨 쉬고, 귀가 앞으로 늘어진다
+      this.upper.rotation.x = 1.22 + Math.sin(t * 1.4) * 0.02;
+      this.ears.forEach((ear, k) => (ear.rotation.x = 0.55 + Math.sin(t * 1.2 + k) * 0.04));
+    } else if (this.pose === 'crane') {
+      // 비둘기 쫓는 학: 날개(팔)를 퍼덕이며 들린 발을 까딱이고 고개를 앞으로 내민다
+      const flap = Math.sin(t * 7);
+      this.arms.forEach((arm, k) => (arm.rotation.z = (k === 1 ? 1 : -1) * (1.75 + flap * 0.3)));
+      this.legs[1].rotation.x = -1.15 + Math.sin(t * 3.5) * 0.12;
+      this.head.rotation.x = 0.12 + Math.sin(t * 3.5) * 0.06;
+      this.ears.forEach((ear, k) => (ear.rotation.x = -0.15 + Math.sin(t * 7 + k) * 0.1));
+    } else if (this.pose === 'cute') {
+      // 귀요미: 볼에 손을 댄 채 고개를 좌우로 갸웃갸웃, 살짝 통통 튄다
+      this.head.rotation.z = Math.sin(t * 2.6) * 0.22;
+      this.upper.position.y = Math.abs(Math.sin(t * 2.6)) * 0.02;
+      this.ears.forEach((ear, k) => (ear.rotation.x = Math.sin(t * 2.6 + k) * 0.12));
     } else {
       // 가만히 있을 때는 숨 쉬듯 움직이고, 가끔 고개를 갸웃한다.
       this.upper.position.y = Math.sin(t * 2.2) * 0.008;
@@ -313,5 +563,6 @@ export class Character3D {
 
   dispose(): void {
     this.disposables.forEach((d) => d.dispose());
+    this.outfitTrash.forEach((d) => d.dispose());
   }
 }

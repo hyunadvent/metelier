@@ -53,6 +53,7 @@ export function stampChanges(prev: AtelierDecor, next: AtelierDecor, stamps: Dec
   if (JSON.stringify(prev.colors ?? []) !== JSON.stringify(next.colors ?? [])) changed['palette:colors'] = now;
   if ((prev.wallpaper ?? 'plaster') !== (next.wallpaper ?? 'plaster')) changed['skin:wallpaper'] = now;
   if ((prev.floor ?? 'wood') !== (next.floor ?? 'wood')) changed['skin:floor'] = now;
+  if (JSON.stringify(prev.outfit ?? {}) !== JSON.stringify(next.outfit ?? {})) changed['skin:outfit'] = now;
   for (const id of propKeysOf(prev, next)) {
     if (JSON.stringify(prev.props?.[id] ?? null) !== JSON.stringify(next.props?.[id] ?? null)) changed[`prop:${id}`] = now;
   }
@@ -136,6 +137,7 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
   const colors = pick('palette:colors', first.decor.colors ?? [], second.decor.colors ?? []);
   const wallpaper = pick('skin:wallpaper', first.decor.wallpaper, second.decor.wallpaper);
   const floor = pick('skin:floor', first.decor.floor, second.decor.floor);
+  const outfit = pick('skin:outfit', first.decor.outfit, second.decor.outfit);
   // 물건마다 나중에 바꾼 쪽을 따른다 (복사본은 지운 쪽이 나중이면 지운다)
   const props: Partial<Record<string, PropPlace>> = {};
   let copies = 0;
@@ -158,6 +160,7 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
       ...(unlocks.length ? { unlocks } : {}),
       ...(wallpaper ? { wallpaper } : {}),
       ...(floor ? { floor } : {}),
+      ...(outfit && Object.keys(outfit).length ? { outfit } : {}),
     },
     stamps: { changed, removed },
   };

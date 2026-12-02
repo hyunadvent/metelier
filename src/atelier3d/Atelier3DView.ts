@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
-import { Character3D, type Pose3D } from './Character3D';
+import { Character3D, PHOTO_POSES, type Pose3D } from './Character3D';
 import {
   findFreeSpot,
   loadDecor,
@@ -39,6 +39,7 @@ import {
 } from './decor';
 import { WallImageCache } from './wallImages';
 import { buildExhibition, type ExhibitionRoom } from './exhibition';
+import type { Outfit } from './outfits';
 import { exhibitPictureSize, findExhibitSpot, isExhibitExpanded, setExhibitExpanded as setExhibitSize } from './exhibitWall';
 import { Stardust } from './Stardust';
 import { grantPaintBuff, paintBuffLeft, teaBuffReached } from '../app/paintBuff';
@@ -219,6 +220,8 @@ export interface Atelier3DEvents {
   onPlantSpot(slot: PlantSlot): void;
   /** 아직 준비 중인 활동을 눌렀을 때 */
   onUnavailable(hotspot: Hotspot3D): void;
+  /** 캐릭터 머리 위의 의상 아이콘을 눌렀을 때 (의상 교체 창을 연다) */
+  onOutfit?(): void;
 }
 
 /**
@@ -316,6 +319,12 @@ export class Atelier3DView {
   private exhibitWall: WallPicture[] = [];
   /** 지금 전시관에 있는가 */
   private inExhibit = false;
+  /** 스크린샷용 포즈: 걷거나 앉기 전까지 이 자세로 있는다 */
+  private photoPose: Pose3D | null = null;
+  /** 캐릭터를 누르면 머리 위에 뜨는 아이콘 (포즈, 의상). 'poses' 면 포즈 셋을 펼친 것 */
+  private charMenu: 'main' | 'poses' | null = null;
+  private readonly charMenuEl = document.createElement('div');
+  private charMenuStyle = '';
   /** 지금 화실에 입힌 벽지와 바닥 */
   private wallpaperShown: string | null = null;
   private floorShown: string | null = null;
@@ -420,6 +429,7 @@ export class Atelier3DView {
     void this.rebuildWall('atelier');
     void this.rebuildWall('exhibit');
     void this.refreshEasel();
+    this.character.setOutfit(decor.outfit ?? {});
     this.scene.add(this.room.group, this.exhibition.group, this.character.group, this.stardust.points);
 
     const canvas = this.renderer.domElement;
@@ -479,6 +489,11 @@ export class Atelier3DView {
     this.spotLayer.appendChild(this.removeButton);
     this.syncSeatSpots();
     this.setRemoveArmed(false);
+    // 캐릭터 머리 위 메뉴: 포즈, 의상 (포즈를 누르면 스크린샷용 포즈 셋을 펼친다)
+    this.charMenuEl.className = 'atelier3d__charmenu';
+    this.charMenuEl.style.display = 'none';
+    this.spotLayer.appendChild(this.charMenuEl);
+    this.renderCharMenu();
     this.wallRemoveButton.className = 'atelier3d__spot atelier3d__remove';
     this.wallRemoveButton.type = 'button';
     this.wallRemoveButton.dataset.testid = 'wall-remove-icon';
@@ -568,6 +583,7 @@ export class Atelier3DView {
     this.exhibitWall = decor.exhibit ?? [];
     this.room.setExhibitOpen(decor.unlocks?.includes('exhibition') ?? false);
     this.setSkins(decor);
+    this.character.setOutfit(decor.outfit ?? {});
     if (this.wallSelection && !this.wall.some((p) => p.id === this.wallSelection)) this.selectWallPicture(null);
     void this.rebuildWall('atelier');
     void this.rebuildWall('exhibit');
@@ -1384,6 +1400,7 @@ export class Atelier3DView {
   // ── 행동 ───────────────────────────────────────
 
   private walkTo(target: Ground, onArrive: (() => void) | null = null): void {
+    this.releasePhotoPose();
     this.finishWallEditing();
     this.wallFocusZ = null;
     if (this.activity) this.standUp();
@@ -1395,6 +1412,7 @@ export class Atelier3DView {
   }
 
   private sitDown(activity: Activity): void {
+    this.releasePhotoPose();
     this.target = null;
     this.activity = activity;
     this.heading = this.room.seats[activity].heading;
@@ -1502,9 +1520,91 @@ export class Atelier3DView {
     }
   }
 
-  /** 점프한다. 앉아 있거나 책을 고르는 중이거나 이미 떠 있으면 뛰지 않는다. */
+  /** 스크린샷용 포즈를 풀고 머리 위 메뉴를 닫는다 (걷거나 앉을 때) */
+  private releasePhotoPose(): void {
+    this.photoPose = null;
+    if (this.charMenu) this.setCharMenu(null);
+  }
+
+  /** 머리 위 메뉴를 열고 닫는다 */
+  private setCharMenu(menu: 'main' | 'poses' | null): void {
+    this.charMenu = menu;
+    this.renderCharMenu();
+  }
+
+  private renderCharMenu(): void {
+    const el = this.charMenuEl;
+    el.replaceChildren();
+    const button = (icon: string, label: string, onClick: () => void, testid: string) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'atelier3d__spot atelier3d__charmenu-button';
+      b.textContent = icon;
+      b.setAttribute('aria-label', label);
+      b.title = label;
+      b.dataset.testid = testid;
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onClick();
+      });
+      el.appendChild(b);
+    };
+    if (this.charMenu === 'main') {
+      button('🤸', '포즈', () => this.setCharMenu('poses'), 'char-pose');
+      button('👗', '의상', () => {
+        this.setCharMenu(null);
+        this.events.onOutfit?.();
+      }, 'char-outfit');
+    } else if (this.charMenu === 'poses') {
+      for (const pose of PHOTO_POSES) {
+        button(pose.icon, pose.label, () => this.takePhotoPose(pose.id), `pose-${pose.id}`);
+      }
+    }
+  }
+
+  /** 스크린샷용 포즈를 취한다 (걷기 전까지 그대로) */
+  takePhotoPose(pose: Pose3D): void {
+    if (this.activity) this.standUp();
+    this.target = null;
+    this.onArrive = null;
+    this.wait = null;
+    this.photoPose = pose;
+    this.character.setPose(pose);
+    this.setCharMenu(null);
+    this.shadowDirty = true;
+  }
+
+  /** 캐릭터에게 의상을 입힌다 */
+  setOutfit(outfit: Outfit): void {
+    this.character.setOutfit(outfit);
+    this.shadowDirty = true;
+  }
+
+  /** 머리 위 메뉴를 캐릭터 머리 위에 놓는다 */
+  private placeCharMenu(width: number, height: number): void {
+    let style = 'none';
+    if (this.charMenu && !this.firstPerson) {
+      const head = this.character.headPosition(this.headAt.clone()).add(new THREE.Vector3(0, 0.62, 0));
+      const q = head.project(this.camera);
+      if (q.z <= 1) {
+        const x = Math.min(width - 80, Math.max(80, (q.x * 0.5 + 0.5) * width));
+        const y = Math.min(height - 40, Math.max(90, (-q.y * 0.5 + 0.5) * height));
+        style = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
+      }
+    }
+    if (style === this.charMenuStyle) return;
+    this.charMenuStyle = style;
+    if (style === 'none') this.charMenuEl.style.display = 'none';
+    else {
+      this.charMenuEl.style.display = '';
+      this.charMenuEl.style.transform = style;
+    }
+  }
+
+  /** 점프한다 (스페이스). 앉아 있거나 책을 고르는 중이거나 이미 떠 있으면 뛰지 않는다. */
   private tryJump(): void {
     if (this.activity || this.wait || this.jump.height > 0) return;
+    this.releasePhotoPose();
     this.jump = { height: 0, velocity: JUMP_SPEED };
     this.events.onControl?.('jump');
   }
@@ -1815,9 +1915,13 @@ export class Atelier3DView {
       return;
     }
     if (this.isCharacterAt(e.clientX, e.clientY)) {
-      this.tryJump();
+      // 캐릭터를 누르면 머리 위에 포즈·의상 아이콘 (다시 누르면 닫는다)
+      this.selectProp(null);
+      this.setCharMenu(this.charMenu ? null : 'main');
       return;
     }
+    // 다른 곳을 누르면 캐릭터 메뉴를 닫는다
+    if (this.charMenu) this.setCharMenu(null);
     // 투명 문을 누르면: 화실에서는 전시관으로(열려 있으면), 전시관에서는 화실로
     if (this.isDoorAt(e.clientX, e.clientY)) {
       this.selectProp(null);
@@ -2026,6 +2130,7 @@ export class Atelier3DView {
       const wanted = { x: this.position.x + keyDir.x * step, z: this.position.z + keyDir.z * step };
       this.position = clampDestination(wanted, this.walkArea);
       this.heading = Math.atan2(keyDir.x, keyDir.z);
+      this.releasePhotoPose();
       this.character.setPoseIfChanged('walk');
     } else if (this.target) {
       const before = this.position;
@@ -2050,7 +2155,7 @@ export class Atelier3DView {
         then();
       }
     } else if (!this.activity) {
-      this.character.setPoseIfChanged('idle');
+      this.character.setPoseIfChanged(this.photoPose ?? 'idle');
     }
 
     if (this.jump.velocity !== 0 || this.jump.height > 0) this.jump = stepJump(this.jump, dt);
@@ -2292,6 +2397,7 @@ export class Atelier3DView {
     const height = this.host.clientHeight;
     this.placeTurnButton(width, height);
     this.placeSeatSpots(width, height);
+    this.placeCharMenu(width, height);
     const pulse = 1 + 0.1 * Math.sin(this.time * 4);
     for (const { hotspot, el } of this.spots) {
       const p = hotspot.position.clone().project(this.camera);

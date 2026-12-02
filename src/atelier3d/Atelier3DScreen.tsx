@@ -21,6 +21,8 @@ import { AtelierMenu } from './AtelierMenu';
 import { ScreenshotDialog } from './ScreenshotDialog';
 import { BrushShopDialog } from './BrushShopDialog';
 import { SkinDialog } from './SkinDialog';
+import { OutfitDialog } from './OutfitDialog';
+import type { Outfit } from './outfits';
 import { expandExhibitSpot } from './exhibitWall';
 import { FLOORS, WALLPAPERS, type FloorId, type WallpaperId } from './skins';
 import type { UnlockId } from './decor';
@@ -111,6 +113,19 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     const key = BRUSHES[id].unlock;
     if (!key) return false;
     return buyUnlock(key, BRUSHES[id].label, `🖌️ ${BRUSHES[id].label}를 샀어요! 색칠할 때 이 붓으로 칠해요`);
+  };
+  /** 의상 교체 창이 열려 있다 */
+  const [outfitOpen, setOutfitOpen] = useState(false);
+  /** 의상을 바꾼다: 화실의 캐릭터에 바로 입히고 저장한다 */
+  const changeOutfit = (outfit: Outfit) => {
+    setDecor((previous) => {
+      const next = { ...previous };
+      if (Object.keys(outfit).length) next.outfit = outfit;
+      else delete next.outfit;
+      saveDecor(next);
+      return next;
+    });
+    viewRef.current?.setOutfit(outfit);
   };
   /** 전시관을 넓힐지 묻는 중 */
   const [askExpand, setAskExpand] = useState(false);
@@ -258,6 +273,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
             setWallSelected(null);
           },
           onPlantSpot: setPlantSlot,
+          onOutfit: () => setOutfitOpen(true),
           onUnavailable: (hotspot) => setToast(`"${hotspot.label}"는 곧 만나요`),
         },
         { startSeated },
@@ -417,6 +433,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
           onExpandExhibit={area === 'exhibit' && !(decor.unlocks ?? []).includes('exhibit-expand') ? () => setAskExpand(true) : undefined}
         />
       </header>
+      {outfitOpen && <OutfitDialog outfit={decor.outfit ?? {}} onChange={changeOutfit} onClose={() => setOutfitOpen(false)} />}
       {askExpand && (
         <ConfirmDialog
           title="전시관을 넓힐까요?"
@@ -485,7 +502,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
         </p>
       )}
       {error && <p className="atelier__message">{error}</p>}
-      {!error && !wallSelected && !paletteOpen && !skinOpen && !brushShopOpen && !furnitureOpen && hints.length > 0 && (
+      {!error && !wallSelected && !paletteOpen && !skinOpen && !brushShopOpen && !furnitureOpen && !outfitOpen && hints.length > 0 && (
         <p className="atelier__hint" data-testid="atelier-hint">
           {hints.map((h) => (
             <span key={h.action} className="atelier__hint-item">

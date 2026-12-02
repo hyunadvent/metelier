@@ -9,7 +9,6 @@ describe('화실 안내 문구', () => {
       'walk',
       'look',
       'zoom',
-      'jump',
       'continue',
       'hang',
     ]);
@@ -17,12 +16,13 @@ describe('화실 안내 문구', () => {
 
   it('해 본 조작은 빠지고, 다 해 보면 안내가 없다', () => {
     const ctx = { activity: null, touch: false, easelPainting: false } as const;
-    expect(actions(hintItems(ctx, new Set<HintAction>(['walk', 'jump'])))).toEqual(['look', 'zoom', 'hang']);
+    expect(actions(hintItems(ctx, new Set<HintAction>(['walk'])))).toEqual(['look', 'zoom', 'hang']);
     expect(hintItems(ctx, new Set<HintAction>(['walk', 'look', 'zoom', 'jump', 'hang']))).toEqual([]);
     // 1인칭: 확대와 캐릭터 누르기 점프 안내는 없다 (PC 는 스페이스 점프만)
     expect(actions(hintItems({ ...ctx, firstPerson: true }, new Set()))).not.toContain('zoom');
-    expect(hintItems({ ...ctx, firstPerson: true, touch: false }, new Set()).find((h) => h.action === 'jump')?.text).toBe('스페이스로 점프');
-    expect(actions(hintItems({ ...ctx, firstPerson: true, touch: true }, new Set()))).not.toContain('jump');
+    // 점프 안내는 없다
+    expect(actions(hintItems({ ...ctx, firstPerson: true, touch: false }, new Set()))).not.toContain('jump');
+    expect(actions(hintItems({ ...ctx, touch: true }, new Set()))).not.toContain('jump');
   });
 
   it('이젤에 앉아 있을 때와 차를 마실 때의 안내', () => {
