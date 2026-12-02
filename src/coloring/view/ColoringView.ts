@@ -8,7 +8,7 @@ import { finishedColors } from '../finishedColors';
 import { createLowContrastOutline } from './lowContrastOutline';
 import { isLowContrast } from '../contrast';
 import type { HabitRecorder } from '../habits';
-import type { LoadedPainting } from '../painting';
+import { hexToRgb, type LoadedPainting } from '../painting';
 import { clampPlacement, clampZoom, fitScale, scaleAround, type Placement, type Rect } from './viewport';
 
 /** 붓이 칠하는 반지름 (화면 픽셀). 확대하면 그림 기준으로는 가늘어진다. */
@@ -615,6 +615,23 @@ export class ColoringView {
   }
 
   /** 필요한 곳을 모두 칠한 물감 번호 */
+  /**
+   * 아직 다 칠하지 않은 칸을 모두 그 칸의 물감 색으로 채운다 (95% 를 칠해 완성할 때).
+   * @returns 채운 칸 수
+   */
+  fillRemainingRegions(): number {
+    const e = this.engine;
+    const colorOf = new Map(this.painting.meta.palette.map((p) => [p.number, hexToRgb(p.color)]));
+    const entries = this.painting.meta.regions
+      .filter((r) => (e.regionSize[r.id] ?? 0) > 0 && !e.isFilled(r.id) && colorOf.has(r.number))
+      .map((r) => ({ region: r.id, color: colorOf.get(r.number)! }));
+    if (entries.length === 0) return 0;
+    e.fillRegionsSolid(entries);
+    this.flush();
+    this.notifyChange();
+    return entries.length;
+  }
+
   finishedColors(): Set<number> {
     const e = this.engine;
     return finishedColors(this.painting.meta.regions, (id) => e.regionSize[id] ?? 0, (id) => e.isFilled(id));

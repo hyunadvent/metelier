@@ -30,6 +30,16 @@ function paintAcross(engine: PaintEngine, color: Rgb | null, radius = 3): void {
 }
 
 describe('PaintEngine', () => {
+  it('남은 칸을 한 색으로 가득 채우고, 한 번에 되돌린다 (95% 완성 마무리)', () => {
+    const engine = makeEngine();
+    engine.fillRegionsSolid([{ region: 2, color: BLUE }]);
+    expect(engine.isFilled(2)).toBe(true);
+    expect(pixel(engine, 30, 10)).toEqual([...BLUE, 255]);
+    expect(engine.isFilled(1)).toBe(false);
+    engine.undo();
+    expect(engine.coverage(2)).toBe(0);
+  });
+
   it('테두리 가까이 칠하면 테두리 쪽으로 더 칠해진다 (칸 밖으로는 안 나간다)', () => {
     const engine = makeEngine();
     engine.setBrush({ kind: 'paint', color: RED });

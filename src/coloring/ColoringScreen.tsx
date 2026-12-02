@@ -8,6 +8,9 @@ import { BUILTIN_PAINTINGS } from './builtinPaintings';
 import { loadDecor } from '../atelier3d/decor';
 import { listStoredPaintings, loadGalleryItem, type StoredPaintingSummary } from '../storage/db';
 import { pointsFor } from '../progress/points';
+
+/** 칸을 이만큼 칠하면 그림을 완성한 것으로 친다 (남은 칸은 저절로 채운다) */
+const COMPLETE_RATIO = 0.95;
 import { BRUSH_SIZES, BRUSHES, loadBrushChoice, ownedBrushes, saveBrushChoice, SIZE_SCALE } from './brushes';
 import { useHintsDone } from '../app/useHintsDone';
 import { useAuth } from '../auth/AuthContext';
@@ -290,6 +293,10 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
     if (!view || progress.total === 0) return;
     if (progress.filled > filledRef.current) sound.fill();
     filledRef.current = progress.filled;
+    // 칸을 95% 넘게 칠하면 완성: 남은 칸은 그 칸의 물감 색으로 채워 마무리한다 (채우면 다음 진행도에서 완성된다)
+    if (!completedRef.current && progress.filled < progress.total && progress.filled >= Math.ceil(progress.total * COMPLETE_RATIO)) {
+      if (view.fillRemainingRegions() > 0) return;
+    }
     if (progress.filled === progress.total && !completedRef.current) {
       completedRef.current = true;
       setIsComplete(true);

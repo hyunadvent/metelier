@@ -248,6 +248,45 @@ export class PaintEngine {
     if (this.coverage(region) >= REGION_AUTOFILL) this.fillRemaining(region);
   }
 
+  /**
+   * 칸들을 한 색으로 가득 채운다 (그림을 거의 다 칠해 완성할 때 남은 칸을 마무리한다).
+   * 한 번의 되돌리기 기록으로 남는다.
+   */
+  fillRegionsSolid(entries: { region: number; color: Rgb }[]): void {
+    this.endStroke();
+    const { width, regionIds, pixels } = this;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const { region, color } of entries) {
+      const b = region * 4;
+      const x0 = this.regionBox[b];
+      const y0 = this.regionBox[b + 1];
+      const x1 = this.regionBox[b + 2];
+      const y1 = this.regionBox[b + 3];
+      if (x1 < x0) continue;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const i = y * width + x;
+          if (regionIds[i] !== region) continue;
+          this.remember(i);
+          pixels[i * 4] = color[0];
+          pixels[i * 4 + 1] = color[1];
+          pixels[i * 4 + 2] = color[2];
+          pixels[i * 4 + 3] = 255;
+          this.updateCovered(i);
+        }
+      }
+      minX = Math.min(minX, x0);
+      minY = Math.min(minY, y0);
+      maxX = Math.max(maxX, x1);
+      maxY = Math.max(maxY, y1);
+    }
+    if (maxX >= minX) this.markDirty(minX, minY, maxX, maxY);
+    this.endStroke();
+  }
+
   /** 스트로크를 끝내고, 바뀐 픽셀이 있으면 되돌리기 기록에 남긴다. */
   endStroke(): void {
     const region = this.activeRegion;
