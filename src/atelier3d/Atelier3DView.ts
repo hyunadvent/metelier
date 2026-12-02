@@ -130,10 +130,10 @@ const SEAT_ICON: Partial<Record<PropKind, string>> = { stool: '🪑', pouf: '�
 /** 원래 있던 의자·방석에 앉는 활동 표시: 이젤 앞 의자(그림), 찻상 방석(차), 노란 방석(책) */
 const SEAT_OF_SPOT: Partial<Record<Hotspot3DId, PropId>> = { stool: 'stool', window: 'tea-cushion', bookshelf: 'pouf' };
 /**
- * 액션 아이콘은 캐릭터가 그 물건 가까이(물건 가장자리에서 의자 하나 너비쯤) 가야 스르륵 보인다.
- * 이젤의 그림 고르기 표시만 늘 보인다. 캐릭터 몸의 반지름만큼 더한다.
+ * 액션 아이콘은 캐릭터가 그 물건 가까이(물건 가장자리에서 1.2m 안) 가야 스르륵 보인다.
+ * 이젤의 그림 고르기 표시만 늘 보인다. 0.9m 에 캐릭터 몸의 반지름(0.3m)을 더한다.
  */
-const SPOT_NEAR = 0.6 + 0.3;
+const SPOT_NEAR = 0.9 + 0.3;
 /** 늘 보이는 표시: 이젤의 그림 고르기, 그림 벽 (처음 온 사람도 벽에 그림을 걸 수 있는 줄 알게) */
 const ALWAYS_SPOTS = new Set<Hotspot3DId>(['easel', 'gallery-wall']);
 /** 물건이 아닌 표시의 바닥 자리와 크기 (반 너비·반 깊이) */
