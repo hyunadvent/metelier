@@ -9,8 +9,6 @@ import { addEarned, loadDecor, saveDecor } from '../atelier3d/decor';
 import { listStoredPaintings, loadGalleryItem, type StoredPaintingSummary } from '../storage/db';
 import { pointsFor } from '../progress/points';
 
-/** 칸을 이만큼 칠하면 그림을 완성한 것으로 친다 (남은 칸은 저절로 채운다) */
-const COMPLETE_RATIO = 0.95;
 import { BRUSH_SIZES, BRUSHES, loadBrushChoice, ownedBrushes, saveBrushChoice, SIZE_SCALE } from './brushes';
 import { useHintsDone } from '../app/useHintsDone';
 import { useAuth } from '../auth/AuthContext';
@@ -331,10 +329,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
     filledRef.current = progress.filled;
     // 붓을 누른 채 칠하는 중에는 완성하지 않는다: 마지막 칸을 칠하고 손을 뗄 때 완성한다
     if (pressingRef.current) return;
-    // 칸을 95% 넘게 칠하면 완성: 남은 칸은 그 칸의 물감 색으로 채워 마무리한다 (채우면 다음 진행도에서 완성된다)
-    if (!completedRef.current && progress.filled < progress.total && progress.filled >= Math.ceil(progress.total * COMPLETE_RATIO)) {
-      if (view.fillRemainingRegions() > 0) return;
-    }
+    // 모든 칸을 다 칠해야 완성이다 (남은 칸을 저절로 채우지 않는다)
     if (progress.filled === progress.total && !completedRef.current) {
       completedRef.current = true;
       setIsComplete(true);
