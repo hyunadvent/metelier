@@ -141,6 +141,12 @@ export function listProgress(): Promise<ProgressRecord[]> {
   return run<ProgressRecord[]>(PROGRESS, 'readonly', (s) => s.getAll());
 }
 
+/** 칠하던 그림의 ID 들 (그림판 그림을 읽지 않으므로 가볍다). */
+export async function listProgressIds(): Promise<string[]> {
+  const keys = await run<IDBValidKey[]>(PROGRESS, 'readonly', (s) => s.getAllKeys());
+  return keys.filter((k): k is string => typeof k === 'string');
+}
+
 export async function deleteProgress(paintingId: string, options?: WriteOptions): Promise<void> {
   await run(PROGRESS, 'readwrite', (s) => s.delete(paintingId));
   await removed('progress', paintingId, options);

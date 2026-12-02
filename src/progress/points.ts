@@ -38,6 +38,12 @@ export const UNLOCK_COST = {
 /** 다음 난이도를 열려면 앞 난이도의 그림을 이만큼 완성해야 한다 */
 export const LEVEL_UNLOCK_COUNT = 2;
 
+/** 앞 난이도에 그림이 이보다 적으면 있는 만큼만 완성하면 열린다 (아니면 영영 열 수 없다) */
+export function unlockCountFor(level: PaintingLevel): number {
+  const available = BUILTIN_PAINTINGS.filter((p) => p.level === level).length;
+  return Math.max(1, Math.min(LEVEL_UNLOCK_COUNT, available));
+}
+
 const LEVEL_OF = new Map<string, PaintingLevel>(BUILTIN_PAINTINGS.map((p) => [p.id, p.level]));
 
 /** 그림의 난이도. 고르는 창에서 뺀 예전 그림은 모두 초급이었다. 사진 그림이나 모르는 그림은 null */
@@ -90,7 +96,7 @@ export function levelLocks(completed: Iterable<string>): LevelLock[] {
   return PAINTING_LEVELS.map((level, i) => {
     if (i === 0) return { level: level.id, unlocked: true };
     const previous = PAINTING_LEVELS[i - 1];
-    const remaining = Math.max(0, LEVEL_UNLOCK_COUNT - counts[previous.id]);
+    const remaining = Math.max(0, unlockCountFor(previous.id) - counts[previous.id]);
     return remaining === 0 ? { level: level.id, unlocked: true } : { level: level.id, unlocked: false, previousLabel: previous.label, remaining };
   });
 }

@@ -1,6 +1,7 @@
 import { decorUpdatedAt, loadDecor, loadDecorStamps, normalizeDecor, resetDecor, saveDecor } from '../atelier3d/decor';
 import { mergeDecor, normalizeStamps, sameStampedDecor, type StampedDecor } from '../atelier3d/decorMerge';
 import { notifyRemoteApplied, onLocalChange, type SyncKind } from '../storage/changes';
+import { cleanupRemovedPaintings } from '../storage/cleanupPaintings';
 import {
   clearLocalPaintings,
   deleteGalleryItem,
@@ -157,6 +158,9 @@ export class SyncManager {
     if (this.stopped) return;
     this.setStatus({ state: 'syncing', lastSyncedAt: this.status.lastSyncedAt });
     try {
+      // 없어진 그림의 기록을 먼저 지운다. 지운 기록이 이번 차례에 그대로 서버에도 올라간다
+      // (다른 기기나 서버에만 남아 있던 것도 다음 차례에 받자마자 지워진다).
+      await cleanupRemovedPaintings().catch(() => null);
       const [all, local, tombstones] = await Promise.all([this.store.list(), this.localEntries(), listTombstones()]);
       // 기다리는 동안 멈췄으면 (로그아웃, 화면을 다시 띄움) 받은 것을 쓰지 않는다
       if (this.stopped) return;

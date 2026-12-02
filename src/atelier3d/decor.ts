@@ -669,7 +669,7 @@ export const DEFAULT_DECOR: AtelierDecor = {
     'back-large': { kind: 'builtin', id: 'meadow' },
     'back-small-top': { kind: 'builtin', id: 'pink-flowers' },
     'back-small-bottom': { kind: 'builtin', id: 'rose-flowers' },
-    'door-near': { kind: 'painting', paintingId: 'swallows' },
+    'door-near': { kind: 'painting', paintingId: 'sunny-kitten' },
     'door-far': { kind: 'builtin', id: 'lilac-flowers' },
   },
   plants: { 'window-stand': 'leafy' },

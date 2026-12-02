@@ -44,3 +44,12 @@ export function savePickedPainting(paintingId: string): void {
     // 저장할 수 없는 환경이면 이번 접속 동안만 유지된다.
   }
 }
+
+/** 올려 둔 그림을 내린다 (그림 파일이 없어졌을 때). */
+export function clearPickedPainting(): void {
+  try {
+    localStorage.removeItem(PICKED_KEY);
+  } catch {
+    // 지울 수 없는 환경이면 그냥 둔다.
+  }
+}

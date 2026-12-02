@@ -2,6 +2,7 @@ import { Application } from 'pixi.js';
 import { pickEaselProgress } from '../atelier3d/easelPicture';
 import { BUILTIN_PAINTINGS, builtinThumbnail, RETIRED_PAINTINGS } from '../coloring/builtinPaintings';
 import { isPhotoPaintingId, loadPainting, type PaintingMeta } from '../coloring/painting';
+import { cleanupRemovedPaintings } from '../storage/cleanupPaintings';
 import { listProgress } from '../storage/db';
 
 /**
@@ -132,6 +133,8 @@ export async function preloadForStart(
     });
 
   tick();
+  // 없어진 그림(다시 만들면서 지운 예전 그림)의 기록을 먼저 치운다. 이젤이 그런 그림을 고르지 않게.
+  await cleanupRemovedPaintings().catch(() => null);
   await Promise.all(
     thumbs.map(async (url) => {
       await warm(url);
