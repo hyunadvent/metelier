@@ -79,7 +79,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   const brushHandle = useRef<BrushHandle | null>(null);
   const [painting, setPainting] = useState<LoadedPainting | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
-  /** 쓰는 붓과 색칠 범위 (화실 메뉴의 '붓 구매' 에서 산 붓을 고른다). 범위는 붓마다 고를 수 있는 것이 다르다. */
+  /** 쓰는 붓과 색칠 범위 (화실 메뉴의 '붓 교체' 에서 산 붓을 고른다). 범위는 붓마다 고를 수 있는 것이 다르다. */
   const [brushChoice, setBrushChoice] = useState(() => loadBrushChoice(ownedBrushes(loadDecor().unlocks)));
   const brushInfo = BRUSHES[brushChoice.brush];
   const chooseSize = (size: number) => {

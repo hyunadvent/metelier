@@ -16,7 +16,7 @@ interface AtelierMenuProps {
   onTogglePerson(): void;
   /** 지금 화면을 사진으로 찍기 */
   onScreenshot(): void;
-  /** 붓 구매 창 열기 */
+  /** 붓 교체 창 열기 */
   onBrushShop(): void;
   /** 벽지 변경·바닥 변경 창 열기. 없으면(전시관) 메뉴에 나오지 않는다 */
   onWallpaper?(): void;
@@ -93,7 +93,7 @@ export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onTogg
                 onBrushShop();
               }}
             >
-              <span aria-hidden="true">🖌️</span> 붓 구매
+              <span aria-hidden="true">🖌️</span> 붓 교체
             </button>
           </li>
           {onWallpaper && (

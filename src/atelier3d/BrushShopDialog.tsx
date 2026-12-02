@@ -14,7 +14,7 @@ interface BrushShopDialogProps {
   onClose(): void;
 }
 
-/** 화실 메뉴의 '붓 구매': 붓을 색칠 포인트로 사고, 가진 붓 가운데 쓸 붓을 고른다 */
+/** 화실 메뉴의 '붓 교체': 붓을 색칠 포인트로 사고, 가진 붓 가운데 쓸 붓을 고른다 */
 export function BrushShopDialog({ unlocks, points, onBuy, onClose }: BrushShopDialogProps) {
   const owned = ownedBrushes(unlocks);
   const [using, setUsing] = useState<BrushId>(() => loadBrushChoice(owned).brush);
@@ -37,7 +37,7 @@ export function BrushShopDialog({ unlocks, points, onBuy, onClose }: BrushShopDi
   };
 
   return (
-    <Dialog title="🖌️ 붓 구매" onClose={onClose}>
+    <Dialog title="🖌️ 붓 교체" onClose={onClose}>
       <p className="dialog__text">색칠 포인트로 새 붓을 사요. 산 붓은 색칠할 때 써요. (지금 {points}포인트)</p>
       <ul className="brush-shop" data-testid="brush-shop">
         {BRUSH_IDS.map((id) => {
