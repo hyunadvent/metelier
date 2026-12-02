@@ -27,6 +27,10 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   { id: 'snow-cutie', title: '눈밭의 귀염둥이', level: 'easy' },
   // 칸 36, 물감 9 (칸은 적지만 구름 음영처럼 비슷한 색이 많다)
   { id: 'cloud-mountain', title: '구름 위의 산', level: 'normal' },
+  // 칸 441, 물감 22
+  { id: 'rose-bouquet', title: '장미 다발', level: 'normal' },
+  // 칸 854, 물감 20 (비슷한 색을 넓게 묶었다: mergeDistance 45)
+  { id: 'hollyhock-garden', title: '접시꽃 정원', level: 'normal' },
   // 칸 394, 물감 23
   { id: 'cypress-wheat', title: '사이프러스가 있는 밀밭', level: 'hard' },
 ];

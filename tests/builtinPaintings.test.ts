@@ -16,14 +16,13 @@ describe('처음부터 들어 있는 그림', () => {
     }
   });
 
-  it('초급 · 중급 · 고급이 모두 있고, 고급이 칸이 가장 많다', () => {
+  it('초급 · 중급 · 고급이 모두 있고, 그림마다 칸이 있다', () => {
+    // 난이도는 칸 수만으로 정하지 않는다 (중급의 장미·접시꽃은 고급보다 칸이 많지만 모양이 단순하다)
     const regionsOf = (id: string) => (JSON.parse(readFileSync(join(dir(id), 'meta.json'), 'utf8')) as { regions: unknown[] }).regions.length;
-    const most = PAINTING_LEVELS.map((level) => {
+    for (const level of PAINTING_LEVELS) {
       const list = BUILTIN_PAINTINGS.filter((p) => p.level === level.id);
       expect([level.id, list.length > 0]).toEqual([level.id, true]);
-      return Math.max(...list.map((p) => regionsOf(p.id)));
-    });
-    // 중급은 칸 수보다 색이 비슷한 칸(구름의 음영)이 많아 어렵다
-    expect(most[2]).toBeGreaterThan(Math.max(most[0], most[1]));
+      for (const p of list) expect([p.id, regionsOf(p.id) > 0]).toEqual([p.id, true]);
+    }
   });
 });

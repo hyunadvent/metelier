@@ -69,9 +69,11 @@ describe('난이도 열기', () => {
 
   it('앞 난이도에 그림이 2개보다 적으면 있는 만큼만 완성하면 된다', () => {
     expect(LEVEL_UNLOCK_COUNT).toBe(2);
-    // 초급은 여러 장이라 두 장, 중급은 한 장뿐이라 한 장
-    expect(unlockCountFor('easy')).toBe(2);
-    expect(unlockCountFor('normal')).toBe(1);
+    // 그림이 두 장 이상이면 두 장, 한 장뿐이면 한 장
+    for (const level of ['easy', 'normal', 'hard'] as const) {
+      const n = BUILTIN_PAINTINGS.filter((p) => p.level === level).length;
+      expect(unlockCountFor(level)).toBe(Math.max(1, Math.min(2, n)));
+    }
   });
 
   it('처음에는 초급만 열려 있다', () => {
@@ -84,8 +86,9 @@ describe('난이도 열기', () => {
     expect(unlocked(['sunny-kitten'])).toEqual([true, false, false]);
     expect(unlocked(['sunny-kitten', 'sunny-kitten'])).toEqual([true, false, false]);
     expect(unlocked(easy)).toEqual([true, true, false]);
-    expect(levelLocks(easy)[2].remaining).toBe(1);
-    expect(unlocked([...easy, 'cloud-mountain'])).toEqual([true, true, true]);
+    expect(levelLocks(easy)[2].remaining).toBe(2);
+    expect(unlocked([...easy, 'cloud-mountain'])).toEqual([true, true, false]);
+    expect(unlocked([...easy, 'cloud-mountain', 'rose-bouquet'])).toEqual([true, true, true]);
     // 사진으로 만든 그림은 난이도가 없어 열리지 않는다
     expect(unlocked(['photo-abc'])).toEqual([true, false, false]);
   });
