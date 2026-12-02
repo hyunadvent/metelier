@@ -34,6 +34,16 @@ export function labelSize(clearance: number): number {
   return Math.round(Math.min(64, Math.max(18, clearance * 0.9)));
 }
 
+/**
+ * 번호가 칸 테두리를 넘지 않는 가장 큰 글자 크기 (그림 좌표).
+ * 칸 안에 그릴 수 있는 가장 큰 원(반지름 clearance) 안에 글자 상자가 들어가는 크기다.
+ * 한 자리 숫자는 글자 상자가 좁아 더 크게 쓸 수 있고, 두 자리는 가로로 넓어 작게 잡는다.
+ * 색칠 화면은 이보다 작게 그릴 수 있을 때만 번호를 보여 준다 (아니면 번호를 그리지 않는다).
+ */
+export function labelFit(clearance: number, digits = 1): number {
+  return Math.max(1, Math.round(clearance * (digits >= 2 ? 1.5 : 2.2)));
+}
+
 function toDataUrl(rgba: Uint8ClampedArray<ArrayBuffer>, width: number, height: number): string {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -115,7 +125,7 @@ export function buildPackage(p: EditorPainting): Record<string, string> {
       name: `칸 ${k + 1}`,
       number: assignment[r.id - 1],
       pixels: r.pixels,
-      label: { x: r.x, y: r.y, size: labelSize(r.clearance) },
+      label: { x: r.x, y: r.y, size: labelSize(r.clearance), fit: labelFit(r.clearance, String(assignment[r.id - 1]).length) },
     })),
   };
 

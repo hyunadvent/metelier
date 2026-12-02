@@ -169,6 +169,13 @@ export function segment(darkness: Uint8Array, width: number, height: number, opt
 export interface MergeOptions {
   /** 이보다 작은 칸은 이웃 칸에 합친다 (픽셀 수) */
   minPixels: number;
+  /**
+   * 폭이 이보다 좁은 칸도 합친다 (clearanceOf 와 함께 준다).
+   * 선 사이에 남은 실오라기 같은 칸은 넓이가 되어도 붓 끝을 올려놓을 수 없다.
+   */
+  minClearance?: number;
+  /** 칸의 폭 (테두리에서 가장 먼 점까지의 거리). minClearance 와 함께 쓴다 */
+  clearanceOf?(id: number): number;
   /** 합치지 않고 그대로 둘 칸 (눈의 반짝이처럼 비워 두는 곳): 칸 ID 를 받아 참이면 남긴다 */
   keep?(id: number): boolean;
   /** 칸의 색. 주면 맞닿은 길이가 비슷할 때 색이 가까운 이웃을 고른다 */
@@ -233,10 +240,14 @@ export function mergeSmallRegions(seg: Segmentation, width: number, height: numb
     return Math.hypot(ca[0] - cb[0], ca[1] - cb[1], ca[2] - cb[2]);
   };
 
+  const minClearance = options.minClearance ?? 0;
+  /** 가는 칸인가 (넓이는 되어도 붓 끝을 올려놓을 수 없는 칸) */
+  const thin = (id: number) => minClearance > 0 && (options.clearanceOf?.(id) ?? Infinity) < minClearance;
+
   const order = [...Array(count).keys()].map((k) => k + 1).sort((a, b) => size[a] - size[b]);
   for (const id of order) {
     const small = find(id);
-    if (size[small] >= options.minPixels || keep(small)) continue;
+    if ((size[small] >= options.minPixels && !thin(small)) || keep(small)) continue;
     const neighbours = border.get(small);
     if (!neighbours) continue;
     let best = 0;
@@ -255,8 +266,9 @@ export function mergeSmallRegions(seg: Segmentation, width: number, height: numb
       }
     }
     if (!best) continue;
-    // 큰 칸이 부모가 된다 (번호 자리와 색은 큰 쪽을 따른다)
-    const [from, to] = size[small] <= size[best] ? [small, best] : [best, small];
+    // 큰 칸이 부모가 된다 (번호 자리와 색은 큰 쪽을 따른다).
+    // 가는 칸은 넓이가 커도 이웃에 들어간다: 부모로 남으면 합치고 또 합쳐 그림이 뭉개진다.
+    const [from, to] = thin(small) || size[small] <= size[best] ? [small, best] : [best, small];
     parent[from] = to;
     size[to] += size[from];
     size[from] = 0;

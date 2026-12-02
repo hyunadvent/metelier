@@ -165,6 +165,20 @@ describe('작은 칸 합치기', () => {
     expect(merged.count).toBe(3);
   });
 
+  it('넓이는 되어도 폭이 좁으면 이웃에 합친다 (선 사이 실오라기)', () => {
+    const w = 40;
+    const h = 10;
+    const ids = new Uint16Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) ids[y * w + x] = x < 10 ? 1 : x < 13 ? 2 : 3;
+    // 2번 칸은 30픽셀로 넓이 기준(20)은 넘지만 폭이 1.5 라 합쳐진다
+    const merged = mergeSmallRegions({ ids, count: 3 }, w, h, {
+      minPixels: 20,
+      minClearance: 2,
+      clearanceOf: (id) => (id === 2 ? 1.5 : 10),
+    });
+    expect(merged.count).toBe(2);
+  });
+
   it('큰 칸만 있으면 그대로 둔다', () => {
     const { seg, width, height } = threeCells(6);
     const merged = mergeSmallRegions(seg, width, height, { minPixels: 40 });

@@ -16,15 +16,27 @@ export interface PairOptions {
   threshold: number;
   /** 이보다 작은 덩어리는 칸이 되지 않고 이웃 칸에 붙는다 (픽셀 수) */
   minArea: number;
-  /** 이보다 작은 칸은 이웃 칸에 합친다 (픽셀 수) */
+  /**
+   * 이보다 작은 칸은 이웃 칸에 합친다 (픽셀 수).
+   * 칸은 선화가 나눈 대로 두는 것이 원칙이라, 붓 끝을 올려놓기 어려운 조각만 걸러낼 만큼만 잡는다.
+   */
   minPaintable: number;
+  /** 폭이 이보다 좁은 칸도 이웃에 합친다 (선 사이에 남은 실오라기) */
+  minClearance?: number;
   /** 이 거리(RGB) 안의 색은 한 물감으로 묶는다 */
   mergeDistance: number;
   /** 이보다 작고 완성본 색이 흰 칸은 합치지 않고 비워 둔다 (반짝이). 0 이면 모두 합친다 */
   glintPixels?: number;
 }
 
-export const DEFAULT_PAIR_OPTIONS: PairOptions = { threshold: 110, minArea: 40, minPaintable: 260, mergeDistance: 22, glintPixels: 150 };
+export const DEFAULT_PAIR_OPTIONS: PairOptions = {
+  threshold: 110,
+  minArea: 40,
+  minPaintable: 100,
+  minClearance: 2,
+  mergeDistance: 22,
+  glintPixels: 150,
+};
 
 /** 반짝이로 볼 밝기: 세 색이 모두 이보다 밝으면 종이에 가까운 흰 칸으로 본다 */
 const GLINT_CHANNEL = 228;
@@ -115,9 +127,10 @@ export function paintingFromPair(
 ): PairPainting {
   const darkness = toDarkness(lines);
   const first = segment(darkness, width, height, { threshold: options.threshold, gapRadius: 0, minArea: options.minArea });
-  // 작은 칸은 이웃에 합친다. 합칠 이웃은 색이 비슷한 쪽을 먼저 보므로, 합치기 전 색을 미리 구한다.
+  // 작은 칸은 이웃에 합친다. 합칠 이웃은 색이 비슷한 쪽을 먼저 보므로, 합치기 전 색과 폭을 미리 구한다.
   const firstColors = regionColors(first, colored, darkness);
   const firstSizes = regionSizes(first);
+  const firstRegions = describeRegions(first, width, height, darkness, options.threshold);
   const glintPixels = options.glintPixels ?? 0;
   const isGlint = (id: number) => {
     const color = firstColors[id - 1];
@@ -125,14 +138,18 @@ export function paintingFromPair(
   };
   const seg = mergeSmallRegions(first, width, height, {
     minPixels: options.minPaintable,
+    minClearance: options.minClearance ?? 0,
+    clearanceOf: (id) => firstRegions[id - 1]?.clearance ?? Infinity,
     keep: isGlint,
     colorOf: (id) => firstColors[id - 1],
   });
 
   const regions = describeRegions(seg, width, height, darkness, options.threshold);
   const colors = regionColors(seg, colored, darkness);
-  // 합치고도 작게 남은 칸은 비워 두기로 한 반짝이다 (합칠 이웃이 없던 칸도 여기로 온다)
-  const kept = regions.map((_, i) => i).filter((i) => regions[i].pixels >= options.minPaintable);
+  // 합친 뒤에도 작고 흰 칸은 반짝이로 보고 비워 둔다. 나머지는 모두 칠할 수 있다.
+  const kept = regions
+    .map((_, i) => i)
+    .filter((i) => !(glintPixels > 0 && regions[i].pixels < glintPixels && Math.min(...colors[i]) > GLINT_CHANNEL));
   const { palette, groupOf } = groupColors(
     kept.map((i) => colors[i]),
     kept.map((i) => regions[i].pixels),

@@ -21,7 +21,8 @@ export interface RegionMeta {
   name: string;
   number: number;
   pixels: number;
-  label: { x: number; y: number; size: number };
+  /** 번호 자리: 칸에서 테두리와 가장 먼 점, 글자 크기, 그리고 테두리를 넘지 않는 크기 한도(fit) */
+  label: { x: number; y: number; size: number; fit?: number };
 }
 
 export interface PaintingMeta {

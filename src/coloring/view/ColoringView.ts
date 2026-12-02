@@ -12,6 +12,11 @@ import { hexToRgb, type LoadedPainting } from '../painting';
 import { clampPlacement, clampZoom, fitScale, scaleAround, type Placement, type Rect } from './viewport';
 
 /** 붓이 칠하는 반지름 (화면 픽셀). 확대하면 그림 기준으로는 가늘어진다. */
+/** 번호 글자를 만들어 둘 크기. 화면에서 보이는 크기는 배율로 맞춘다 */
+const LABEL_BASE = 40;
+/** 화면에서 번호가 읽히는 크기 (CSS 픽셀). 칸이 이보다 작게 보이면 번호를 그리지 않는다 */
+const LABEL_SCREEN_PX = 13;
+
 export const BRUSH_SCREEN_RADIUS = 18;
 /** 손가락으로 쓰는 기기에서 테두리 가까이 붓이 더 닿는 거리 (화면 픽셀) */
 export const EDGE_REACH_SCREEN = 16;
@@ -115,6 +120,8 @@ export class ColoringView {
   /** 다음 화면 그리기 전에 화면에 옮길 것이 있는가 (붓을 움직일 때마다가 아니라 한 프레임에 한 번만 옮긴다) */
   private flushPending = false;
   private readonly labels = new Map<number, Text>();
+  /** 칸마다 번호가 테두리를 넘지 않는 글자 크기 한도 (그림 좌표) */
+  private readonly labelFit = new Map<number, number>();
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private labelsVisible = true;
   private linesBitmap: Promise<ImageBitmap> | null = null;
@@ -174,13 +181,15 @@ export class ColoringView {
         resolution: 2,
         style: {
           fontFamily: 'system-ui, sans-serif',
-          fontSize: region.label.size,
+          fontSize: LABEL_BASE,
           fontWeight: '700',
           fill: 0xa89f97,
         },
       });
       label.anchor.set(0.5);
       label.position.set(region.label.x, region.label.y);
+      // 예전 그림에는 fit 이 없다: 그때는 번호 크기를 한도로 본다
+      this.labelFit.set(region.id, region.label.fit ?? region.label.size);
       this.labels.set(region.id, label);
       this.world.addChild(label);
     }
@@ -412,6 +421,7 @@ export class ColoringView {
       this.app.screen.width,
       this.app.screen.height,
     );
+    this.updateLabels();
     this.app.canvas.style.cursor = this.zoom > 1 ? 'grab' : 'default';
     this.events.onZoom(this.zoom);
   }
@@ -610,8 +620,19 @@ export class ColoringView {
     this.events.onChange();
   }
 
+  /**
+   * 번호는 칸 테두리를 넘지 않을 때만 그린다.
+   * 화면에서 읽히는 크기(LABEL_SCREEN_PX)를 그림 좌표로 바꿔, 그 크기가 칸의 한도 안에 들어오면 보여 준다.
+   * 확대하면 같은 칸이라도 한도 안에 들어와 번호가 나타난다.
+   */
   private updateLabels(): void {
-    for (const [id, label] of this.labels) label.visible = this.labelsVisible && !this.engine.isFilled(id);
+    const scale = Math.max(0.0001, this.placement().scale);
+    const wanted = LABEL_SCREEN_PX / scale;
+    for (const [id, label] of this.labels) {
+      const show = this.labelsVisible && !this.engine.isFilled(id) && wanted <= (this.labelFit.get(id) ?? 0);
+      label.visible = show;
+      if (show) label.scale.set(wanted / LABEL_BASE);
+    }
   }
 
   /** 필요한 곳을 모두 칠한 물감 번호 */
