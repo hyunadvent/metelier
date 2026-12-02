@@ -743,10 +743,11 @@ export function parseEarned(raw: unknown): Record<string, number> {
 }
 
 /** 그림을 완성해 포인트를 받았다고 적는다 (한 번 더 쌓는다) */
-export function addEarned(decor: AtelierDecor, paintingId: string): AtelierDecor {
+export function addEarned(decor: AtelierDecor, paintingId: string, alreadyCounted = 0): AtelierDecor {
   const earned = { ...decor.earned };
   if (!PAINTING_ID.test(paintingId) || (!(paintingId in earned) && Object.keys(earned).length >= MAX_EARNED_IDS)) return decor;
-  earned[paintingId] = Math.min(MAX_EARNED_TIMES, (earned[paintingId] ?? 0) + 1);
+  // alreadyCounted: 적어 두지 않았어도 이미 받은 것으로 치는 횟수 (횟수를 적기 전에 완성해 작품집에 있는 그림은 1)
+  earned[paintingId] = Math.min(MAX_EARNED_TIMES, Math.max(earned[paintingId] ?? 0, alreadyCounted) + 1);
   return { ...decor, earned };
 }
 

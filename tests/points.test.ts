@@ -47,6 +47,9 @@ describe('포인트를 받은 횟수', () => {
     expect(once.earned).toEqual({ 'sunny-kitten': 1 });
     expect(addEarned(once, 'sunny-kitten').earned).toEqual({ 'sunny-kitten': 2 });
     expect(addEarned(once, 'cloud-mountain').earned).toEqual({ 'sunny-kitten': 1, 'cloud-mountain': 1 });
+    // 횟수를 적기 전에 완성해 작품집에 있던 그림을 다시 완성하면 두 번째로 센다 (한 번은 이미 받았다)
+    expect(addEarned(normalizeDecor(null), 'cloud-mountain', 1).earned).toEqual({ 'cloud-mountain': 2 });
+    expect(summarizePoints(earnedTimes(addEarned(normalizeDecor(null), 'cloud-mountain', 1).earned, ['cloud-mountain'])).earned).toBe(40);
   });
 
   it('끝없이 늘지 않는다', () => {

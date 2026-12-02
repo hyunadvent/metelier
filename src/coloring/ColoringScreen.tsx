@@ -6,7 +6,7 @@ import { StardustOverlay } from './StardustOverlay';
 import { PaintingPicker } from '../photo/PaintingPicker';
 import { BUILTIN_PAINTINGS } from './builtinPaintings';
 import { addEarned, loadDecor, saveDecor } from '../atelier3d/decor';
-import { listStoredPaintings, type StoredPaintingSummary } from '../storage/db';
+import { listStoredPaintings, loadGalleryItem, type StoredPaintingSummary } from '../storage/db';
 import { pointsFor } from '../progress/points';
 
 /** 칸을 이만큼 칠하면 그림을 완성한 것으로 친다 (남은 칸은 저절로 채운다) */
@@ -61,6 +61,15 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   const hostRef = useRef<HTMLDivElement>(null);
   const paletteRef = useRef<HTMLElement>(null);
   const completedRef = useRef(false);
+  /** 붓으로 칠하는 중 (손가락·마우스를 누르고 있다). 다 칠했어도 뗄 때까지 완성을 미룬다 */
+  const pressingRef = useRef(false);
+  /** 붓을 뗄 때마다 는다: 미뤄 둔 완성을 다시 살핀다 */
+  const [released, setReleased] = useState(0);
+  /**
+   * 이 그림이 열 때 이미 작품집에 있었는가.
+   * 받은 횟수를 적기 전에 완성한 그림은 작품집에 있으면 한 번 받은 것으로 치므로, 다시 완성하면 그 위에 더한다.
+   */
+  const hadGalleryRef = useRef(false);
   /** 다 칠한 그림인가 (위쪽의 공유 버튼을 보일지 정한다) */
   const [isComplete, setIsComplete] = useState(false);
   /** 이미 받은 "나는 어떤 화가?" 결과 */
@@ -103,6 +112,8 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   // 설정·내 물감 패널도 뒤로 가기로 닫는다 (창들은 Dialog 가 스스로 등록한다)
   usePopupClose(() => setSettingsOpen(false), settingsOpen);
   usePopupClose(() => setCustomOpen(false), customOpen);
+  // 완성 예시도 뒤로 가기로 닫는다
+  usePopupClose(() => setShowReference(false), showReference);
   useEffect(
     () =>
       // 다른 기기에서 만든 물감을 받아 오면 바로 보여 준다
@@ -211,7 +222,15 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           onHistory: (undo, redo) => setHistory({ undo, redo }),
           onChange: () => onChangeRef.current(),
           // 캔버스를 누르고 끌면 그림을 옮기고, 끌지 않고 톡 누르면 아직 칠하지 않은 칸으로 붓끝만 옮긴다
-          onCanvasPointer: (phase, x, y) => brushHandle.current?.canvasPointer(phase, x, y) ?? false,
+          onCanvasPointer: (phase, x, y) => {
+            const used = brushHandle.current?.canvasPointer(phase, x, y) ?? false;
+            if (phase === 'down') pressingRef.current = used;
+            else if ((phase === 'up' || phase === 'cancel') && pressingRef.current) {
+              pressingRef.current = false;
+              setReleased((n) => n + 1);
+            }
+            return used;
+          },
           onCanvasTap: (x, y) => brushHandle.current?.canvasTap(x, y) ?? false,
           onLayout: (paper, width, height) => {
             paperRef.current = { paper, width, height };
@@ -291,11 +310,27 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
     };
   }, [saveNow]);
 
+  // 열 때 이미 작품집에 있던 그림인가 (포인트를 받은 횟수를 셀 때 쓴다)
+  useEffect(() => {
+    let off = false;
+    hadGalleryRef.current = false;
+    void loadGalleryItem(paintingId)
+      .then((item) => {
+        if (!off) hadGalleryRef.current = !!item;
+      })
+      .catch(() => {});
+    return () => {
+      off = true;
+    };
+  }, [paintingId]);
+
   // ── 진행도: 칸을 다 칠했을 때, 그림을 완성했을 때 ──
   useEffect(() => {
     if (!view || progress.total === 0) return;
     if (progress.filled > filledRef.current) sound.fill();
     filledRef.current = progress.filled;
+    // 붓을 누른 채 칠하는 중에는 완성하지 않는다: 마지막 칸을 칠하고 손을 뗄 때 완성한다
+    if (pressingRef.current) return;
     // 칸을 95% 넘게 칠하면 완성: 남은 칸은 그 칸의 물감 색으로 채워 마무리한다 (채우면 다음 진행도에서 완성된다)
     if (!completedRef.current && progress.filled < progress.total && progress.filled >= Math.ceil(progress.total * COMPLETE_RATIO)) {
       if (view.fillRemainingRegions() > 0) return;
@@ -309,11 +344,12 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
       // 작품집은 그림마다 한 장만 남으므로, 받은 횟수는 화실 꾸밈에 적어 둔다 (계정에 동기화된다).
       const id = paintingId;
       const points = pointsFor(id);
-      if (points > 0) saveDecor(addEarned(loadDecor(), id));
+      if (points > 0) saveDecor(addEarned(loadDecor(), id, hadGalleryRef.current ? 1 : 0));
+      hadGalleryRef.current = true;
       setEarned(points);
       void saveNow();
     }
-  }, [progress, view, saveNow, paintingId]);
+  }, [progress, view, saveNow, paintingId, released]);
 
   // 완성 화면에 보여 줄 작품 이미지
   const showArtwork = dialog === 'complete' || dialog === 'painter';
