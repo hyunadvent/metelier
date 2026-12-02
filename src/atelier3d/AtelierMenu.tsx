@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { useAtelierBgm } from '../app/bgm';
 
 interface AtelierMenuProps {
   /** "가구 추가" 를 골랐을 때 */
@@ -21,6 +20,8 @@ interface AtelierMenuProps {
   /** 벽지 변경·바닥 변경 창 열기. 없으면(전시관) 메뉴에 나오지 않는다 */
   onWallpaper?(): void;
   onFloor?(): void;
+  /** 배경 음악: 지금 켜져 있는지와 끄고 켜는 함수 (화실 화면과 스피커가 함께 쓴다) */
+  bgm: { on: boolean; toggle(): void };
   /** 전시관 확장·축소 (전시관에서만 나온다) */
   onExpandExhibit?(): void;
   /** 메뉴에 보일 것: 확장을 사기 전·줄여 둔 때는 확장, 넓혀 둔 때는 축소 */
@@ -28,10 +29,8 @@ interface AtelierMenuProps {
 }
 
 /** 화실 왼쪽 위의 메뉴 버튼과 펼쳐지는 메뉴 */
-export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onToggleIcons, firstPerson, onTogglePerson, onScreenshot, onBrushShop, onWallpaper, onFloor, onExpandExhibit, exhibitSize = 'expand' }: AtelierMenuProps) {
+export function AtelierMenu({ onAddFurniture, onResetLayout, iconsHidden, onToggleIcons, firstPerson, onTogglePerson, onScreenshot, onBrushShop, onWallpaper, onFloor, bgm, onExpandExhibit, exhibitSize = 'expand' }: AtelierMenuProps) {
   const [open, setOpen] = useState(false);
-  // 화실 배경 음악: 이 메뉴가 떠 있는 동안(화실·전시관) 튼다
-  const bgm = useAtelierBgm();
   const root = useRef<HTMLDivElement>(null);
 
   // 메뉴 밖을 누르거나 Esc 를 누르면 닫는다

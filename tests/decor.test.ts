@@ -203,7 +203,8 @@ describe('옮길 수 있는 물건', () => {
     const { clampProp, PROP_IDS, PROP_INFO } = await import('../src/atelier3d/decor');
     for (const id of PROP_IDS) {
       const home = PROP_INFO[id].home;
-      const p = clampProp(id, home.x, home.z);
+      // 벽에 붙인 서랍장처럼 처음부터 돌려 놓은 물건은 그 각도로 본다
+      const p = clampProp(id, home.x, home.z, home.r ?? 0);
       expect([id, p.x, p.z]).toEqual([id, expect.closeTo(home.x, 6), expect.closeTo(home.z, 6)]);
     }
   });
@@ -281,10 +282,12 @@ describe('옮길 수 있는 물건', () => {
 
   it('가구끼리 겹치지 않는다: 처음 화실 배치는 겹치지 않고, 상자 둘은 겹쳐 놓을 수 없다', async () => {
     const { PROP_IDS, PROP_INFO, propLocalToRoom, propOverlaps } = await import('../src/atelier3d/decor');
-    const circles = PROP_IDS.flatMap((id) =>
-      PROP_INFO[id].circles.map((c) => ({ ...propLocalToRoom(PROP_INFO[id].home.x, PROP_INFO[id].home.z, 0, c.x, c.z), r: c.r, propId: id as string })),
+    // 다른 가구 위에 올려 둔 물건(서랍장 위의 스피커)은 바닥에서 부딪히지 않으므로 뺀다
+    const onFloor = PROP_IDS.filter((id) => !PROP_INFO[id].home.on);
+    const circles = onFloor.flatMap((id) =>
+      PROP_INFO[id].circles.map((c) => ({ ...propLocalToRoom(PROP_INFO[id].home.x, PROP_INFO[id].home.z, PROP_INFO[id].home.r ?? 0, c.x, c.z), r: c.r, propId: id as string })),
     );
-    for (const id of PROP_IDS) expect([id, propOverlaps(id, id, PROP_INFO[id].home.x, PROP_INFO[id].home.z, 0, circles)]).toEqual([id, false]);
+    for (const id of onFloor) expect([id, propOverlaps(id, id, PROP_INFO[id].home.x, PROP_INFO[id].home.z, PROP_INFO[id].home.r ?? 0, circles)]).toEqual([id, false]);
     const crate = [{ x: 0, z: 2, r: 0.5, propId: 'crate' }];
     expect(propOverlaps('crate', 'crate--b', 0.3, 2, 0, crate)).toBe(true);
     // 나란히 붙여 놓을 수는 있다

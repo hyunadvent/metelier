@@ -7,6 +7,7 @@ import { LoginNudge, UserButton } from '../auth/UserButton';
 import { onRemoteApplied } from '../storage/changes';
 import { useSync } from '../sync/SyncContext';
 import { isTouchDevice } from '../app/device';
+import { useAtelierBgm } from '../app/bgm';
 import type { Activity } from './room';
 import { hintItems } from './hints';
 import { useHintsDone } from '../app/useHintsDone';
@@ -99,6 +100,8 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
   };
   /** 지금 있는 방 (화실, 전시관) */
   const [area, setArea] = useState<RoomArea>('atelier');
+  // 배경 음악: 왼쪽 위 메뉴와 서랍장 위의 스피커가 같은 스위치를 쓴다 (화실·전시관에 있는 동안 튼다)
+  const bgm = useAtelierBgm();
   // 색칠 포인트: 완성한 그림에서 얻고, 전시관을 열 때 쓴다 (progress/points.ts)
   const completed = useCompleted();
   const points = summarizePoints(earnedTimes(decor.earned, completed ?? []), decor.unlocks, decor.bonusPoints).points;
@@ -227,6 +230,15 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
   /** 안내 문구에서 이미 해 본 조작. 로그인하지 않았으면 접속할 때마다 처음부터 보여 준다. */
   const [hintsDone, markHint] = useHintsDone();
   const markRef = useRef(markHint);
+  /** 스피커를 누르면 부를 것 (3D 화실은 한 번만 만들므로 늘 지금 것을 가리키게 둔다) */
+  const bgmRef = useRef(bgm.toggle);
+  bgmRef.current = () => {
+    bgm.toggle();
+    // 음악은 천천히 커지고 작아지므로, 눌렀다는 것을 글로도 알려 준다
+    setToast(bgm.on ? '🔇 배경 음악을 껐어요' : '🎵 배경 음악을 켰어요');
+  };
+  // 스피커 표시의 아이콘·이름을 지금 상태에 맞춘다 (🎵 켜짐, 🔇 꺼짐)
+  useEffect(() => viewRef.current?.setBgmOn(bgm.on), [bgm.on, viewReady]);
   /** 바로 전의 활동 (차 마시기나 책 읽기에서 일어났는지 알려고) */
   const lastActivity = useRef(activity);
 
@@ -289,6 +301,8 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
               setToast('누른 채 끌면 옮기고, 위의 ⟳ 를 누르면 돌아가요');
             },
             onPaletteSpot: () => setPaletteOpen(true),
+            // 서랍장 위의 스피커: 배경 음악을 켜고 끈다 (메뉴의 "배경 음악" 과 같은 스위치)
+            onSpeaker: () => bgmRef.current(),
             onGalleryWall: () => {
               markRef.current('hang');
               setWallPickerOpen(true);
@@ -512,6 +526,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
           onBrushShop={() => setBrushShopOpen(true)}
           onWallpaper={area === 'atelier' ? () => setSkinOpen('wallpaper') : undefined}
           onFloor={area === 'atelier' ? () => setSkinOpen('floor') : undefined}
+          bgm={bgm}
           onExpandExhibit={area === 'exhibit' ? () => (exhibitExpanded ? shrinkExhibit() : expandOwned ? expandExhibit() : setAskExpand(true)) : undefined}
           exhibitSize={exhibitExpanded ? 'shrink' : 'expand'}
         />

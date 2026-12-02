@@ -240,6 +240,8 @@ export const PROP_IDS = [
   'tea-table',
   'tea-cushion',
   'bookshelf',
+  'drawer',
+  'speaker',
   'rug',
 ] as const;
 export type PropId = (typeof PROP_IDS)[number];
@@ -258,7 +260,6 @@ export const EXTRA_KINDS = [
   'sofa',
   'side-table',
   'book-stack',
-  'drawer',
   'bean-bag',
   'round-rug',
   'globe',
@@ -369,6 +370,10 @@ export const PROP_INFO: Record<PropKind, PropInfo> = {
       { x: 0.07, z: 0.5, r: 0.62 },
     ],
   },
+  // 오른쪽 벽에 등을 붙인 서랍장 (-90도 돌려 방 안쪽을 본다). 위에 스피커와 작은 화분이 놓인다.
+  drawer: { label: '서랍장', home: { x: 3.72, z: 1.78, r: -Math.PI / 2 }, half: [0.46, 0.25], circles: ROUND(0.5), removable: true, copyable: true, group: 'furniture', surface: { y: 0.8, half: [0.42, 0.2] } },
+  // 서랍장 위의 스피커: 액션 아이콘을 누르면 배경 음악을 켜고 끈다
+  speaker: { label: '스피커', home: { x: 3.72, z: 1.68, r: -Math.PI / 2, on: 'drawer' }, half: [0.2, 0.12], circles: ROUND(0.24), removable: true, copyable: true, group: 'small' },
   rug: { label: '깔개', home: { x: 0.35, z: 0.05 }, half: [2.0, 1.4], circles: [], holdToSelect: true, removable: true, copyable: true, group: 'furniture' },
   // ── 가구 추가로만 놓는 것 (처음 자리는 쓰지 않는다) ──
   'plant-tall': extra('고무나무', 'plant', [0.3, 0.3], ROUND(0.38)),
@@ -387,7 +392,6 @@ export const PROP_INFO: Record<PropKind, PropInfo> = {
   },
   'side-table': { ...extra('사이드 테이블', 'furniture', [0.3, 0.3], ROUND(0.36)), surface: { y: 0.56, half: [0.22, 0.22] } },
   'book-stack': extra('책 더미', 'small', [0.22, 0.18], ROUND(0.28)),
-  drawer: { ...extra('서랍장', 'furniture', [0.46, 0.25], ROUND(0.5)), surface: { y: 0.8, half: [0.42, 0.2] } },
   'bean-bag': { ...extra('빈백', 'furniture', [0.46, 0.46], ROUND(0.5)), seat: { x: 0, z: 0.1, y: 0.34, pose: 'lounge' } },
   'round-rug': { ...extra('둥근 깔개', 'furniture', [0.9, 0.9], []), holdToSelect: true },
   globe: extra('지구본', 'small', [0.2, 0.2], ROUND(0.28)),

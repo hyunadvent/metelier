@@ -117,7 +117,7 @@ const ACTIVITY_CAMERA: Partial<Record<Activity, CameraPose>> = {
   read: { azimuth: 0.05, polar: 1.25, distance: 2.7 },
 };
 /** 물건 위에 뜨는 활동 표시: 그 물건을 고른 동안에는 숨겨 돌리기 버튼과 겹치지 않게 한다 */
-const SPOT_PROP: Partial<Record<Hotspot3DId, PropId>> = { easel: 'easel', stool: 'stool', window: 'tea-table', plant: 'plant-stand', bookshelf: 'bookshelf', palette: 'desk' };
+const SPOT_PROP: Partial<Record<Hotspot3DId, PropId>> = { easel: 'easel', stool: 'stool', window: 'tea-table', plant: 'plant-stand', bookshelf: 'bookshelf', palette: 'desk', speaker: 'speaker' };
 /** 치우기 버튼을 보여 줄 물건: 쓰임이 없는 물건과 가구 추가로 늘린 복사본 */
 function canRemoveProp(id: string): boolean {
   return isPropCopy(id) || PROP_INFO[propKind(id)!].removable === true;
@@ -194,6 +194,8 @@ export interface Atelier3DEvents {
   onCamera(): void;
   /** 책상 위의 팔레트를 눌렀을 때 (나만의 물감 만들기) */
   onPaletteSpot?(): void;
+  /** 서랍장 위의 스피커를 눌렀을 때 (배경 음악 켜고 끄기) */
+  onSpeaker?(): void;
   /** 그림 벽의 표시를 눌렀을 때 */
   onGalleryWall(): void;
   /** 그림 벽으로 가도 되는가 (로그인해야 그림을 걸 수 있다). false 면 시점을 옮기지 않는다. */
@@ -1151,7 +1153,8 @@ export class Atelier3DView {
     this.parentOf.clear();
     const keys = new Set(this.room.propKeys());
     for (const key of keys) {
-      const on = this.props[key]?.on;
+      // 옮긴 적이 없으면 처음 자리대로 (스피커는 처음부터 서랍장 위에 있다)
+      const on = (this.props[key] ?? PROP_INFO[propKind(key)!].home).on;
       const ok = on && keys.has(on) && !this.props[on]?.gone && !this.props[on]?.on && PROP_INFO[propKind(on)!].surface;
       this.setParent(key, ok ? on : null);
     }
@@ -1535,6 +1538,9 @@ export class Atelier3DView {
 
       case 'palette':
         this.events.onPaletteSpot?.();
+        break;
+      case 'speaker':
+        this.events.onSpeaker?.();
         break;
       case 'gallery-wall':
         if (this.events.canUseGalleryWall?.() === false) break;
@@ -2399,6 +2405,16 @@ export class Atelier3DView {
    */
   setActionIconsHidden(hidden: boolean): void {
     this.spotLayer.classList.toggle('atelier3d__spots--hidden', hidden);
+  }
+
+  /** 스피커 표시를 지금 배경 음악 상태에 맞춘다 (켜져 있으면 끄기, 꺼져 있으면 켜기) */
+  setBgmOn(on: boolean): void {
+    const spot = this.spots.find((s) => s.hotspot.id === 'speaker');
+    if (!spot) return;
+    spot.hotspot.icon = on ? '🎵' : '🔇';
+    spot.hotspot.label = on ? '배경 음악 끄기' : '배경 음악 켜기';
+    spot.el.textContent = spot.hotspot.icon;
+    spot.el.setAttribute('aria-label', spot.hotspot.label);
   }
 
   /** 앉기 표시를 가구 위에 놓는다. 앉아 있는 가구나 고른 가구(돌리기·치우기 버튼이 뜬다)는 숨긴다. */

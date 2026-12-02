@@ -45,7 +45,7 @@ import {
   woodFloorTexture,
 } from './textures';
 
-export type Hotspot3DId = 'easel' | 'stool' | 'window' | 'bookshelf' | 'plant' | 'camera' | 'gallery-wall' | 'palette' | 'exhibit-door' | 'exhibit-back';
+export type Hotspot3DId = 'easel' | 'stool' | 'window' | 'bookshelf' | 'plant' | 'camera' | 'gallery-wall' | 'palette' | 'speaker' | 'exhibit-door' | 'exhibit-back';
 
 /** 그림 벽에 걸 그림 한 점: 자리와 액자, 그리고 불러온 그림 */
 export interface WallPictureView {
@@ -1719,6 +1719,26 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
         antenna.rotation.z = -0.4;
         propContact(g, 0.55, 0.35);
       },
+      // 스피커: 크림색 나무 몸통에 격자 천과 금빛 테·손잡이 (마샬 스타일). 누르면 배경 음악을 켜고 끈다.
+      speaker: (g) => {
+        const CREAM = 0xf6efe2;
+        const GOLD = 0xcaa04f;
+        for (const [lx, lz] of [[-0.16, -0.08], [0.16, -0.08], [-0.16, 0.08], [0.16, 0.08]]) cylinder(0.016, 0.014, 0.022, 0x4a4036, lx, 0.011, lz, g);
+        box(0.4, 0.23, 0.2, CREAM, 0, 0.145, 0, g, 0.014);
+        // 앞면 격자 천: 살짝 도드라진 베이지 판에 가로줄
+        box(0.35, 0.18, 0.012, 0xb5a991, 0, 0.14, 0.1, g, 0.008).castShadow = false;
+        for (let k = 0; k < 8; k++) box(0.336, 0.007, 0.005, 0xa2957c, 0, 0.065 + k * 0.021, 0.107, g, 0.002).castShadow = false;
+        // 금빛 글자판 (Marshall 필기체 자리)
+        box(0.2, 0.036, 0.01, GOLD, 0, 0.138, 0.109, g, 0.008).castShadow = false;
+        // 앞면을 두르는 금빛 가는 테
+        for (const [w, h, y] of [[0.372, 0.008, 0.237], [0.372, 0.008, 0.043]]) box(w, h, 0.012, GOLD, 0, y, 0.1, g, 0.003).castShadow = false;
+        // 위판: 금빛 손잡이 셋과 작은 스위치
+        for (const x of [-0.07, 0, 0.07]) cylinder(0.017, 0.017, 0.024, GOLD, x, 0.272, -0.035, g);
+        box(0.02, 0.014, 0.055, GOLD, 0.14, 0.267, -0.02, g, 0.005);
+        // 몸통 아래위를 두르는 금빛 테
+        for (const y of [0.035, 0.252]) box(0.405, 0.012, 0.205, GOLD, 0, y, 0, g, 0.005).castShadow = false;
+        propContact(g, 0.55, 0.32);
+      },
       // 곰 인형
       teddy: (g) => {
         const fur = fabric(0xd9a56c);
@@ -2001,6 +2021,9 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     if (typeof g.userData.setLight === 'function') g.userData.setLight(propPlace(decor, key).off !== true);
     return g;
   };
+  // 오른쪽 벽의 서랍장과 그 위의 스피커 (처음부터 있는 물건이지만 만드는 법은 복사본과 같다)
+  buildCopy('drawer');
+  buildCopy('speaker');
   for (const key of propCopyKeys(decor)) buildCopy(key);
   /** 옮길 수 있는 물건의 장애물 (물건을 옮기면 같이 옮긴다) */
   const circlesOf = (key: string) => PROP_INFO[propKind(key)!].circles.map((local) => ({ x: 0, z: 0, r: local.r, propId: key, local }));
@@ -2031,6 +2054,8 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     { id: 'plant-stand', local: [0, 1.9, 0], spot: new THREE.Vector3() },
     { id: 'bookshelf', local: [-0.28, 1.75, 0], spot: new THREE.Vector3() },
     { id: 'desk', local: [0.92, 1.12, 0.1], spot: new THREE.Vector3() },
+    // 스피커는 서랍장 위에 있어 표시도 그만큼 높다
+    { id: 'speaker', local: [0, 1.34, 0], spot: new THREE.Vector3() },
   ];
   const spotOf = (id: PropId) => tiedSpots.find((t) => t.id === id)!.spot;
   /** 물건의 지금 자리와 각도 */
@@ -2206,6 +2231,8 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
       { id: 'window', label: '창가에서 차 마시기', icon: '☕', position: spotOf('tea-table'), available: true },
       { id: 'plant', label: '화분 바꾸기', icon: '🌱', position: spotOf('plant-stand'), available: true },
       { id: 'bookshelf', label: '책 읽기', icon: '📖', position: spotOf('bookshelf'), available: true },
+      // 서랍장 위의 스피커: 배경 음악 켜고 끄기 (아이콘과 이름은 지금 상태에 맞춰 바뀐다)
+      { id: 'speaker', label: '배경 음악 끄기', icon: '🎵', position: spotOf('speaker'), available: true },
       // 책상 위의 팔레트: 나만의 물감 만들기
       { id: 'palette', label: '나만의 물감 만들기', icon: '🖌️', position: spotOf('desk'), available: true },
       { id: 'camera', label: '사진으로 색칠 그림 만들기', icon: '📷', position: new THREE.Vector3(DOOR_X + 1.25 + 0.24, 2.08, front - 0.14), available: true },
