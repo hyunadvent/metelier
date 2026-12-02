@@ -69,7 +69,7 @@ describe('난이도 열기', () => {
 
   it('앞 난이도에 그림이 2개보다 적으면 있는 만큼만 완성하면 된다', () => {
     expect(LEVEL_UNLOCK_COUNT).toBe(2);
-    // 지금은 초급 두 장, 중급 한 장이다
+    // 초급은 여러 장이라 두 장, 중급은 한 장뿐이라 한 장
     expect(unlockCountFor('easy')).toBe(2);
     expect(unlockCountFor('normal')).toBe(1);
   });
