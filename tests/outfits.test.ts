@@ -34,7 +34,7 @@ describe('의상 값', () => {
   it('산 의상은 꾸밈에 남고 포인트에서 빠진다', () => {
     const decor = normalizeDecor({ version: 1, unlocks: ['outfit-ribbon', 'outfit-nope', 'brush-good'] });
     expect(decor.unlocks).toEqual(['brush-good', 'outfit-ribbon']);
-    expect(summarizePoints({}, decor.unlocks).spent).toBe(20);
+    expect(summarizePoints({}, decor.unlocks).spent).toBe(60);
   });
 });
 

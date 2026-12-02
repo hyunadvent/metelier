@@ -10,15 +10,14 @@ import { OUTFIT_COST, OUTFIT_UNLOCK_IDS } from '../atelier3d/outfits';
  * 둘 다 이미 계정에 저장·동기화되므로 기기를 바꿔도 같다.
  * - 얻은 포인트: 완성할 때마다 난이도의 포인트 (초급 10, 중급 20, 고급 40). 사진으로 만든 그림은 0.
  *   같은 그림을 처음부터 다시 칠해 완성해도 또 받는다.
- * - 쓴 포인트: 연 것마다의 값 (전시관 80, 고급 붓 10, 고흐의 붓 20 — 시험용 값).
+ * - 쓴 포인트: 연 것마다의 값 (전시관 80, 고급 붓 50, 고흐의 붓 200).
  */
 export const LEVEL_POINTS: Record<PaintingLevel, number> = { easy: 10, normal: 20, hard: 40 };
 
 const BASE_COST: Record<BaseUnlockId, number> = {
   exhibition: 80,
   'exhibit-expand': 100,
-  // 시험용 값
-  'brush-good': 10,
+  'brush-good': 50,
   // 가장 비싼 것: 그림을 꽤 모아야 살 수 있다
   'brush-gogh': 200,
   // 벽지와 바닥 색: 하나에 10
