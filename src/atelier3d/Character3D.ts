@@ -4,6 +4,9 @@ import type { Outfit } from './outfits';
 
 /** 자세: 서 있기, 걷기, 앉기, 앉아서 차 마시기, 앉아서 책 읽기 */
 /** rest: 의자·소파에 앉아 쉬기, lounge: 빈백에 살짝 누워 기대기 */
+/** 귀요미 포즈에서 고개를 기울이는 각도 (라디안, 약 8도) */
+const CUTE_TILT = 0.14;
+
 /** 스크린샷용 포즈: bow 그랜절, crane 비둘기 쫓는 학, cute 귀요미 */
 export type Pose3D = 'idle' | 'walk' | 'sit' | 'tea' | 'read' | 'rest' | 'lounge' | 'bow' | 'crane' | 'cute';
 
@@ -274,7 +277,7 @@ export class Character3D {
         arm.rotation.x = -2.35;
         arm.rotation.z = (k === 1 ? -1 : 1) * 0.42;
       });
-      this.head.rotation.z = 0.2;
+      this.head.rotation.z = CUTE_TILT;
     }
   }
 
@@ -708,10 +711,10 @@ export class Character3D {
       this.head.rotation.x = 0.12 + Math.sin(t * 3.5) * 0.06;
       this.ears.forEach((ear, k) => (ear.rotation.x = -0.15 + Math.sin(t * 7 + k) * 0.1));
     } else if (this.pose === 'cute') {
-      // 귀요미: 볼에 손을 댄 채 고개를 좌우로 갸웃갸웃, 살짝 통통 튄다
-      this.head.rotation.z = Math.sin(t * 2.6) * 0.22;
-      this.upper.position.y = Math.abs(Math.sin(t * 2.6)) * 0.02;
-      this.ears.forEach((ear, k) => (ear.rotation.x = Math.sin(t * 2.6 + k) * 0.12));
+      // 귀요미: 볼에 손을 댄 채 고개를 한쪽으로 살짝 기울이고 그대로 있는다 (귀만 아주 조금 살랑인다)
+      this.head.rotation.z = CUTE_TILT;
+      this.upper.position.y = 0;
+      this.ears.forEach((ear, k) => (ear.rotation.x = Math.sin(t * 1.3 + k) * 0.03));
     } else {
       // 가만히 있을 때는 숨 쉬듯 움직이고, 가끔 고개를 갸웃한다.
       this.upper.position.y = Math.sin(t * 2.2) * 0.008;
