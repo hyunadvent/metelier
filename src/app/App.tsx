@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AtelierScreen } from '../atelier/AtelierScreen';
 import { PLACEHOLDER_ATELIER } from '../atelier/scene';
 import { Atelier3DScreen } from '../atelier3d/Atelier3DScreen';
@@ -15,6 +15,13 @@ import { LoadingScreen } from './LoadingScreen';
 import { closeTopPopup } from './popups';
 import { BOOT_TIMEOUT_MS, preloadForStart, type BootProgress } from './preload';
 import { useBackGuard } from './useBackGuard';
+
+/** 화실이 다 지어지기를 기다리는 한도 (넘으면 그냥 보여 준다) */
+const ATELIER_WAIT_MS = 8000;
+/** 로그인한 뒤 저장한 화실을 받아 올 때까지 기다리는 한도 */
+const LOGIN_WAIT_MS = 8000;
+/** 받을 것을 다 받은 뒤 화실이 다시 꾸며질 때까지 주는 틈 */
+const LOGIN_SETTLE_MS = 500;
 
 /** 그림을 고르지 않고 색칠로 들어올 때의 그림 (목록의 첫 그림. 목록에서 뺀 그림을 가리키지 않게 여기서 끌어온다) */
 const DEFAULT_PAINTING = BUILTIN_PAINTINGS[0].id;
@@ -38,7 +45,7 @@ function readLaunch(): Launch {
 export function App() {
   const [launch] = useState(readLaunch);
   const { user, loading, openLogin } = useAuth();
-  const { retry: syncNow } = useSync();
+  const { status: syncStatus, retry: syncNow } = useSync();
   /** 로그인하지 않은 채 색칠을 마치려 할 때 띄우는 안내 */
   const [askLogin, setAskLogin] = useState(false);
   const [screen, setScreen] = useState<'atelier' | 'coloring'>(launch.painting ? 'coloring' : 'atelier');
@@ -50,11 +57,15 @@ export function App() {
    * 화실은 로딩 화면 뒤에서 함께 준비되므로, 사라지는 순간 바로 보인다.
    */
   const [boot, setBoot] = useState<BootProgress | null>({ ratio: 0, label: '화실을 준비하고 있어요' });
+  /** 주소로 색칠 화면을 바로 연 경우(?painting=...): 그림이 다 펼쳐질 때까지 로딩 화면을 둔다 */
+  const [coloringReady, setColoringReady] = useState(launch.painting === null);
   /**
-   * 주소로 색칠 화면을 바로 연 경우(?painting=...)에는 그림이 다 펼쳐질 때까지 로딩 화면을 둔다.
-   * 화실로 들어올 때는 화실이 로딩 화면 뒤에서 이미 만들어져 있으므로 기다릴 것이 없다.
+   * 화실이 다 준비됐는가. 색칠하기에서 돌아올 때마다 화실을 다시 짓느라 버벅이므로,
+   * 다 지어질 때까지 로딩 화면으로 덮어 둔다.
    */
-  const [firstScreenReady, setFirstScreenReady] = useState(launch.painting === null);
+  const [atelierReady, setAtelierReady] = useState(false);
+  /** 로그인한 뒤 저장한 화실을 받아 오는 동안에도 덮어 둔다 */
+  const [loginWait, setLoginWait] = useState(false);
   useEffect(() => {
     let alive = true;
     const done = () => {
@@ -63,7 +74,10 @@ export function App() {
     // 네트워크가 느리거나 막혀 있어도 들어갈 수 있게 한다
     const timer = window.setTimeout(() => {
       done();
-      if (alive) setFirstScreenReady(true);
+      if (alive) {
+        setColoringReady(true);
+        setAtelierReady(true);
+      }
     }, BOOT_TIMEOUT_MS);
     void preloadForStart(launch.painting, (progress) => {
       if (alive) setBoot(progress);
@@ -76,9 +90,50 @@ export function App() {
       window.clearTimeout(timer);
     };
   }, [launch.painting]);
-  const bootScreen = (boot !== null || !firstScreenReady) && (
-    <LoadingScreen progress={boot ?? { ratio: 1, label: '그림을 펼치고 있어요' }} />
-  );
+  // 로그인하면 저장한 화실을 받아 와 다시 꾸미느라 버벅인다: 받아 올 동안 로딩 화면으로 덮는다
+  const userId = user?.id ?? null;
+  const lastUserId = useRef(userId);
+  useEffect(() => {
+    if (userId && userId !== lastUserId.current) setLoginWait(true);
+    lastUserId.current = userId;
+  }, [userId]);
+  useEffect(() => {
+    if (!loginWait) return;
+    // 받을 것을 다 받았으면(또는 받을 것이 없으면) 화실이 다시 꾸며질 틈을 조금 주고 보여 준다
+    const settled = !syncStatus || syncStatus.state !== 'syncing';
+    const timer = window.setTimeout(() => setLoginWait(false), settled ? LOGIN_SETTLE_MS : LOGIN_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [loginWait, syncStatus]);
+
+  /**
+   * 지금 덮어 둘 로딩 화면. 처음 들어올 때의 미리 받기, 화실 짓기, 그림 펼치기, 로그인 뒤 받아 오기를
+   * 한 화면으로 보여 준다 (다 끝나야 화실이나 그림이 보인다).
+   */
+  // 화실이 끝내 준비됐다고 알리지 못해도(3D 를 못 열었거나 창이 뒤에 있어도) 갇히지 않게 한다
+  useEffect(() => {
+    if (atelierReady || screen !== 'atelier') return;
+    const timer = window.setTimeout(() => setAtelierReady(true), ATELIER_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [atelierReady, screen]);
+
+  /** 화실이 다 준비됐다 (다시 꾸민 뒤에도 부른다: 로그인 뒤 받아 온 꾸밈을 입히고 나면 보여 준다) */
+  const onAtelierReady = () => {
+    setAtelierReady(true);
+    setLoginWait(false);
+  };
+  const waiting: BootProgress | null =
+    boot !== null
+      ? boot
+      : screen === 'coloring'
+        ? coloringReady
+          ? null
+          : { ratio: 1, label: '그림을 펼치고 있어요' }
+        : !atelierReady && launch.atelier !== '2d'
+          ? { ratio: 1, label: '화실을 준비하고 있어요' }
+          : loginWait
+            ? { ratio: 1, label: '저장한 화실을 불러오고 있어요' }
+            : null;
+  const bootScreen = waiting && <LoadingScreen progress={waiting} />;
   /** 공유 링크(?card=...)로 들어왔으면 친구의 화가 카드 */
   const [shared, setShared] = useState(() => parseShare(location.search));
   const closeShared = () => {
@@ -141,6 +196,8 @@ export function App() {
     syncNow();
     setAskLogin(false);
     setReturning(true);
+    // 화실을 처음부터 다시 짓는다: 다 지어질 때까지 로딩 화면으로 덮어 둔다
+    setAtelierReady(false);
     setScreen('atelier');
   };
 
@@ -152,7 +209,7 @@ export function App() {
           backdrop={launch.atelier === '2d' ? { kind: '2d', layout: PLACEHOLDER_ATELIER } : { kind: '3d' }}
           onSwitchPainting={setPaintingId}
           backPresses={coloringBacks}
-          onReady={() => setFirstScreenReady(true)}
+          onReady={() => setColoringReady(true)}
           onExit={() => {
             // 칠한 것은 이미 이 브라우저에 저장했다. 로그인하지 않았으면 로그인을 권한다.
             if (user || loading) backToAtelier();
@@ -178,7 +235,7 @@ export function App() {
       {launch.atelier === '2d' ? (
         <AtelierScreen layout={PLACEHOLDER_ATELIER} startSeated={returning} onStartColoring={() => startColoring()} />
       ) : (
-        <Atelier3DScreen startSeated={returning} onStartColoring={startColoring} />
+        <Atelier3DScreen startSeated={returning} onStartColoring={startColoring} onReady={onAtelierReady} />
       )}
       {leaveDialog}
       {sharedShot && !shared && <SharedShotDialog id={sharedShot} onClose={closeSharedShot} />}

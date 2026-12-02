@@ -34,18 +34,29 @@ import type { PropKind } from './decor';
 import '../atelier/atelier.css';
 import './atelier3d.css';
 
+/** 화실이 뜬 뒤 이만큼 지나서 가구 미리보기를 그리기 시작한다 (들어오자마자 끊기지 않게) */
+const PREWARM_DELAY_MS = 1500;
+/** 로딩 화면이 그려지지 않는 경우(창이 뒤에 있을 때)에도 이만큼 뒤에는 화실을 짓기 시작한다 */
+const BUILD_DELAY_MS = 150;
+
 interface Atelier3DScreenProps {
   /** 색칠을 마치고 돌아왔을 때는 의자에 앉은 채로 시작한다. */
   startSeated: boolean;
   /** @param paintingId 칠할 그림. 주지 않으면 기본 그림 */
   onStartColoring(paintingId?: string): void;
+  /** 화실이 다 준비됐을 때 (로딩 화면이 이것을 기다렸다가 비켜 준다) */
+  onReady?(): void;
 }
 
 
 
-export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScreenProps) {
+export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Atelier3DScreenProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const startRef = useRef(onStartColoring);
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
+  /** 화실이 다 지어졌는가 (미리 그려 두기를 시작할 때 쓴다) */
+  const [viewReady, setViewReady] = useState(false);
   const [activity, setActivity] = useState<Activity | null>(startSeated ? 'paint' : null);
   const viewRef = useRef<Atelier3DView | null>(null);
   const [decor, setDecor] = useState(loadDecor);
@@ -202,90 +213,120 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     const host = hostRef.current;
     if (!host) return;
     let view: Atelier3DView | null = null;
-    try {
-      view = new Atelier3DView(
-        host,
-        {
-          onActivityChange: (next) => {
-            if (next === null && (lastActivity.current === 'tea' || lastActivity.current === 'read' || lastActivity.current === 'rest')) markRef.current('standUp');
-            lastActivity.current = next;
-            setActivity(next);
+    let cancelled = false;
+    // 화실을 짓는 동안에는 화면이 멈춘다. 로딩 화면이 먼저 그려지도록 한 번 그린 뒤에 짓는다.
+    const build = () => {
+      if (cancelled) return;
+      try {
+        view = new Atelier3DView(
+          host,
+          {
+            onActivityChange: (next) => {
+              if (next === null && (lastActivity.current === 'tea' || lastActivity.current === 'read' || lastActivity.current === 'rest')) markRef.current('standUp');
+              lastActivity.current = next;
+              setActivity(next);
+            },
+            onControl: (kind) => markRef.current(kind),
+            onPaintBuff: () => setToast('✨ 색칠 버프! 1분 동안 붓이 2배로 넓게 칠해져요'),
+            onEasel: () => {
+              markRef.current('pick');
+              // 사진으로 만든 그림이 있으면 고르게 하고, 없으면 기본 그림을 바로 연다
+              // 처음부터 들어 있는 그림과 사진으로 만든 그림 가운데 고른다
+              listStoredPaintings()
+                .catch(() => [])
+                .then(setChoices);
+            },
+            onContinuePainting: (id) => {
+              markRef.current('continue');
+              startRef.current(id);
+            },
+            onEaselPicture: setEaselPainting,
+            onCamera: () => {
+              if (needLoginRef.current('사진으로 색칠 그림을 만들려면 로그인해 주세요. 만든 그림은 계정에 저장돼요.')) return;
+              setPhotoOpen(true);
+            },
+            canUseGalleryWall: () => !needLoginRef.current('완성한 그림을 벽에 걸려면 로그인해 주세요. 꾸민 화실은 계정에 저장돼요.'),
+            // 화실의 물건 옮기기: 로그인해야 배치가 저장된다
+            // 원래 있던 가구는 로그인하지 않아도 옮기고 돌린다 (이 기기에만 저장). 치우기와 가구 추가는 로그인해야 한다.
+            canRemoveProps: () => !needLoginRef.current('가구를 치우려면 로그인해 주세요. 바꾼 배치는 계정에 저장돼요.'),
+            onPropsChange: (props) =>
+              setDecor((previous) => {
+                const next = { ...previous, props };
+                saveDecor(next);
+                return next;
+              }),
+            onPropBlocked: (message) => setToast(message),
+            onPropRemoved: () => setToast("치웠어요. 메뉴의 '방 배치 초기화'로 되돌릴 수 있어요"),
+            onPropSelect: (id) => {
+              // 처음 고를 때 한 번만 알려 준다
+              if (!id || propTipShown.current) return;
+              propTipShown.current = true;
+              setToast('누른 채 끌면 옮기고, 위의 ⟳ 를 누르면 돌아가요');
+            },
+            onPaletteSpot: () => setPaletteOpen(true),
+            onGalleryWall: () => {
+              markRef.current('hang');
+              setWallPickerOpen(true);
+            },
+            onWallPictureSelect: setWallSelected,
+            // 걷기 시작하면 그림 벽 꾸미기를 마친다 ("다 했어요" 와 같다)
+            onCharacterMove: () => {
+              setWallPickerOpen(false);
+              setPaletteOpen(false);
+            },
+            onWallChange: (wall, where) =>
+              setDecor((previous) => {
+                const next = where === 'exhibit' ? { ...previous, exhibit: wall } : { ...previous, wall };
+                if (where === 'exhibit' && wall.length === 0) delete next.exhibit;
+                saveDecor(next);
+                return next;
+              }),
+            onExhibitDoor: () => exhibitDoorRef.current(),
+            onAreaChange: (next) => {
+              setArea(next);
+              setWallPickerOpen(false);
+              setWallSelected(null);
+            },
+            onPlantSpot: setPlantSlot,
+            onOutfit: () => setOutfitOpen(true),
+            onUnavailable: (hotspot) => setToast(`"${hotspot.label}"는 곧 만나요`),
           },
-          onControl: (kind) => markRef.current(kind),
-          onPaintBuff: () => setToast('✨ 색칠 버프! 1분 동안 붓이 2배로 넓게 칠해져요'),
-          onEasel: () => {
-            markRef.current('pick');
-            // 사진으로 만든 그림이 있으면 고르게 하고, 없으면 기본 그림을 바로 연다
-            // 처음부터 들어 있는 그림과 사진으로 만든 그림 가운데 고른다
-            listStoredPaintings()
-              .catch(() => [])
-              .then(setChoices);
-          },
-          onContinuePainting: (id) => {
-            markRef.current('continue');
-            startRef.current(id);
-          },
-          onEaselPicture: setEaselPainting,
-          onCamera: () => {
-            if (needLoginRef.current('사진으로 색칠 그림을 만들려면 로그인해 주세요. 만든 그림은 계정에 저장돼요.')) return;
-            setPhotoOpen(true);
-          },
-          canUseGalleryWall: () => !needLoginRef.current('완성한 그림을 벽에 걸려면 로그인해 주세요. 꾸민 화실은 계정에 저장돼요.'),
-          // 화실의 물건 옮기기: 로그인해야 배치가 저장된다
-          // 원래 있던 가구는 로그인하지 않아도 옮기고 돌린다 (이 기기에만 저장). 치우기와 가구 추가는 로그인해야 한다.
-          canRemoveProps: () => !needLoginRef.current('가구를 치우려면 로그인해 주세요. 바꾼 배치는 계정에 저장돼요.'),
-          onPropsChange: (props) =>
-            setDecor((previous) => {
-              const next = { ...previous, props };
-              saveDecor(next);
-              return next;
-            }),
-          onPropBlocked: (message) => setToast(message),
-          onPropRemoved: () => setToast("치웠어요. 메뉴의 '방 배치 초기화'로 되돌릴 수 있어요"),
-          onPropSelect: (id) => {
-            // 처음 고를 때 한 번만 알려 준다
-            if (!id || propTipShown.current) return;
-            propTipShown.current = true;
-            setToast('누른 채 끌면 옮기고, 위의 ⟳ 를 누르면 돌아가요');
-          },
-          onPaletteSpot: () => setPaletteOpen(true),
-          onGalleryWall: () => {
-            markRef.current('hang');
-            setWallPickerOpen(true);
-          },
-          onWallPictureSelect: setWallSelected,
-          // 걷기 시작하면 그림 벽 꾸미기를 마친다 ("다 했어요" 와 같다)
-          onCharacterMove: () => {
-            setWallPickerOpen(false);
-            setPaletteOpen(false);
-          },
-          onWallChange: (wall, where) =>
-            setDecor((previous) => {
-              const next = where === 'exhibit' ? { ...previous, exhibit: wall } : { ...previous, wall };
-              if (where === 'exhibit' && wall.length === 0) delete next.exhibit;
-              saveDecor(next);
-              return next;
-            }),
-          onExhibitDoor: () => exhibitDoorRef.current(),
-          onAreaChange: (next) => {
-            setArea(next);
-            setWallPickerOpen(false);
-            setWallSelected(null);
-          },
-          onPlantSpot: setPlantSlot,
-          onOutfit: () => setOutfitOpen(true),
-          onUnavailable: (hotspot) => setToast(`"${hotspot.label}"는 곧 만나요`),
-        },
-        { startSeated },
-      );
-    } catch (e) {
-      console.warn(e);
-      setError('이 브라우저에서는 3D 화실을 열 수 없습니다 (WebGL 필요).');
-    }
-    viewRef.current = view;
-    view?.setActionIconsHidden(iconsHiddenRef.current);
-    if (firstPersonRef.current) view?.setFirstPerson(true);
+          { startSeated },
+        );
+      } catch (e) {
+        console.warn(e);
+        setError('이 브라우저에서는 3D 화실을 열 수 없습니다 (WebGL 필요).');
+      }
+      if (cancelled) {
+        view?.destroy();
+        view = null;
+        return;
+      }
+      viewRef.current = view;
+      view?.setActionIconsHidden(iconsHiddenRef.current);
+      if (firstPersonRef.current) view?.setFirstPerson(true);
+      // 화실이 다 준비되면 알린다 (못 열었으면 바로 알려 로딩 화면에 갇히지 않게)
+      if (view) {
+        void view.ready.then(() => {
+          if (cancelled) return;
+          setViewReady(true);
+          readyRef.current?.();
+        });
+      } else readyRef.current?.();
+    };
+    // 한 번 그린 뒤에 짓는다. 창이 뒤에 있어 그리지 않으면 잠깐 기다렸다가 짓는다.
+    let started = false;
+    const start = () => {
+      if (started || cancelled) return;
+      started = true;
+      build();
+    };
+    const raf = requestAnimationFrame(() => requestAnimationFrame(start));
+    const timer = window.setTimeout(start, BUILD_DELAY_MS);
     return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
       view?.destroy();
       viewRef.current = null;
     };
@@ -316,6 +357,21 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
     if (!furnitureOpen) return;
     return viewRef.current?.drawFurnitureImages(FURNITURE_IDS, (kind, url) => setFurnitureImages((prev) => (prev[kind] === url ? prev : { ...prev, [kind]: url })));
   }, [furnitureOpen]);
+  /**
+   * 화실이 준비되면 가구 미리보기를 미리 그려 둔다: 가구 추가를 열 때 기다리지 않게.
+   * 놀고 있는 동안 조금씩(한 프레임에 하나씩) 그리고, 창이 열리면 그쪽에 맡긴다.
+   */
+  useEffect(() => {
+    if (!viewReady || furnitureOpen) return;
+    let stop: (() => void) | null = null;
+    const timer = window.setTimeout(() => {
+      stop = viewRef.current?.drawFurnitureImages(FURNITURE_IDS, () => {}, 1) ?? null;
+    }, PREWARM_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+      stop?.();
+    };
+  }, [viewReady, furnitureOpen]);
   const addFurniture = (id: PropKind) => {
     setFurnitureOpen(false);
     const result = viewRef.current?.addFurnitureNearCharacter(id);
@@ -399,7 +455,8 @@ export function Atelier3DScreen({ startSeated, onStartColoring }: Atelier3DScree
         if (!kinds.has('decor') && !kinds.has('gallery')) return;
         const next = loadDecor();
         setDecor(next);
-        viewRef.current?.applyDecor(next);
+        // 받아 온 꾸밈을 다 입히면 알린다 (로그인 뒤 로딩 화면이 이것을 기다린다)
+        void viewRef.current?.applyDecor(next).then(() => readyRef.current?.());
         setWallSelected((id) => (id && [...next.wall, ...(next.exhibit ?? [])].some((p) => p.id === id) ? id : null));
       }),
     [],

@@ -72,6 +72,15 @@ import {
 } from './room';
 
 /** 걷는 속도 (미터 / 초) */
+/**
+ * 가구 추가 창에 쓰는 가구 미리보기 그림 (종류별 data URL).
+ * 화실을 다시 지을 때마다 다시 그리면 가구 추가를 열 때마다 기다리므로, 이 창을 연 동안 모아 둔다.
+ */
+const furnitureImages = new Map<PropKind, string>();
+
+/** 첫 프레임을 이만큼 기다려 보고, 오지 않으면(창이 뒤에 있으면) 그냥 보여 준다 */
+const READY_FRAME_WAIT_MS = 2000;
+
 const WALK_SPEED = 2.6;
 /** 이만큼(픽셀) 넘게 끌면 누르기가 아니라 둘러보기로 본다. */
 const DRAG_THRESHOLD = 6;
@@ -369,7 +378,7 @@ export class Atelier3DView {
   private props: Partial<Record<string, PropPlace>> = {};
   /** 물건을 끌고 있는 중. offset 은 누른 바닥 점과 물건 가운데의 차이 */
   /** 가구 추가 창에 보여 줄 가구 그림 (한 번 그려 두고 다시 쓴다) */
-  private readonly furnitureImages = new Map<PropKind, string>();
+  // 가구 미리보기 그림은 모듈에 들고 있는다 (아래 furnitureImages). 화실을 다시 지어도 다시 그리지 않는다.
   /** 고른 물건: 한 번 더 누르면 돌아가고, 누른 채 끌면 옮겨진다 */
   private selectedProp: string | null = null;
   /** offset: 누른 곳에서 물건 밑동까지의 화면 위 거리 (x, z 에 화면의 가로·세로를 담는다) */
@@ -397,6 +406,13 @@ export class Atelier3DView {
   private frame = 0;
   private lastTime = performance.now();
   private time = 0;
+  /** 처음 지을 때의 벽 그림·이젤 그림 (ready 가 기다린다) */
+  private readonly firstBuild: Promise<void>;
+  /** 첫 프레임을 그렸다고 알리는 함수 (ready 가 기다린다) */
+  private firstFrameDone: (() => void) | null = null;
+  private readonly firstFrame = new Promise<void>((resolve) => {
+    this.firstFrameDone = resolve;
+  });
 
   constructor(
     private readonly host: HTMLElement,
@@ -426,9 +442,8 @@ export class Atelier3DView {
     this.exhibitWall = decor.exhibit ?? [];
     this.props = { ...(decor.props ?? {}) };
     this.applyStacking();
-    void this.rebuildWall('atelier');
-    void this.rebuildWall('exhibit');
-    void this.refreshEasel();
+    // 벽 그림과 이젤 그림까지 올라와야 화실이 다 준비된 것이다 (로딩 화면이 이것을 기다린다)
+    this.firstBuild = Promise.all([this.rebuildWall('atelier'), this.rebuildWall('exhibit'), this.refreshEasel()]).then(() => undefined);
     this.character.setOutfit(decor.outfit ?? {});
     this.scene.add(this.room.group, this.exhibition.group, this.character.group, this.stardust.points);
 
@@ -543,8 +558,11 @@ export class Atelier3DView {
     this.frame = requestAnimationFrame(this.onFrame);
   }
 
-  /** 서버에서 받은 꾸밈을 화실에 다시 보여 준다 (화분과 그림 벽). */
-  applyDecor(decor: AtelierDecor): void {
+  /**
+   * 서버에서 받은 꾸밈을 화실에 다시 보여 준다 (화분과 그림 벽).
+   * @returns 벽 그림과 이젤 그림까지 다 올라오면 끝나는 약속 (로그인 뒤 로딩 화면이 기다린다)
+   */
+  applyDecor(decor: AtelierDecor): Promise<void> {
     // 고른 물건은 그대로 둔다: 저장한 뒤 동기화가 끝나면 합친 꾸밈을 다시 받는데,
     // 그때마다 고르기가 풀리면 돌리기 버튼을 누르다가 고르기가 풀린다.
     const selected = this.selectedProp;
@@ -585,9 +603,7 @@ export class Atelier3DView {
     this.setSkins(decor);
     this.character.setOutfit(decor.outfit ?? {});
     if (this.wallSelection && !this.wall.some((p) => p.id === this.wallSelection)) this.selectWallPicture(null);
-    void this.rebuildWall('atelier');
-    void this.rebuildWall('exhibit');
-    void this.refreshEasel();
+    return Promise.all([this.rebuildWall('atelier'), this.rebuildWall('exhibit'), this.refreshEasel()]).then(() => undefined);
   }
 
   /** 꾸미기: 그 자리의 화분을 바꾼다. */
@@ -1263,12 +1279,12 @@ export class Atelier3DView {
    * 화면이 멈추지 않게 한 번에 몇 개씩 나눠 그리고, 하나 그릴 때마다 onImage 로 알린다.
    * 이미 그린 것은 바로 알린다. 돌려주는 함수를 부르면 그리기를 멈춘다.
    */
-  drawFurnitureImages(kinds: readonly PropKind[], onImage: (kind: PropKind, url: string) => void): () => void {
+  drawFurnitureImages(kinds: readonly PropKind[], onImage: (kind: PropKind, url: string) => void, perFrame = 4): () => void {
     for (const kind of kinds) {
-      const url = this.furnitureImages.get(kind);
+      const url = furnitureImages.get(kind);
       if (url) onImage(kind, url);
     }
-    const todo = kinds.filter((kind) => !this.furnitureImages.has(kind));
+    const todo = kinds.filter((kind) => !furnitureImages.has(kind));
     if (todo.length === 0) return () => {};
     let stopped = false;
     let renderer: THREE.WebGLRenderer | null = null;
@@ -1318,13 +1334,12 @@ export class Atelier3DView {
     let next = 0;
     const step = () => {
       if (stopped || this.destroyed) return finish();
-      // 한 번에 넷씩
-      for (let n = 0; n < 4 && next < todo.length; n++, next++) {
+      for (let n = 0; n < perFrame && next < todo.length; n++, next++) {
         const kind = todo[next];
         try {
           const url = draw(kind);
           if (url) {
-            this.furnitureImages.set(kind, url);
+            furnitureImages.set(kind, url);
             onImage(kind, url);
           }
         } catch (e) {
@@ -2214,7 +2229,22 @@ export class Atelier3DView {
     }
     this.outline.render(this.scene, this.camera);
     this.placeSpots();
+    // 첫 프레임을 그렸다: 이제 화실을 보여 줘도 된다
+    if (this.firstFrameDone) {
+      this.firstFrameDone();
+      this.firstFrameDone = null;
+    }
   };
+
+  /**
+   * 화실이 다 준비됐을 때 (첫 프레임을 그렸고, 벽 그림과 이젤 그림까지 올라왔을 때).
+   * 색칠하기에서 돌아올 때마다 화실을 다시 짓기 때문에, 로딩 화면이 이것을 기다렸다가 보여 준다.
+   */
+  get ready(): Promise<void> {
+    // 창이 뒤에 있으면 브라우저가 그리기를 멈춰 첫 프레임이 오지 않는다: 그때는 기다리지 않는다
+    const frame = Promise.race([this.firstFrame, new Promise<void>((resolve) => window.setTimeout(resolve, READY_FRAME_WAIT_MS))]);
+    return Promise.all([this.firstBuild, frame]).then(() => undefined);
+  }
 
   /** 고른 물건 위에 돌리기 버튼을 띄운다 (화면 밖으로 나가지 않게) */
   private placeTurnButton(width: number, height: number): void {
