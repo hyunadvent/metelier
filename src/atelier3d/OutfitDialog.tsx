@@ -24,8 +24,14 @@ export function OutfitDialog({ outfit, onChange, unlocks, points, onBuy, onClose
   const preview = useRef<Character3D | null>(null);
   /** 고른 칸 (그 칸의 의상 목록을 오른쪽에 보여 준다). 처음에는 머리 */
   const [slot, setSlot] = useState<OutfitSlot>('head');
-  /** 사지 않은 의상을 한 번 눌렀다: 미리 입어 보고, 한 번 더 누르면 산다 */
-  const [asking, setAsking] = useState<string | null>(null);
+  /** 사지 않은 의상을 눌러 입어 본 것 (칸마다 하나). 미리 보기에만 입히고, 구매 버튼으로 산다 */
+  const [tried, setTried] = useState<Outfit>({});
+  /** 구매 창이 열려 있다 */
+  const [buying, setBuying] = useState(false);
+  /** 미리 보기 캐릭터가 저절로 도는가 (멈추면 끌어서만 돌린다) */
+  const [spinning, setSpinning] = useState(true);
+  const spinRef = useRef(true);
+  spinRef.current = spinning;
 
   // 미리 보기: 작은 화면에 캐릭터 하나만 그린다
   useEffect(() => {
@@ -99,7 +105,7 @@ export function OutfitDialog({ outfit, onChange, unlocks, points, onBuy, onClose
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      if (!drag) character.group.rotation.y += dt * 0.6;
+      if (!drag && spinRef.current) character.group.rotation.y += dt * 0.6;
       character.update(dt);
       outline.render(scene, camera);
       frame = requestAnimationFrame(tick);
@@ -117,45 +123,83 @@ export function OutfitDialog({ outfit, onChange, unlocks, points, onBuy, onClose
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const dressed = (s: OutfitSlot, id: string | null): Outfit => {
-    const next: Outfit = { ...outfit };
+  const dressed = (base: Outfit, s: OutfitSlot, id: string | null): Outfit => {
+    const next: Outfit = { ...base };
     if (id === null || (s === 'body' && id === DEFAULT_BODY)) delete next[s];
     else next[s] = id;
     return next;
   };
+  /** 미리 보기에 입힌 모습: 입은 옷 위에 입어 보는 옷 */
+  const shown: Outfit = { ...outfit, ...tried };
 
-  // 미리 보기: 사려고 누른 의상은 입혀 보기만 한다
+  // 미리 보기: 입어 보는 의상까지 입힌다 (화실의 캐릭터는 산 것만 입는다)
   useEffect(() => {
-    preview.current?.setOutfit(asking ? dressed(slot, asking) : outfit);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [outfit, asking]);
+    preview.current?.setOutfit({ ...outfit, ...tried });
+  }, [outfit, tried]);
 
+  const untry = (s: OutfitSlot) =>
+    setTried((t) => {
+      const next = { ...t };
+      delete next[s];
+      return next;
+    });
+
+  /** 가진 의상(또는 없음)을 고르면 바로 입는다 */
   const choose = (s: OutfitSlot, id: string | null) => {
-    setAsking(null);
-    onChange(dressed(s, id));
+    untry(s);
+    onChange(dressed(outfit, s, id));
   };
 
+  /** 사지 않은 의상은 미리 보기에서 입어 보기만 한다 (다시 누르면 벗는다) */
   const press = (s: OutfitSlot, item: OutfitItem) => {
     if (ownsOutfit(item.id, unlocks)) {
       choose(s, item.id);
       return;
     }
-    if (asking !== item.id) {
-      setAsking(item.id);
-      return;
+    if (tried[s] === item.id) untry(s);
+    else setTried((t) => ({ ...t, [s]: item.id }));
+  };
+
+  /** 입어 보는 의상 (살 것) */
+  const toBuy = OUTFIT_SLOTS.flatMap((s) => {
+    const item = OUTFIT_ITEMS[s].find((it) => it.id === tried[s]);
+    return item ? [{ slot: s, item }] : [];
+  });
+  const total = toBuy.length * OUTFIT_COST;
+
+  /** 입어 보는 의상을 모두 사서 입는다 */
+  const buyAll = () => {
+    setBuying(false);
+    let next = outfit;
+    let bought = false;
+    for (const { slot: s, item } of toBuy) {
+      if (!onBuy(item)) break;
+      next = dressed(next, s, item.id);
+      untry(s);
+      bought = true;
     }
-    setAsking(null);
-    if (onBuy(item)) choose(s, item.id);
+    if (bought) onChange(next);
   };
 
   return (
     <Dialog title="👗 의상 교체" onClose={onClose}>
       <div className="outfit" data-testid="outfit-dialog">
-        <div className="outfit__preview" ref={host} aria-label="의상을 입은 캐릭터" />
+        <div className="outfit__stage">
+          <div className="outfit__preview" ref={host} aria-label="의상을 입은 캐릭터" />
+          <button
+            type="button"
+            className="outfit__spin"
+            data-testid="outfit-spin"
+            aria-pressed={!spinning}
+            onClick={() => setSpinning((v) => !v)}
+          >
+            <span aria-hidden="true">{spinning ? '⏸️' : '▶️'}</span> {spinning ? '회전 멈춤' : '회전 재생'}
+          </button>
+        </div>
         <div className="outfit__side">
           <ul className="outfit__slots">
             {OUTFIT_SLOTS.map((s) => {
-              const worn = wornItem(outfit, s);
+              const worn = wornItem(shown, s);
               return (
                 <li key={s}>
                   <button
@@ -163,10 +207,7 @@ export function OutfitDialog({ outfit, onChange, unlocks, points, onBuy, onClose
                     className="outfit__slot"
                     aria-pressed={slot === s}
                     data-slot={s}
-                    onClick={() => {
-                      setSlot(s);
-                      setAsking(null);
-                    }}
+                    onClick={() => setSlot(s)}
                   >
                     <span className="outfit__slot-icon" aria-hidden="true">
                       {worn?.icon ?? OUTFIT_SLOT_INFO[s].icon}
@@ -180,17 +221,17 @@ export function OutfitDialog({ outfit, onChange, unlocks, points, onBuy, onClose
               );
             })}
           </ul>
-        </div>
-        {/* 고른 칸의 의상: 오른쪽 열, 많아지면 스크롤 */}
-        <div className="outfit__list">
           <p className="outfit__points">
             의상은 하나에 🎨 {OUTFIT_COST}포인트 (지금 {points}포인트)
           </p>
+        </div>
+        {/* 고른 칸의 의상: 오른쪽 열, 많아지면 스크롤 */}
+        <div className="outfit__list">
           {slot && (
             <ul className="outfit__items" aria-label={`${OUTFIT_SLOT_INFO[slot].label} 고르기`}>
               {slot !== 'body' && (
                 <li>
-                  <button type="button" className="outfit__item" aria-pressed={!outfit[slot]} onClick={() => choose(slot, null)}>
+                  <button type="button" className="outfit__item" aria-pressed={!shown[slot]} onClick={() => choose(slot, null)}>
                     <span aria-hidden="true">🚫</span>
                     <span>없음</span>
                   </button>
@@ -202,14 +243,14 @@ export function OutfitDialog({ outfit, onChange, unlocks, points, onBuy, onClose
                   <li key={item.id}>
                     <button
                       type="button"
-                      className={`outfit__item${has ? '' : ' outfit__item--locked'}${asking === item.id ? ' outfit__item--asking' : ''}`}
-                      aria-pressed={wornItem(outfit, slot)?.id === item.id}
+                      className={`outfit__item${has ? '' : ' outfit__item--locked'}${tried[slot] === item.id ? ' outfit__item--trying' : ''}`}
+                      aria-pressed={wornItem(shown, slot)?.id === item.id}
                       data-item={item.id}
                       onClick={() => press(slot, item)}
                     >
                       <span aria-hidden="true">{item.icon}</span>
                       <span>{item.label}</span>
-                      {!has && <span className="outfit__price">{asking === item.id ? '한 번 더 누르면 사요' : `🎨 ${OUTFIT_COST}`}</span>}
+                      {!has && <span className="outfit__price">{tried[slot] === item.id ? '입어 보는 중' : `🎨 ${OUTFIT_COST}`}</span>}
                     </button>
                   </li>
                 );
@@ -222,7 +263,34 @@ export function OutfitDialog({ outfit, onChange, unlocks, points, onBuy, onClose
         <button className="button button--primary" onClick={onClose}>
           다 했어요
         </button>
+        <button className="button" data-testid="outfit-buy" disabled={toBuy.length === 0} onClick={() => setBuying(true)}>
+          🛒 구매{toBuy.length ? ` (${toBuy.length})` : ''}
+        </button>
       </div>
+      {buying && (
+        <Dialog title="🛒 의상 구매" onClose={() => setBuying(false)}>
+          <ul className="outfit-buy__list" data-testid="outfit-buy-dialog">
+            {toBuy.map(({ item }) => (
+              <li key={item.id}>
+                <span aria-hidden="true">{item.icon}</span> {item.label}
+                <span className="outfit-buy__price">🎨 {OUTFIT_COST}포인트</span>
+              </li>
+            ))}
+          </ul>
+          <p className="dialog__text">
+            모두 <strong>{total}포인트</strong>예요. (지금 {points}포인트)
+            {points < total && <><br />포인트가 {total - points}점 모자라요.</>}
+          </p>
+          <div className="dialog__actions">
+            <button className="button" onClick={() => setBuying(false)}>
+              취소
+            </button>
+            <button className="button button--primary" disabled={points < total} onClick={buyAll}>
+              확인
+            </button>
+          </div>
+        </Dialog>
+      )}
     </Dialog>
   );
 }
