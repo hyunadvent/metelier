@@ -112,9 +112,9 @@ export class ColoringView {
   private linesSprite!: Sprite;
   /**
    * 칠하는 칸의 바깥 테두리를 금빛으로 반짝이게 보여 준다 (선으로는 나뉘어 보여도 한 칸인 곳이 어디까지인지 알게).
-   * fadeAt: 붓을 뗀 때. 그 뒤로 서서히 사라진다.
+   * 붓을 떼면 바로 지운다.
    */
-  private regionGlow: { region: number; sprite: Sprite; texture: Texture; fadeAt: number } | null = null;
+  private regionGlow: { region: number; sprite: Sprite; texture: Texture } | null = null;
   private erasing = false;
   /** 지금 붓의 색이 종이 위에서 잘 안 보이는가 */
   private lowContrast = false;
@@ -278,7 +278,8 @@ export class ColoringView {
   }
 
   endStroke(): void {
-    if (this.regionGlow) this.regionGlow.fadeAt = performance.now();
+    // 붓을 떼면 반짝임을 바로 지운다
+    this.clearRegionGlow();
     if (this.strokeRegion !== 0) this.habits?.strokeEnd();
     this.strokeRegion = 0;
     this.engine.endStroke();
@@ -526,10 +527,7 @@ export class ColoringView {
   /** 칠하기 시작한 칸의 바깥 테두리를 반짝이게 띄운다 (같은 칸이면 다시 만들지 않는다) */
   private showRegionGlow(region: number): void {
     if (region === 0) return;
-    if (this.regionGlow?.region === region) {
-      this.regionGlow.fadeAt = 0;
-      return;
-    }
+    if (this.regionGlow?.region === region) return;
     this.clearRegionGlow();
     const outline = this.engine.regionOutline(region);
     if (!outline) return;
@@ -551,7 +549,7 @@ export class ColoringView {
     const sprite = new Sprite(texture);
     sprite.position.set(outline.x - pad, outline.y - pad);
     this.world.addChildAt(sprite, this.world.getChildIndex(this.linesSprite) + 1);
-    this.regionGlow = { region, sprite, texture, fadeAt: 0 };
+    this.regionGlow = { region, sprite, texture };
   }
 
   private clearRegionGlow(): void {
@@ -562,21 +560,11 @@ export class ColoringView {
     g.texture.destroy(true);
   }
 
-  /** 반짝임: 천천히 밝아졌다 어두워지기를 되풀이하고, 붓을 떼면 0.6초 동안 사라진다 */
+  /** 반짝임: 칠하는 동안 천천히 밝아졌다 어두워지기를 되풀이한다 */
   private tickRegionGlow(): void {
     const g = this.regionGlow;
     if (!g) return;
-    const now = performance.now();
-    let alpha = 0.55 + 0.45 * Math.sin(now / 140);
-    if (g.fadeAt) {
-      const k = 1 - (now - g.fadeAt) / 600;
-      if (k <= 0) {
-        this.clearRegionGlow();
-        return;
-      }
-      alpha *= k;
-    }
-    g.sprite.alpha = alpha;
+    g.sprite.alpha = 0.55 + 0.45 * Math.sin(performance.now() / 140);
   }
 
   /** 캔버스를 눌러 칠하고 있는 포인터 (없으면 -1) */
