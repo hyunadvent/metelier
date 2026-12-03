@@ -47,8 +47,9 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('goldfish-bowl', '뛰어오르는 금붕어', 70),
   // 물감 21 (폭 8. 바닷말과 물방울이 잘아 좁게 잡았다)
   painting('ocean-ichthyosaur', '바닷속 어룡', 93),
-  // 물감 19 (폭 8. 산의 음영과 전나무가 잘다. 비슷한 색을 묶었다: mergeDistance 28. 하얀 눈송이는 칠하지 않고 비워 둔다)
-  painting('winter-cabin', '눈 내리는 산장', 189),
+  // 물감 32 (폭 8). 선화의 선이 열린 곳(나무 밑동, 산의 면)이 많아, 색칠본의 색 경계를 선으로 더해 칸을 나눴다
+  // (editor/colorEdges.ts: 16색, 덩어리 80픽셀, 색 거리 35, 선 3픽셀). 색칠본 색이 그대로 나오게 비슷한 색은 좁게 묶었다 (mergeDistance 20)
+  painting('winter-cabin', '눈 내리는 산장', 280),
   // 물감 12 (폭 12)
   painting('rose-bouquet', '장미 다발', 230),
   // 물감 21 (폭 12)
