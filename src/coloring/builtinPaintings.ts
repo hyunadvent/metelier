@@ -1,12 +1,11 @@
 /** 처음부터 들어 있는 색칠 그림 (public/paintings/<id>/). 이젤의 고르는 창에 이 차례로 보인다. */
 /** 그림의 난이도: 칸 수로 정한다 (levelFor) */
-export type PaintingLevel = 'easy' | 'normal' | 'hard' | 'expert';
+export type PaintingLevel = 'easy' | 'normal' | 'hard';
 
 export const PAINTING_LEVELS: { id: PaintingLevel; label: string }[] = [
   { id: 'easy', label: '초급' },
   { id: 'normal', label: '중급' },
   { id: 'hard', label: '고급' },
-  { id: 'expert', label: '전문가' },
 ];
 
 export interface BuiltinPainting {
@@ -18,12 +17,11 @@ export interface BuiltinPainting {
   level: PaintingLevel;
 }
 
-/** 칸 수로 난이도를 정한다: 100 이하 초급, 300 이하 중급, 500 이하 고급, 그보다 많으면 전문가 */
+/** 칸 수로 난이도를 정한다: 100 이하 초급, 300 이하 중급, 그보다 많으면 고급 (전문가 난이도는 일단 뺐다) */
 export function levelFor(cells: number): PaintingLevel {
   if (cells <= 100) return 'easy';
   if (cells <= 300) return 'normal';
-  if (cells <= 500) return 'hard';
-  return 'expert';
+  return 'hard';
 }
 
 const painting = (id: string, title: string, cells: number): BuiltinPainting => ({ id, title, cells, level: levelFor(cells) });
@@ -40,27 +38,27 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   // 물감 12 (폭 16)
   painting('sunny-kitten', '햇살 아래 아기 고양이', 28),
   // 물감 14 (폭 16)
-  painting('garden-kitten', '꽃밭의 리본 고양이', 90),
+  painting('garden-kitten', '꽃밭의 리본 고양이', 89),
   // 물감 9 (폭 16)
-  painting('snow-cutie', '눈밭의 귀염둥이', 55),
+  painting('snow-cutie', '눈밭의 귀염둥이', 54),
   // 물감 9 (폭 16. 구름 음영처럼 비슷한 색이 많지만 칸이 적다)
   painting('cloud-mountain', '구름 위의 산', 29),
   // 물감 11 (폭 8. 지느러미와 물방울이 잘다. 흰 바탕도 한 칸이라 1번이 흰 물감이다)
-  painting('goldfish-bowl', '뛰어오르는 금붕어', 71),
+  painting('goldfish-bowl', '뛰어오르는 금붕어', 70),
   // 물감 21 (폭 8. 바닷말과 물방울이 잘아 좁게 잡았다)
-  painting('ocean-ichthyosaur', '바닷속 어룡', 116),
+  painting('ocean-ichthyosaur', '바닷속 어룡', 93),
   // 물감 19 (폭 8. 산의 음영과 전나무가 잘다. 비슷한 색을 묶었다: mergeDistance 28. 하얀 눈송이는 칠하지 않고 비워 둔다)
-  painting('winter-cabin', '눈 내리는 산장', 295),
+  painting('winter-cabin', '눈 내리는 산장', 189),
   // 물감 12 (폭 12)
-  painting('rose-bouquet', '장미 다발', 313),
+  painting('rose-bouquet', '장미 다발', 230),
   // 물감 21 (폭 12)
-  painting('cypress-wheat', '사이프러스가 있는 밀밭', 327),
+  painting('cypress-wheat', '사이프러스가 있는 밀밭', 315),
   // 물감 13 (폭 12. 비슷한 색을 넓게 묶었다: mergeDistance 45)
-  painting('hollyhock-garden', '접시꽃 정원', 430),
+  painting('hollyhock-garden', '접시꽃 정원', 368),
   // 물감 10 (폭 12. 비슷한 색을 묶었다: mergeDistance 35)
-  painting('daisy-bouquet', '데이지 꽃다발', 493),
+  painting('daisy-bouquet', '데이지 꽃다발', 317),
   // 물감 20 (폭 8. 잎을 잘게 그려 좁게 잡았다. mergeDistance 45)
-  painting('twin-houses', '쌍둥이집', 683),
+  painting('twin-houses', '쌍둥이집', 438),
 ];
 
 /**

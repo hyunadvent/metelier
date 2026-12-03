@@ -4,11 +4,11 @@ import { BUILTIN_PAINTINGS } from '../src/coloring/builtinPaintings';
 import { earnedTimes, LEVEL_POINTS, LEVEL_UNLOCK_COUNT, levelLocks, pointsFor, summarizePoints, unlockCountFor } from '../src/progress/points';
 
 describe('색칠 포인트', () => {
-  it('초급 10, 중급 20, 고급 40, 전문가 80. 사진 그림은 0', () => {
-    expect(LEVEL_POINTS).toEqual({ easy: 10, normal: 20, hard: 40, expert: 80 });
+  it('초급 10, 중급 20, 고급 40. 사진 그림은 0', () => {
+    expect(LEVEL_POINTS).toEqual({ easy: 10, normal: 20, hard: 40 });
     expect(pointsFor('sunny-kitten')).toBe(10);
-    expect(pointsFor('rose-bouquet')).toBe(40);
-    expect(pointsFor('twin-houses')).toBe(80);
+    expect(pointsFor('winter-cabin')).toBe(20);
+    expect(pointsFor('twin-houses')).toBe(40);
     expect(pointsFor('photo-abc')).toBe(0);
     // 파일까지 지운 그림은 포인트도 없다 (그 기록은 들어올 때 치워진다)
     expect(pointsFor('duck-pond')).toBe(0);
@@ -49,8 +49,8 @@ describe('포인트를 받은 횟수', () => {
     expect(addEarned(once, 'sunny-kitten').earned).toEqual({ 'sunny-kitten': 2 });
     expect(addEarned(once, 'cloud-mountain').earned).toEqual({ 'sunny-kitten': 1, 'cloud-mountain': 1 });
     // 횟수를 적기 전에 완성해 작품집에 있던 그림을 다시 완성하면 두 번째로 센다 (한 번은 이미 받았다)
-    expect(addEarned(normalizeDecor(null), 'rose-bouquet', 1).earned).toEqual({ 'rose-bouquet': 2 });
-    expect(summarizePoints(earnedTimes(addEarned(normalizeDecor(null), 'rose-bouquet', 1).earned, ['rose-bouquet'])).earned).toBe(80);
+    expect(addEarned(normalizeDecor(null), 'twin-houses', 1).earned).toEqual({ 'twin-houses': 2 });
+    expect(summarizePoints(earnedTimes(addEarned(normalizeDecor(null), 'twin-houses', 1).earned, ['twin-houses'])).earned).toBe(80);
   });
 
   it('끝없이 늘지 않는다', () => {
@@ -71,11 +71,11 @@ describe('포인트를 받은 횟수', () => {
 describe('난이도 열기', () => {
   const unlocked = (done: string[]) => levelLocks(done).map((l) => l.unlocked);
   /** 난이도마다 그림이 있는 것 가운데 앞에서 둘 */
-  const twoOf = (level: 'easy' | 'normal' | 'hard' | 'expert') => BUILTIN_PAINTINGS.filter((p) => p.level === level).slice(0, 2).map((p) => p.id);
+  const twoOf = (level: 'easy' | 'normal' | 'hard') => BUILTIN_PAINTINGS.filter((p) => p.level === level).slice(0, 2).map((p) => p.id);
 
   it('앞 난이도에 그림이 2개보다 적으면 있는 만큼만, 한 장도 없으면 막지 않는다', () => {
     expect(LEVEL_UNLOCK_COUNT).toBe(2);
-    for (const level of ['easy', 'normal', 'hard', 'expert'] as const) {
+    for (const level of ['easy', 'normal', 'hard'] as const) {
       const n = BUILTIN_PAINTINGS.filter((p) => p.level === level).length;
       expect([level, unlockCountFor(level)]).toEqual([level, n === 0 ? 0 : Math.max(1, Math.min(2, n))]);
     }
@@ -83,19 +83,18 @@ describe('난이도 열기', () => {
 
   it('처음에는 초급만 열려 있다', () => {
     const locks = levelLocks([]);
-    expect(locks.map((l) => l.unlocked)).toEqual([true, false, false, false]);
+    expect(locks.map((l) => l.unlocked)).toEqual([true, false, false]);
     expect(locks[1]).toEqual({ level: 'normal', unlocked: false, previousLabel: '초급', remaining: unlockCountFor('easy') });
   });
 
   it('앞 난이도를 다 완성하면 다음 난이도가 열린다 (같은 그림을 다시 칠해도 한 장으로 센다)', () => {
     const easy = twoOf('easy');
-    expect(unlocked([easy[0]])).toEqual([true, false, false, false]);
-    expect(unlocked([easy[0], easy[0]])).toEqual([true, false, false, false]);
-    expect(unlocked(easy)).toEqual([true, true, false, false]);
-    // 난이도를 하나씩 마치면 그 다음이 열린다 (그림이 없는 난이도는 건너뛴다)
-    expect(unlocked([...easy, ...twoOf('normal')])).toEqual([true, true, true, false]);
-    expect(unlocked([...easy, ...twoOf('normal'), ...twoOf('hard')])).toEqual([true, true, true, true]);
+    expect(unlocked([easy[0]])).toEqual([true, false, false]);
+    expect(unlocked([easy[0], easy[0]])).toEqual([true, false, false]);
+    expect(unlocked(easy)).toEqual([true, true, false]);
+    // 난이도를 하나씩 마치면 그 다음이 열린다
+    expect(unlocked([...easy, ...twoOf('normal')])).toEqual([true, true, true]);
     // 사진으로 만든 그림은 난이도가 없어 열리지 않는다
-    expect(unlocked(['photo-abc'])).toEqual([true, false, false, false]);
+    expect(unlocked(['photo-abc'])).toEqual([true, false, false]);
   });
 });

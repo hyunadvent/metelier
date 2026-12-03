@@ -12,7 +12,7 @@ import { OUTFIT_COST, OUTFIT_UNLOCK_IDS } from '../atelier3d/outfits';
  *   같은 그림을 처음부터 다시 칠해 완성해도 또 받는다.
  * - 쓴 포인트: 연 것마다의 값 (전시관 80, 고급 붓 50, 고흐의 붓 200).
  */
-export const LEVEL_POINTS: Record<PaintingLevel, number> = { easy: 10, normal: 20, hard: 40, expert: 80 };
+export const LEVEL_POINTS: Record<PaintingLevel, number> = { easy: 10, normal: 20, hard: 40 };
 
 const BASE_COST: Record<BaseUnlockId, number> = {
   exhibition: 80,
@@ -98,7 +98,7 @@ export function summarizePoints(times: EarnedTimes, unlocks: readonly UnlockId[]
 
 /** 난이도마다 완성한 그림 수 */
 export function completedByLevel(completed: Iterable<string>): Record<PaintingLevel, number> {
-  const counts: Record<PaintingLevel, number> = { easy: 0, normal: 0, hard: 0, expert: 0 };
+  const counts: Record<PaintingLevel, number> = { easy: 0, normal: 0, hard: 0 };
   for (const id of new Set(completed)) {
     const level = levelOf(id);
     if (level) counts[level]++;
