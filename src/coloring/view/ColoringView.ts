@@ -191,7 +191,9 @@ export class ColoringView {
           fontFamily: 'system-ui, sans-serif',
           fontSize: LABEL_BASE,
           fontWeight: '700',
-          fill: 0xa89f97,
+          // 진한 회갈색 글자에 종이색 테두리: 번호가 칸 안의 선 위에 걸쳐도 또렷하게 읽힌다
+          fill: 0x7a6e65,
+          stroke: { color: 0xfffdf8, width: LABEL_BASE * 0.16, join: 'round' },
         },
       });
       label.anchor.set(0.5);
