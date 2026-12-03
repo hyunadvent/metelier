@@ -1,16 +1,19 @@
+import { alignColored, type Alignment } from './alignColored';
 import { addColorEdges } from './colorEdges';
 import { hexToRgb, type EditorPainting } from './exportPainting';
 import { DEFAULT_PAIR_OPTIONS, isColoredOutline, paintingFromPair, type PairOptions } from './fromPair';
 import { mergeSameColorSmall } from './mergeSameColor';
-import { describeLabelRegions, toDarkness } from './segment';
+import { describeLabelRegions, distanceTo, toDarkness } from './segment';
 
 /**
  * 선화와 색칠본 한 쌍으로 색칠 그림을 만드는 전체 과정. 모든 그림이 이 과정을 거친다.
  *
+ * 0. 색칠본을 선화에 맞춘다 (alignColored): 전체 배율·이동을 찾고, 구역마다 남은 어긋남을 편다.
  * 1. 색칠본에서 색이 확연히 바뀌는데 선화에 선이 없는 곳에 선을 더한다 (colorEdges).
  *    열린 선 때문에 다른 색이 한 칸이 되지 않게. 더한 선은 칸을 나누는 데만 쓰고 화면에는 그리지 않는다.
  * 2. 칸을 나누고 색칠본에서 칸 색을 뽑는다 (paintingFromPair). 색칠본 색을 지킨다:
- *    둘레와 색이 다른 작은 칸은 합치지 않고, 칸 색에서 색칠본의 검은 테두리 픽셀은 뺀다.
+ *    칸 색은 칸 안쪽에서 뽑고, 둘레와 색이 다른 작은 칸은 합치지 않는다.
+ *    안쪽까지 검은 좁은 칸은 색칠본이 굵은 선으로 그린 곳이라 이웃에 합친다 (칠하는 칸이 아니라 선이다).
  * 3. 같은 번호의 작은 칸을 이웃 하나에 합친다 (mergeSameColorSmall): 돌담처럼 같은 색을 줄줄이 칠하지 않게.
  * 4. 번호 자리를 정한다 (describeLabelRegions): 안에 선이 촘촘한 큰 칸도 칸 크기에 맞는 번호.
  * 5. 색칠본과 얼마나 같은지 잰다 (colorMismatch): 합격 기준이다.
@@ -41,6 +44,10 @@ export interface BuildSettings {
   mergeDistance: number;
   /** 2단계: 작은 칸을 합칠 때 색이 이보다 먼 이웃에는 합치지 않는다 (RGB 거리) */
   keepDistinctSmall: number;
+  /** 2단계: 안쪽까지 검고 폭이 이 값 이하인 칸은 굵은 선으로 보고 이웃에 합친다 (길이: 칸에 그릴 수 있는 가장 큰 원의 반지름) */
+  strokeClearance: number;
+  /** 2단계: 칸 색을 뽑을 때 칸 가장자리에서 이만큼은 보지 않는다 (길이: 색칠본의 테두리와 어긋남이 들어오는 폭) */
+  coreMargin: number;
   /** 2단계: 이보다 작고 흰 칸은 칠하지 않는 칸으로 비워 둔다 (넓이) */
   glintPixels: number;
   /** 3단계: 그림 넓이에 대한 이 비율보다 작은 칸을 같은 번호 이웃에 합친다 (비율이라 크기와 무관) */
@@ -63,6 +70,8 @@ export const DEFAULT_BUILD: BuildSettings = {
   minClearance: 8,
   mergeDistance: 20,
   keepDistinctSmall: 40,
+  strokeClearance: 6,
+  coreMargin: 6,
   glintPixels: 150,
   sameColorRatio: 0.0006,
 };
@@ -83,6 +92,8 @@ export function scaledSettings(settings: BuildSettings, width: number, height: n
     minArea: area(settings.minArea),
     minPaintable: area(settings.minPaintable),
     minClearance: settings.minClearance * k,
+    strokeClearance: settings.strokeClearance * k,
+    coreMargin: settings.coreMargin * k,
     glintPixels: area(settings.glintPixels),
   };
 }
@@ -96,6 +107,8 @@ export interface BuildResult {
   paints: number;
   /** 색칠본과 색이 다른 픽셀 비율 (%) */
   mismatch: number;
+  /** 색칠본을 선화에 어떻게 맞췄는가 */
+  alignment: Alignment;
 }
 
 /**
@@ -113,6 +126,10 @@ export function buildFromPair(
   const s = scaledSettings(settings, width, height);
   const n = width * height;
   const original = toDarkness(lines);
+
+  // 0. 색칠본을 선화에 맞춘다
+  const aligned = alignColored(original, colored, width, height, s.threshold);
+  colored = aligned.colored;
 
   // 1. 색 경계에 선을 더한다
   const edges = addColorEdges(original, colored, width, height, {
@@ -141,6 +158,8 @@ export function buildFromPair(
     minClearance: s.minClearance,
     mergeDistance: s.mergeDistance,
     keepDistinctSmall: s.keepDistinctSmall,
+    strokeClearance: s.strokeClearance,
+    coreMargin: s.coreMargin,
     glintPixels: s.glintPixels,
     thinLineWidth: 0,
   };
@@ -170,7 +189,7 @@ export function buildFromPair(
   const painting = { width, height, darkness: original, seg, regions, assignment: merged.numbers, palette: p.palette };
   const colorOfNumber = new Map(p.palette.map((e) => [e.number, hexToRgb(e.color)]));
   const mismatch = colorMismatch(seg.ids, (id) => colorOfNumber.get(merged.numbers[id - 1]), original, colored, width, height, s.threshold);
-  return { painting, cells: merged.count, paints: new Set(merged.numbers).size, mismatch };
+  return { painting, cells: merged.count, paints: new Set(merged.numbers).size, mismatch, alignment: aligned.alignment };
 }
 
 /** 칠하지 않는 칸(0)에 보이는 종이 색 */
@@ -178,8 +197,9 @@ const PAPER: readonly number[] = [255, 253, 248];
 
 /**
  * 완성 모습이 색칠본과 얼마나 다른가: 색이 MISMATCH_DISTANCE 넘게 다른 픽셀의 비율 (%).
- * 선과 그 둘레(긴 쪽 2048 기준 1픽셀), 색칠본의 검은 테두리 픽셀은 세지 않는다
- * (색칠본의 테두리가 선화의 선보다 조금 굵거나 어긋나 생기는 차이는 칠하는 색과 상관없다).
+ * 세지 않는 것: 선과 그 둘레(긴 쪽 2048 기준 1픽셀), 그리고 선화의 선 가까이(6픽셀 안)에 있는 색칠본의 검은 테두리 픽셀
+ * (색칠본의 테두리가 선화의 선보다 굵어 생기는 차이는 칠하는 색과 상관없다).
+ * 선화의 선에서 먼 곳의 검은 픽셀은 센다: 색칠본에만 있는 검은 선이나 검게 칠한 면이다.
  * @param colorOf 칸 ID 의 칠할 색
  */
 export function colorMismatch(
@@ -192,21 +212,12 @@ export function colorMismatch(
   threshold = DEFAULT_BUILD.threshold,
 ): number {
   const n = width * height;
-  const r = Math.max(1, Math.round(Math.max(width, height) / REFERENCE_SIZE));
-  const near = new Uint8Array(n);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      if (darkness[y * width + x] < threshold) continue;
-      for (let dy = -r; dy <= r; dy++) {
-        const yy = y + dy;
-        if (yy < 0 || yy >= height) continue;
-        for (let dx = -r; dx <= r; dx++) {
-          const xx = x + dx;
-          if (xx >= 0 && xx < width) near[yy * width + xx] = 1;
-        }
-      }
-    }
-  }
+  const k = Math.max(width, height) / REFERENCE_SIZE;
+  const near = Math.max(1, Math.round(k)) + 0.5;
+  const band = 6 * k;
+  const lineMask = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (darkness[i] >= threshold) lineMask[i] = 1;
+  const toLine = distanceTo(lineMask, width, height);
   let bad = 0;
   let total = 0;
   const limit = MISMATCH_DISTANCE * MISMATCH_DISTANCE;
@@ -214,7 +225,7 @@ export function colorMismatch(
     const c0 = colored[i * 4];
     const c1 = colored[i * 4 + 1];
     const c2 = colored[i * 4 + 2];
-    if (near[i] || isColoredOutline(c0, c1, c2)) continue;
+    if (toLine[i] <= near || (toLine[i] <= band && isColoredOutline(c0, c1, c2))) continue;
     const f = (ids[i] && colorOf(ids[i])) || PAPER;
     total++;
     if ((c0 - f[0]) ** 2 + (c1 - f[1]) ** 2 + (c2 - f[2]) ** 2 > limit) bad++;

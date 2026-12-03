@@ -231,7 +231,7 @@ export function halfWidths(darkness: Uint8Array, width: number, height: number, 
 }
 
 /** 표시된 픽셀까지의 거리 (3-4 챔퍼 근사, 픽셀 단위). */
-function distanceTo(mask: Uint8Array, width: number, height: number): Float32Array {
+export function distanceTo(mask: Uint8Array, width: number, height: number): Float32Array {
   const dist = new Float32Array(mask.length);
   for (let i = 0; i < mask.length; i++) dist[i] = mask[i] ? 0 : 1e9;
   const D = Math.SQRT2;
@@ -378,6 +378,11 @@ export interface MergeOptions {
    * 없으면 색과 상관없이 합친다.
    */
   maxColorDistance?: number;
+  /**
+   * 크기와 상관없이 꼭 이웃에 합칠 칸 (색칠본에서 굵은 검은 선으로 그려진 좁은 칸: 칠하는 칸이 아니라 선이다).
+   * 다른 칸보다 먼저, 색과 상관없이 가장 길게 맞닿은 (굵은 선이 아닌) 이웃에 들어간다.
+   */
+  mergeAlways?(id: number): boolean;
 }
 
 /**
@@ -442,10 +447,60 @@ export function mergeSmallRegions(seg: Segmentation, width: number, height: numb
   /** 가는 칸인가 (넓이는 되어도 붓 끝을 올려놓을 수 없는 칸) */
   const thin = (id: number) => minClearance > 0 && (options.clearanceOf?.(id) ?? Infinity) < minClearance;
 
+  /** from 을 to 에 넣는다 (to 가 남는다) */
+  const mergeInto = (from: number, to: number) => {
+    parent[from] = to;
+    size[to] += size[from];
+    size[from] = 0;
+    const merged = border.get(to) ?? new Map<number, number>();
+    for (const [other, length] of border.get(from) ?? []) {
+      if (find(other) === to) continue;
+      merged.set(other, (merged.get(other) ?? 0) + length);
+    }
+    merged.delete(from);
+    border.set(to, merged);
+    border.delete(from);
+  };
+
+  // 꼭 합칠 칸(굵은 선)을 가장 먼저 이웃에 넣는다: 가장 길게 맞닿은, 선이 아닌 칸에.
+  // 다른 칸을 합치는 것보다 먼저 해야, 좁은 칸이 굵은 선 칸 안으로 들어갔다가 함께 엉뚱한 칸에 쓸려 가지 않는다.
+  // 둘레가 모두 굵은 선이면 선끼리 묶어 두고 다음 바퀴에 다시 본다.
+  const stroke = new Uint8Array(count + 1);
+  if (options.mergeAlways) for (let id = 1; id <= count; id++) if (options.mergeAlways(id)) stroke[id] = 1;
+  for (let changed = options.mergeAlways !== undefined; changed; ) {
+    changed = false;
+    for (let id = 1; id <= count; id++) {
+      if (!stroke[id] || find(id) !== id) continue;
+      let best = 0;
+      let bestLength = 0;
+      let bestStroke = 0;
+      let bestStrokeLength = 0;
+      for (const [other, length] of border.get(id) ?? []) {
+        const root = find(other);
+        if (root === id || keep(root)) continue;
+        if (stroke[root]) {
+          if (length > bestStrokeLength) {
+            bestStroke = root;
+            bestStrokeLength = length;
+          }
+        } else if (length > bestLength) {
+          best = root;
+          bestLength = length;
+        }
+      }
+      const to = best || bestStroke;
+      if (!to) continue;
+      mergeInto(id, to);
+      changed = true;
+    }
+  }
+
   const order = [...Array(count).keys()].map((k) => k + 1).sort((a, b) => size[a] - size[b]);
   for (const id of order) {
     const small = find(id);
     if ((size[small] >= options.minPixels && !thin(small)) || keep(small)) continue;
+    // 이웃에 넣지 못한 굵은 선 칸(둘레에 다른 칸이 없다)은 그대로 둔다
+    if (stroke[small]) continue;
     const neighbours = border.get(small);
     if (!neighbours) continue;
     let best = 0;
@@ -453,7 +508,7 @@ export function mergeSmallRegions(seg: Segmentation, width: number, height: numb
     let bestDistance = Infinity;
     for (const [other, length] of neighbours) {
       const root = find(other);
-      if (root === small || keep(root)) continue;
+      if (root === small || keep(root) || stroke[root]) continue;
       const far = distance(small, root);
       if (options.maxColorDistance !== undefined && far > options.maxColorDistance) continue;
       // 맞닿은 길이가 10% 안쪽으로 비슷하면 색이 가까운 쪽을 고른다
@@ -468,17 +523,7 @@ export function mergeSmallRegions(seg: Segmentation, width: number, height: numb
     // 큰 칸이 부모가 된다 (번호 자리와 색은 큰 쪽을 따른다).
     // 가는 칸은 넓이가 커도 이웃에 들어간다: 부모로 남으면 합치고 또 합쳐 그림이 뭉개진다.
     const [from, to] = thin(small) || size[small] <= size[best] ? [small, best] : [best, small];
-    parent[from] = to;
-    size[to] += size[from];
-    size[from] = 0;
-    const merged = border.get(to) ?? new Map<number, number>();
-    for (const [other, length] of border.get(from) ?? []) {
-      if (find(other) === to) continue;
-      merged.set(other, (merged.get(other) ?? 0) + length);
-    }
-    merged.delete(from);
-    border.set(to, merged);
-    border.delete(from);
+    mergeInto(from, to);
   }
 
   // 남은 칸에 1부터 번호를 다시 매긴다 (처음 번호 차례를 지킨다)

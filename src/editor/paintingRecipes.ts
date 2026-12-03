@@ -17,11 +17,6 @@ export interface PaintingRecipe {
    * 완성 그림(reference.png)을 원본으로 쓴다는 뜻이다.
    */
   source: { lineart: string; colored: string } | 'package';
-  /**
-   * 색칠본이 선화와 조금 어긋나 있을 때 맞추는 법: 가운데를 기준으로 scale 배, 그림 폭·높이에 대한 비율만큼 옮긴다.
-   * (선화의 선과 색칠본의 선이 가장 잘 겹치는 자리를 찾아 정한다)
-   */
-  colorFit?: { scale: number; dx: number; dy: number };
   /** 기본값과 다르게 쓴 값 */
   settings?: Partial<BuildSettings>;
 }
@@ -41,6 +36,6 @@ export const PAINTING_RECIPES: PaintingRecipe[] = [
   { id: 'cypress-wheat', width: 2048, height: 1536, source: 'package', settings: { minClearance: 12 } },
   { id: 'hollyhock-garden', width: 1448, height: 2048, source: sample('hollyhock-garden', 'lineart.jpg', 'colored.webp'), settings: { minClearance: 12 } },
   { id: 'daisy-bouquet', width: 2048, height: 2018, source: sample('daisy-bouquet', 'lineart.webp', 'colored.webp'), settings: { minClearance: 12 } },
-  // 색칠본이 선화와 조금 어긋나 있다: 0.965배로 줄이고 왼쪽으로 조금 옮기면 선이 가장 잘 겹친다
-  { id: 'twin-houses', width: 2048, height: 1624, source: sample('twin-houses', 'lineart.png', 'colored.webp'), colorFit: { scale: 0.965, dx: -0.02, dy: -0.0032 } },
+  // 색칠본이 선화보다 조금 크게 그려져 있다: 만들 때 저절로 맞춘다 (alignColored)
+  { id: 'twin-houses', width: 2048, height: 1624, source: sample('twin-houses', 'lineart.png', 'colored.webp') },
 ];

@@ -1,7 +1,9 @@
 import { BUILTIN_PAINTINGS } from '../coloring/builtinPaintings';
+import { alignColored, type Alignment } from './alignColored';
 import { buildFromPair, colorMismatch, DEFAULT_BUILD } from './buildPainting';
 import { buildPackage, hexToRgb, savePackage } from './exportPainting';
 import { PAINTING_RECIPES, type PaintingRecipe } from './paintingRecipes';
+import { toDarkness } from './segment';
 
 /**
  * 등록된 그림을 원본에서 다시 만든다 (개발 서버의 그림 제작 도구에서만 쓴다: 그림 패키지를 저장하는 곳이 개발 서버다).
@@ -15,6 +17,8 @@ export interface RebuildReport {
   paints: number;
   /** 색칠본과 색이 다른 픽셀 비율 (%) */
   mismatch: number;
+  /** 색칠본을 선화에 어떻게 맞췄는가 */
+  alignment: Alignment;
   saved: boolean;
 }
 
@@ -28,8 +32,8 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
   return img;
 }
 
-/** 흰 바탕에 그린 RGBA. fit 이 있으면 가운데를 기준으로 줄이고 옮겨 그린다 */
-function rasterize(img: HTMLImageElement, width: number, height: number, fit?: PaintingRecipe['colorFit']): Uint8ClampedArray {
+/** 흰 바탕에 그림 크기로 늘여 그린 RGBA */
+function rasterize(img: HTMLImageElement, width: number, height: number): Uint8ClampedArray {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -37,13 +41,7 @@ function rasterize(img: HTMLImageElement, width: number, height: number, fit?: P
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, width, height);
   ctx.imageSmoothingQuality = 'high';
-  if (fit) {
-    const w = width * fit.scale;
-    const h = height * fit.scale;
-    ctx.drawImage(img, (width - w) / 2 + fit.dx * width, (height - h) / 2 + fit.dy * height, w, h);
-  } else {
-    ctx.drawImage(img, 0, 0, width, height);
-  }
+  ctx.drawImage(img, 0, 0, width, height);
   return ctx.getImageData(0, 0, width, height).data;
 }
 
@@ -70,7 +68,7 @@ async function loadSources(recipe: PaintingRecipe): Promise<{ lines: Uint8Clampe
     return { lines: rgba, colored: rasterize(await loadImage(`${dir}reference.png${fresh()}`), width, height) };
   }
   const lines = rasterize(await loadImage(`${base()}${recipe.source.lineart}`), width, height);
-  const colored = rasterize(await loadImage(`${base()}${recipe.source.colored}`), width, height, recipe.colorFit);
+  const colored = rasterize(await loadImage(`${base()}${recipe.source.colored}`), width, height);
   return { lines, colored };
 }
 
@@ -100,7 +98,9 @@ export async function measure(ids?: string[]): Promise<{ id: string; cells: numb
     }
     const color = new Map(meta.palette.map((e) => [e.number, hexToRgb(e.color)]));
     const numberOf = new Map(meta.regions.map((r) => [r.id, r.number]));
-    const { colored } = await loadSources(recipe);
+    // 만들 때와 같은 방법으로 색칠본을 선화에 맞춘 뒤 잰다
+    const sources = await loadSources(recipe);
+    const { colored } = alignColored(toDarkness(sources.lines), sources.colored, width, height, DEFAULT_BUILD.threshold);
     out.push({ id: recipe.id, cells: meta.regions.length, mismatch: colorMismatch(ids16, (id) => color.get(numberOf.get(id) ?? -1), darkness, colored, width, height) });
   }
   return out;
@@ -115,7 +115,7 @@ export async function rebuild(ids?: string[], options: { save?: boolean } = {}):
     const { lines, colored } = await loadSources(recipe);
     const result = buildFromPair(lines, colored, recipe.width, recipe.height, { ...DEFAULT_BUILD, ...recipe.settings });
     if (save) await savePackage(recipe.id, buildPackage({ id: recipe.id, title, ...result.painting }));
-    reports.push({ id: recipe.id, cells: result.cells, paints: result.paints, mismatch: result.mismatch, saved: save });
+    reports.push({ id: recipe.id, cells: result.cells, paints: result.paints, mismatch: result.mismatch, alignment: result.alignment, saved: save });
   }
   return reports;
 }

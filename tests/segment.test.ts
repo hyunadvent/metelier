@@ -278,3 +278,19 @@ describe('번호 자리', () => {
     expect(describeLabelRegions(seg, w, h, darkness, 128)).toEqual(describeRegions(seg, w, h, darkness, 128));
   });
 });
+
+describe('꼭 합칠 칸 (굵은 선)', () => {
+  it('크기와 색에 상관없이 가장 길게 맞닿은 이웃에 먼저 들어가고, 다른 칸은 그 칸으로 합쳐지지 않는다', () => {
+    // 가로로 세 칸: 1(넓다) | 2(굵은 선, 좁다) | 3(작다)
+    const w = 30;
+    const h = 10;
+    const ids = new Uint16Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) ids[y * w + x] = x < 20 ? 1 : x < 24 ? 2 : 3;
+    const colors: Record<number, number[]> = { 1: [240, 200, 60], 2: [20, 20, 20], 3: [60, 120, 220] };
+    const merged = mergeSmallRegions({ ids, count: 3 }, w, h, { minPixels: 10, colorOf: (id) => colors[id], maxColorDistance: 40, mergeAlways: (id) => id === 2 });
+    // 굵은 선 칸만 사라지고 (노란 칸에 들어간다), 파란 칸은 남는다
+    expect(merged.count).toBe(2);
+    expect(merged.ids[5 * w + 22]).toBe(merged.ids[5 * w + 5]);
+    expect(merged.ids[5 * w + 27]).not.toBe(merged.ids[5 * w + 5]);
+  });
+});

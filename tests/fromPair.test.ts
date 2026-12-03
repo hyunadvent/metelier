@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EXCLUDED, labelFit } from '../src/editor/exportPainting';
-import { groupColors, isColoredOutline, paintingFromPair } from '../src/editor/fromPair';
+import { coreColors, groupColors, isColoredOutline, isStrokeBlack, paintingFromPair } from '../src/editor/fromPair';
 
 /** 흰 종이에 검은 선으로 테두리를 그린 사각형들, 그리고 그 안을 칠한 완성본 */
 function pair(width: number, height: number, boxes: { x: number; y: number; w: number; h: number; color: number[] }[]) {
@@ -91,5 +91,63 @@ describe('색칠본의 검은 테두리', () => {
     expect(isColoredOutline(29, 49, 83)).toBe(false);
     expect(isColoredOutline(90, 60, 40)).toBe(false);
     expect(isColoredOutline(200, 200, 200)).toBe(false);
+  });
+});
+
+describe('칸 안쪽의 색', () => {
+  it('굵은 검은 테두리가 칸 안으로 들어와 있어도 안쪽의 칠한 색을 뽑는다', () => {
+    // 20x20 한 칸: 가장자리 6픽셀은 색칠본의 검은 테두리, 안쪽은 노랑
+    const w = 20;
+    const h = 20;
+    const seg = { ids: new Uint16Array(w * h).fill(1), count: 1 };
+    const darkness = new Uint8Array(w * h);
+    const colored = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const edge = Math.min(x, y, w - 1 - x, h - 1 - y);
+        colored.set(edge < 6 ? [20, 20, 22, 255] : [240, 200, 60, 255], (y * w + x) * 4);
+      }
+    }
+    const core = coreColors(seg, colored, darkness, w, h, 110);
+    expect(core.colors[0]).toEqual([240, 200, 60]);
+    expect(core.blackShare[0]).toBeLessThan(0.5);
+  });
+
+  it('안쪽까지 검으면 검은 비율이 높다 (굵은 선으로 그린 칸)', () => {
+    const w = 30;
+    const h = 8;
+    const seg = { ids: new Uint16Array(w * h).fill(1), count: 1 };
+    const colored = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) colored.set([18, 18, 20, 255], i * 4);
+    const core = coreColors(seg, colored, new Uint8Array(w * h), w, h, 110);
+    expect(core.blackShare[0]).toBeGreaterThan(0.9);
+    // 짙은 녹색은 굵은 선의 검정이 아니다
+    expect(isStrokeBlack(40, 70, 60)).toBe(false);
+    expect(isStrokeBlack(25, 25, 28)).toBe(true);
+  });
+
+  it('안쪽과 바깥의 색이 다른 넓은 칸은 색칠본과 더 많이 맞는 색을 고른다', () => {
+    // 40x40 한 칸: 가운데 10x10 만 분홍, 나머지는 초록. 안쪽(가운데)만 보면 분홍이지만 칸의 대부분은 초록이다
+    const w = 40;
+    const h = 40;
+    const seg = { ids: new Uint16Array(w * h).fill(1), count: 1 };
+    const colored = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const middle = x >= 15 && x < 25 && y >= 15 && y < 25;
+        colored.set(middle ? [240, 120, 160, 255] : [90, 170, 90, 255], (y * w + x) * 4);
+      }
+    }
+    const core = coreColors(seg, colored, new Uint8Array(w * h), w, h, 110);
+    expect(core.colors[0]).toEqual([90, 170, 90]);
+  });
+
+  it('선의 흐린 가장자리뿐인 칸은 색이 없다고 알린다', () => {
+    const w = 12;
+    const h = 4;
+    const seg = { ids: new Uint16Array(w * h).fill(1), count: 1 };
+    const colored = new Uint8ClampedArray(w * h * 4).fill(150);
+    const core = coreColors(seg, colored, new Uint8Array(w * h).fill(60), w, h, 110);
+    expect(core.empty[0]).toBe(true);
   });
 });

@@ -35,16 +35,16 @@ const painting = (id: string, title: string, cells: number): BuiltinPainting => 
 export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('sunny-kitten', '햇살 아래 아기 고양이', 28),
   painting('garden-kitten', '꽃밭의 리본 고양이', 117),
-  painting('snow-cutie', '눈밭의 귀염둥이', 165),
+  painting('snow-cutie', '눈밭의 귀염둥이', 142),
   painting('cloud-mountain', '구름 위의 산', 29),
-  painting('goldfish-bowl', '뛰어오르는 금붕어', 106),
-  painting('ocean-ichthyosaur', '바닷속 어룡', 130),
-  painting('winter-cabin', '눈 내리는 산장', 319),
-  painting('rose-bouquet', '장미 다발', 304),
+  painting('goldfish-bowl', '뛰어오르는 금붕어', 126),
+  painting('ocean-ichthyosaur', '바닷속 어룡', 126),
+  painting('winter-cabin', '눈 내리는 산장', 321),
+  painting('rose-bouquet', '장미 다발', 305),
   painting('cypress-wheat', '사이프러스가 있는 밀밭', 315),
-  painting('hollyhock-garden', '접시꽃 정원', 662),
-  painting('daisy-bouquet', '데이지 꽃다발', 545),
-  painting('twin-houses', '쌍둥이집', 1017),
+  painting('hollyhock-garden', '접시꽃 정원', 664),
+  painting('daisy-bouquet', '데이지 꽃다발', 535),
+  painting('twin-houses', '쌍둥이집', 910),
 ];
 
 /**
