@@ -209,7 +209,7 @@ describe('PaintEngine', () => {
     expect(engine.isFilled(1)).toBe(false);
   });
 
-  it('선에 가려진 픽셀은 칠하지 않아도 된다', () => {
+  it('선에 가려진 픽셀은 칠하지 않아도 다 칠한 것으로 치고, 마무리할 때 선 밑까지 채운다', () => {
     const ids = new Uint16Array(W * H).fill(1);
     const hidden = new Uint8Array(W * H);
     for (let y = 0; y < H; y++) for (let x = 30; x < W; x++) hidden[y * W + x] = 1;
@@ -220,8 +220,10 @@ describe('PaintEngine', () => {
     engine.setRadius(12);
     engine.beginStroke(2, 10);
     engine.strokeTo(26, 10); // x < 30 은 모두 덮지만 가려진 오른쪽 끝까지는 닿지 않는다
+    expect(engine.isFilled(1)).toBe(true);
+    // 붓을 떼면 선 밑까지 채운다 (선의 옅은 가장자리로 종이가 비치지 않게)
     engine.endStroke();
-    expect(pixel(engine, W - 1, 0)[3]).toBe(0);
+    expect(pixel(engine, W - 1, 0)[3]).toBe(255);
     expect(engine.isFilled(1)).toBe(true);
   });
 
@@ -390,5 +392,25 @@ describe('거의 다 칠하면 나머지를 채운다', () => {
     expect(engine.isFilled(1)).toBe(true);
     engine.undo();
     expect(engine.isFilled(1)).toBe(false);
+  });
+});
+
+describe('95% 넘게 칠한 칸 마무리', () => {
+  it('반투명한 붓 가장자리와 선 밑 픽셀까지 빈틈없이 채운다', () => {
+    // 20x20 한 칸. 위쪽 두 줄은 선 밑(숨긴 픽셀)
+    const w = 20;
+    const h = 20;
+    const ids = new Uint16Array(w * h).fill(1);
+    const hidden = new Uint8Array(w * h);
+    for (let x = 0; x < w; x++) hidden[x] = hidden[w + x] = 1;
+    const engine = new PaintEngine(w, h, ids, hidden);
+    engine.setBrush({ kind: 'paint', color: RED });
+    engine.setRadius(6);
+    // 칸을 거의 다 칠한다 (붓 자국 가장자리는 반투명하게 남는다)
+    engine.beginStroke(4, 4);
+    for (const [x, y] of [[15, 4], [15, 10], [4, 10], [4, 16], [15, 16]]) engine.strokeTo(x, y);
+    engine.endStroke();
+    expect(engine.isFilled(1)).toBe(true);
+    for (let i = 0; i < w * h; i++) expect([i, engine.pixels[i * 4 + 3]]).toEqual([i, 255]);
   });
 });

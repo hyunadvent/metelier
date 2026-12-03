@@ -319,9 +319,9 @@ export class PaintEngine {
   endStroke(): void {
     const region = this.activeRegion;
     this.activeRegion = 0;
-    if (region !== 0 && this.brush?.kind === 'paint' && !this.isFilled(region)) {
-      if (this.coverage(region) >= REGION_AUTOFILL) this.fillRemaining(region);
-    }
+    // 붓을 떼면, 거의 다 칠한 칸은 남은 곳과 반투명한 붓 가장자리까지 빈틈없이 채운다.
+    // 붓으로 끝까지 문질러 이미 "다 칠한" 칸이어도 한다 (반 넘게 진하면 칠한 것으로 쳐서, 옅은 가장자리가 남는다)
+    if (region !== 0 && this.brush?.kind === 'paint' && this.coverage(region) >= REGION_AUTOFILL) this.fillRemaining(region);
 
     const len = this.logLen;
     if (len === 0) return;
@@ -489,13 +489,17 @@ export class PaintEngine {
    * @returns 칠한 곳이 하나도 없어 채우지 못했으면 false
    */
   private fillRemaining(region: number): boolean {
-    const { width, regionIds, covered, pixels } = this;
+    const { width, height, regionIds, pixels } = this;
     const b = region * 4;
-    const x0 = this.regionBox[b];
-    const y0 = this.regionBox[b + 1];
-    const x1 = this.regionBox[b + 2];
-    const y1 = this.regionBox[b + 3];
-    if (x1 < x0) return false;
+    if (this.regionBox[b + 2] < this.regionBox[b]) return false;
+    // 칸 상자는 선 밑(숨긴 픽셀)을 빼고 잰 것이라, 선 밑까지 채우도록 넉넉히 넓힌다 (선의 옅은 가장자리로 종이가 비치지 않게)
+    const M = 48;
+    const x0 = Math.max(0, this.regionBox[b] - M);
+    const y0 = Math.max(0, this.regionBox[b + 1] - M);
+    const x1 = Math.min(width - 1, this.regionBox[b + 2] + M);
+    const y1 = Math.min(height - 1, this.regionBox[b + 3] + M);
+    // 다 칠하지 않은 픽셀: 비었거나, 붓 가장자리처럼 반투명하게 칠해진 곳 (남겨 두면 붓질 사이가 옅은 실선으로 보인다)
+    const solid = (i: number) => pixels[i * 4 + 3] === 255;
 
     // 칠한 곳 가운데 빈 곳과 맞닿은 픽셀(가장자리)에서 시작해, 빈 곳으로만 번져 간다
     const bw = x1 - x0 + 1;
@@ -513,12 +517,12 @@ export class PaintEngine {
     const empty = (x: number, y: number) => {
       if (x < x0 || x > x1 || y < y0 || y > y1) return false;
       const i = y * width + x;
-      return regionIds[i] === region && !covered[i];
+      return regionIds[i] === region && !solid(i);
     };
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const i = y * width + x;
-        if (regionIds[i] !== region || !covered[i]) continue;
+        if (regionIds[i] !== region || !solid(i)) continue;
         if (empty(x - 1, y) || empty(x + 1, y) || empty(x, y - 1) || empty(x, y + 1)) {
           done[(y - y0) * bw + (x - x0)] = 1;
           push(i);
@@ -539,7 +543,7 @@ export class PaintEngine {
       if (nx < x0 || nx > x1 || ny < y0 || ny > y1) return;
       const i = ny * width + nx;
       const d = (ny - y0) * bw + (nx - x0);
-      if (done[d] || regionIds[i] !== region || covered[i]) return;
+      if (done[d] || regionIds[i] !== region || solid(i)) return;
       done[d] = 1;
       this.remember(i);
       const brush = this.brush;
