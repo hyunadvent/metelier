@@ -47,6 +47,8 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('cloud-mountain', '구름 위의 산', 29),
   // 물감 21 (폭 8. 바닷말과 물방울이 잘아 좁게 잡았다)
   painting('ocean-ichthyosaur', '바닷속 어룡', 116),
+  // 물감 19 (폭 8. 산의 음영과 전나무가 잘다. 비슷한 색을 묶었다: mergeDistance 28. 하얀 눈송이는 칠하지 않고 비워 둔다)
+  painting('winter-cabin', '눈 내리는 산장', 295),
   // 물감 12 (폭 12)
   painting('rose-bouquet', '장미 다발', 313),
   // 물감 21 (폭 12)
