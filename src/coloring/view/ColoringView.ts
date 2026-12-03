@@ -367,7 +367,6 @@ export class ColoringView {
   private applyBrushRadius(scale: number): void {
     const radius = (BRUSH_SCREEN_RADIUS * this.brushScale) / scale;
     this.engine.setRadius(radius);
-    this.engine.setEdgeReach(0);
   }
 
   setBrushScale(scale: number): void {

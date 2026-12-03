@@ -24,6 +24,8 @@ export interface ColorEdgeOptions {
   minDistance: number;
   /** 새로 긋는 선의 굵기 (픽셀) */
   lineWidth: number;
+  /** 잡티를 다듬을 때 보는 둘레의 반지름 (픽셀). 없으면 2 (5x5) */
+  smoothRadius?: number;
 }
 
 export interface ColorEdgeResult {
@@ -68,7 +70,8 @@ export function addColorEdges(darkness: Uint8Array, colored: Uint8ClampedArray |
     cls[i] = best;
   }
 
-  // 2. 둘레(5x5)의 가장 흔한 색으로 다듬는다: 잡티와 들쭉날쭉한 경계를 없앤다
+  // 2. 둘레(기본 5x5)의 가장 흔한 색으로 다듬는다: 잡티와 들쭉날쭉한 경계를 없앤다
+  const sr = Math.max(1, options.smoothRadius ?? 2);
   const smooth = new Uint8Array(n);
   const counts = new Uint16Array(k);
   for (let y = 0; y < height; y++) {
@@ -79,10 +82,10 @@ export function addColorEdges(darkness: Uint8Array, colored: Uint8ClampedArray |
         continue;
       }
       counts.fill(0);
-      for (let dy = -2; dy <= 2; dy++) {
+      for (let dy = -sr; dy <= sr; dy++) {
         const yy = y + dy;
         if (yy < 0 || yy >= height) continue;
-        for (let dx = -2; dx <= 2; dx++) {
+        for (let dx = -sr; dx <= sr; dx++) {
           const xx = x + dx;
           if (xx < 0 || xx >= width) continue;
           const c = cls[yy * width + xx];

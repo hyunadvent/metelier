@@ -30,51 +30,7 @@ function paintAcross(engine: PaintEngine, color: Rgb | null, radius = 3): void {
 }
 
 describe('PaintEngine', () => {
-  it('남은 칸을 한 색으로 가득 채우고, 한 번에 되돌린다 (95% 완성 마무리)', () => {
-    const engine = makeEngine();
-    engine.fillRegionsSolid([{ region: 2, color: BLUE }]);
-    expect(engine.isFilled(2)).toBe(true);
-    expect(pixel(engine, 30, 10)).toEqual([...BLUE, 255]);
-    expect(engine.isFilled(1)).toBe(false);
-    engine.undo();
-    expect(engine.coverage(2)).toBe(0);
-  });
-
-  it('테두리 가까이 칠하면 테두리 쪽으로 더 칠해진다 (칸 밖으로는 안 나간다)', () => {
-    const engine = makeEngine();
-    engine.setBrush({ kind: 'paint', color: RED });
-    engine.setRadius(2);
-    engine.setEdgeReach(4);
-    // 칸 1 의 오른쪽 테두리(x=18)에서 4픽셀 떨어진 곳을 칠한다
-    engine.beginStroke(14.5, 10.5);
-    engine.endStroke();
-    // 붓(반지름 2) 밖이지만 테두리에 붙은 픽셀까지 칠해진다
-    expect(pixel(engine, 18, 10)[3]).toBe(255);
-    // 테두리에서 먼 쪽(붓 왼쪽 4픽셀)은 더 칠하지 않는다
-    expect(pixel(engine, 10, 10)[3]).toBe(0);
-    // 다른 칸은 그대로
-    expect(engine.coverage(2)).toBe(0);
-  });
-
-  it('테두리 돕기는 붓과 테두리 사이를 이어서 칠한다 (테두리 띠만 칠해 고리가 생기지 않는다)', () => {
-    const engine = makeEngine();
-    engine.setBrush({ kind: 'paint', color: RED });
-    engine.setRadius(1);
-    engine.setEdgeReach(6);
-    // 칸 1 가운데쯤: 위아래 테두리가 붓보다 멀다
-    engine.beginStroke(9.5, 10.5);
-    engine.endStroke();
-    // 붓에서 위로 올라가며 한 번 칠하지 않은 곳이 나오면, 그 위로는 다시 칠해지지 않는다
-    let gap = false;
-    for (let y = 10; y >= 0; y--) {
-      const painted = pixel(engine, 9, y)[3] > 0;
-      if (!painted) gap = true;
-      else expect([y, gap]).toEqual([y, false]);
-    }
-    expect(gap).toBe(true);
-  });
-
-  it('테두리 돕기를 끄면 붓 굵기만큼만 칠한다', () => {
+  it('붓 굵기만큼만 칠한다 (테두리 가까이에서도 더 넓게 칠하지 않는다)', () => {
     const engine = makeEngine();
     engine.setBrush({ kind: 'paint', color: RED });
     engine.setRadius(2);
