@@ -108,6 +108,13 @@ export class ColoringView {
   habits: HabitRecorder | null = null;
   /** 지금 칠하고 있는 칸 (붓질 중이 아니면 0) */
   private strokeRegion = 0;
+  /** 선화 그림 (칠하는 칸의 테두리는 이 바로 위에 그린다) */
+  private linesSprite!: Sprite;
+  /**
+   * 칠하는 칸의 바깥 테두리를 금빛으로 반짝이게 보여 준다 (선으로는 나뉘어 보여도 한 칸인 곳이 어디까지인지 알게).
+   * fadeAt: 붓을 뗀 때. 그 뒤로 서서히 사라진다.
+   */
+  private regionGlow: { region: number; sprite: Sprite; texture: Texture; fadeAt: number } | null = null;
   private erasing = false;
   /** 지금 붓의 색이 종이 위에서 잘 안 보이는가 */
   private lowContrast = false;
@@ -172,7 +179,8 @@ export class ColoringView {
       .rect(0, 0, meta.width, meta.height)
       .fill({ color: 0xfffdf8 })
       .stroke({ width: 6, color: 0xe6d3b8, alignment: 0 });
-    this.world.addChild(paper, paintLayer, new Sprite(linesTexture));
+    this.linesSprite = new Sprite(linesTexture);
+    this.world.addChild(paper, paintLayer, this.linesSprite);
     this.paintLayer = paintLayer;
 
     for (const region of meta.regions) {
@@ -243,6 +251,7 @@ export class ColoringView {
     const started = this.engine.beginStroke(p.x, p.y) !== 0;
     if (started) {
       this.strokeRegion = under;
+      this.showRegionGlow(under);
       this.habits?.strokeStart({ erase: this.erasing, overpaint: wasFilled });
       this.flush();
       if (this.lowContrast) this.showOutline(true);
@@ -269,6 +278,7 @@ export class ColoringView {
   }
 
   endStroke(): void {
+    if (this.regionGlow) this.regionGlow.fadeAt = performance.now();
     if (this.strokeRegion !== 0) this.habits?.strokeEnd();
     this.strokeRegion = 0;
     this.engine.endStroke();
@@ -383,6 +393,7 @@ export class ColoringView {
     canvas.removeEventListener('pointercancel', this.onPointerUp);
     canvas.removeEventListener('dblclick', this.onDoubleClick);
     this.app.ticker.remove(this.onTick);
+    this.clearRegionGlow();
     for (const tile of this.tiles) tile.texture.destroy(true);
     this.outlineFilter?.destroy();
     void Assets.unload(this.painting.linesUrl);
@@ -509,7 +520,64 @@ export class ColoringView {
   private onTick = (): void => {
     if (this.app.screen.width !== this.layoutW || this.app.screen.height !== this.layoutH) this.layout();
     if (this.flushPending) this.flush();
+    this.tickRegionGlow();
   };
+
+  /** 칠하기 시작한 칸의 바깥 테두리를 반짝이게 띄운다 (같은 칸이면 다시 만들지 않는다) */
+  private showRegionGlow(region: number): void {
+    if (region === 0) return;
+    if (this.regionGlow?.region === region) {
+      this.regionGlow.fadeAt = 0;
+      return;
+    }
+    this.clearRegionGlow();
+    const outline = this.engine.regionOutline(region);
+    if (!outline) return;
+    // 화면에서 3px 쯤 되는 굵기 (그림 픽셀로)
+    const scale = Math.max(0.0001, this.placement().scale);
+    const t = Math.max(2, Math.round(3 / scale));
+    const pad = Math.ceil(t / 2) + 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = outline.w + pad * 2;
+    canvas.height = outline.h + pad * 2;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#ffc93c';
+    const { w, h, mask } = outline;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) if (mask[y * w + x]) ctx.fillRect(x + pad - t / 2, y + pad - t / 2, t, t);
+    }
+    const texture = Texture.from(canvas);
+    const sprite = new Sprite(texture);
+    sprite.position.set(outline.x - pad, outline.y - pad);
+    this.world.addChildAt(sprite, this.world.getChildIndex(this.linesSprite) + 1);
+    this.regionGlow = { region, sprite, texture, fadeAt: 0 };
+  }
+
+  private clearRegionGlow(): void {
+    const g = this.regionGlow;
+    if (!g) return;
+    this.regionGlow = null;
+    g.sprite.destroy();
+    g.texture.destroy(true);
+  }
+
+  /** 반짝임: 천천히 밝아졌다 어두워지기를 되풀이하고, 붓을 떼면 0.6초 동안 사라진다 */
+  private tickRegionGlow(): void {
+    const g = this.regionGlow;
+    if (!g) return;
+    const now = performance.now();
+    let alpha = 0.55 + 0.45 * Math.sin(now / 140);
+    if (g.fadeAt) {
+      const k = 1 - (now - g.fadeAt) / 600;
+      if (k <= 0) {
+        this.clearRegionGlow();
+        return;
+      }
+      alpha *= k;
+    }
+    g.sprite.alpha = alpha;
+  }
 
   /** 캔버스를 눌러 칠하고 있는 포인터 (없으면 -1) */
   private paintPointer = -1;

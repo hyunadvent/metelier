@@ -208,6 +208,31 @@ export class PaintEngine {
     return d;
   }
 
+  /**
+   * 칸의 바깥 테두리: 칸을 둘러싼 상자와, 상자 안에서 다른 칸(또는 그림 끝)과 맞닿은 칸의 픽셀 (1 이면 테두리).
+   * 칠하는 칸이 어디까지인지 보여 줄 때 쓴다. 칸이 없으면 null.
+   */
+  regionOutline(id: number): { x: number; y: number; w: number; h: number; mask: Uint8Array } | null {
+    const b = id * 4;
+    if (id <= 0 || b + 3 >= this.regionBox.length || this.regionBox[b + 2] < 0) return null;
+    const { width, height, regionIds } = this;
+    const x0 = this.regionBox[b];
+    const y0 = this.regionBox[b + 1];
+    const w = this.regionBox[b + 2] - x0 + 1;
+    const h = this.regionBox[b + 3] - y0 + 1;
+    const mask = new Uint8Array(w * h);
+    const other = (x: number, y: number) => x < 0 || y < 0 || x >= width || y >= height || regionIds[y * width + x] !== id;
+    for (let y = 0; y < h; y++) {
+      const gy = y0 + y;
+      for (let x = 0; x < w; x++) {
+        const gx = x0 + x;
+        if (regionIds[gy * width + gx] !== id) continue;
+        if (other(gx - 1, gy) || other(gx + 1, gy) || other(gx, gy - 1) || other(gx, gy + 1)) mask[y * w + x] = 1;
+      }
+    }
+    return { x: x0, y: y0, w, h, mask };
+  }
+
   /** 해당 좌표의 칸 ID. 칸이 없거나 그림 밖이면 0. */
   regionAt(x: number, y: number): number {
     const px = Math.floor(x);
