@@ -74,7 +74,16 @@ export interface PairPainting {
 }
 
 /** 칸마다 완성본의 색 (채널마다 가운데 값). 선과 그 둘레는 뺀다. */
-export function regionColors(seg: Segmentation, colored: Uint8ClampedArray | Uint8Array, darkness: Uint8Array, clear = 24): number[][] {
+/** 색칠본에 그려진 검은 테두리 픽셀인가: 어둡고 색기가 없다 (칠한 색이 아니다) */
+export function isColoredOutline(r: number, g: number, b: number): boolean {
+  return 0.299 * r + 0.587 * g + 0.114 * b < 70 && Math.max(r, g, b) - Math.min(r, g, b) < 28;
+}
+
+/**
+ * @param skipOutline 색칠본의 검은 테두리 픽셀은 칸 색에서 뺀다. 그런 픽셀뿐인 칸은 outlineOnly 에 표시한다
+ *   (선화의 선과 색칠본의 테두리가 살짝 어긋난 틈에 생긴 칸: 칠할 색이 없으니 이웃에 합쳐야 한다).
+ */
+export function regionColors(seg: Segmentation, colored: Uint8ClampedArray | Uint8Array, darkness: Uint8Array, clear = 24, skipOutline = false, outlineOnly?: boolean[]): number[][] {
   const hist = new Uint32Array(seg.count * 768);
   const counts = new Uint32Array(seg.count);
   const fallback = new Float64Array(seg.count * 4);
@@ -88,6 +97,7 @@ export function regionColors(seg: Segmentation, colored: Uint8ClampedArray | Uin
     fallback[k * 4 + 2] += colored[o + 2];
     fallback[k * 4 + 3]++;
     if (darkness[i] > clear) continue;
+    if (skipOutline && isColoredOutline(colored[o], colored[o + 1], colored[o + 2])) continue;
     counts[k]++;
     hist[k * 768 + colored[o]]++;
     hist[k * 768 + 256 + colored[o + 1]]++;
@@ -95,6 +105,7 @@ export function regionColors(seg: Segmentation, colored: Uint8ClampedArray | Uin
   }
   return Array.from({ length: seg.count }, (_, k) => {
     const n = counts[k];
+    if (outlineOnly) outlineOnly[k] = skipOutline && n === 0;
     if (n === 0) {
       const m = fallback[k * 4 + 3] || 1;
       return [fallback[k * 4] / m, fallback[k * 4 + 1] / m, fallback[k * 4 + 2] / m];
@@ -153,7 +164,10 @@ export function paintingFromPair(
   const thin = mergeThinBorders(raw, width, height, halfWidths(darkness, width, height, options.threshold), options.thinLineWidth ?? 0);
   const first = thin.seg;
   // 작은 칸은 이웃에 합친다. 합칠 이웃은 색이 비슷한 쪽을 먼저 보므로, 합치기 전 색과 폭을 미리 구한다.
-  const firstColors = regionColors(first, colored, darkness);
+  // 색칠본 색을 지킬 때는 색칠본의 검은 테두리 픽셀을 칸 색에서 빼고, 테두리뿐인 칸은 색이 없는 것으로 보아 이웃에 합친다
+  const strict = options.keepDistinctSmall !== undefined;
+  const outlineOnly: boolean[] = [];
+  const firstColors = regionColors(first, colored, darkness, 24, strict, outlineOnly);
   const firstSizes = regionSizes(first);
   // 칸이 좁은지는 칸의 테두리만 놓고 잰다. 안을 지나는 가는 선까지 세면 잎맥이 지나는 잎이 통째로 좁은 칸이 된다.
   const firstRegions = describeRegions(first, width, height);
@@ -167,12 +181,12 @@ export function paintingFromPair(
     minClearance: options.minClearance ?? 0,
     clearanceOf: (id) => firstRegions[id - 1]?.clearance ?? Infinity,
     keep: isGlint,
-    colorOf: (id) => firstColors[id - 1],
+    colorOf: (id) => (outlineOnly[id - 1] ? undefined : firstColors[id - 1]),
     maxColorDistance: options.keepDistinctSmall,
   });
 
   const regions = describeRegions(seg, width, height, darkness, options.threshold);
-  const colors = regionColors(seg, colored, darkness);
+  const colors = regionColors(seg, colored, darkness, 24, strict);
   // 합친 뒤에도 작고 흰 칸은 반짝이로 보고 비워 둔다. 나머지는 모두 칠할 수 있다.
   const kept = regions
     .map((_, i) => i)

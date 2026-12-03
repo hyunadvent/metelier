@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EXCLUDED, labelFit } from '../src/editor/exportPainting';
-import { groupColors, paintingFromPair } from '../src/editor/fromPair';
+import { groupColors, isColoredOutline, paintingFromPair } from '../src/editor/fromPair';
 
 /** 흰 종이에 검은 선으로 테두리를 그린 사각형들, 그리고 그 안을 칠한 완성본 */
 function pair(width: number, height: number, boxes: { x: number; y: number; w: number; h: number; color: number[] }[]) {
@@ -82,5 +82,14 @@ describe('번호 크기 한도', () => {
 
   it('아주 좁은 칸도 0 이 되지는 않는다', () => {
     expect(labelFit(0)).toBeGreaterThan(0);
+  });
+});
+
+describe('색칠본의 검은 테두리', () => {
+  it('어둡고 색기가 없는 픽셀만 테두리로 본다 (남색 밤하늘·짙은 갈색은 칠한 색)', () => {
+    expect(isColoredOutline(30, 32, 35)).toBe(true);
+    expect(isColoredOutline(29, 49, 83)).toBe(false);
+    expect(isColoredOutline(90, 60, 40)).toBe(false);
+    expect(isColoredOutline(200, 200, 200)).toBe(false);
   });
 });

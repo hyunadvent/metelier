@@ -47,10 +47,11 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('goldfish-bowl', '뛰어오르는 금붕어', 70),
   // 물감 21 (폭 8. 바닷말과 물방울이 잘아 좁게 잡았다)
   painting('ocean-ichthyosaur', '바닷속 어룡', 93),
-  // 물감 40 (폭 8). 선화의 선이 열린 곳(나무 밑동, 산의 면)이 많아, 색칠본의 색 경계를 선으로 더해 칸을 나눴다
+  // 물감 37 (폭 8). 선화의 선이 열린 곳(나무 밑동, 산의 면)이 많아, 색칠본의 색 경계를 선으로 더해 칸을 나눴다
   // (editor/colorEdges.ts: 16색, 덩어리 80픽셀, 색 거리 35, 선 3픽셀). 색칠본 색이 그대로 나오게 비슷한 색은 좁게 묶고
-  // (mergeDistance 20), 둘레와 색이 다른 작은 칸(창문, 작은 나무, 다리 끝)은 합치지 않고 남겼다 (keepDistinctSmall 40)
-  painting('winter-cabin', '눈 내리는 산장', 306),
+  // (mergeDistance 20), 둘레와 색이 다른 작은 칸(창문, 작은 나무, 다리 끝)은 합치지 않고 남겼다 (keepDistinctSmall 40).
+  // 칸 색을 정할 때 색칠본의 검은 테두리 픽셀은 뺀다 (선화와 테두리가 어긋난 틈의 칸이 검게 칠해지지 않게)
+  painting('winter-cabin', '눈 내리는 산장', 301),
   // 물감 12 (폭 12)
   painting('rose-bouquet', '장미 다발', 230),
   // 물감 21 (폭 12)
