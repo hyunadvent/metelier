@@ -11,6 +11,8 @@ describe('viewport', () => {
     expect(clampZoom(2.5)).toBe(2.5);
     expect(clampZoom(6.5)).toBe(6.5);
     expect(clampZoom(9)).toBe(7);
+    // 휴대폰은 800% 까지
+    expect(clampZoom(9, 8)).toBe(8);
   });
 
   it('맞춤 배율은 그림 전체가 보이는 가장 큰 배율이다', () => {

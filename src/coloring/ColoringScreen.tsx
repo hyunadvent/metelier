@@ -63,6 +63,10 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   const pressingRef = useRef(false);
   /** 붓을 뗄 때마다 는다: 미뤄 둔 완성을 다시 살핀다 */
   const [released, setReleased] = useState(0);
+  const onBrushPress = useCallback((pressing: boolean) => {
+    pressingRef.current = pressing;
+    if (!pressing) setReleased((n) => n + 1);
+  }, []);
   /**
    * 이 그림이 열 때 이미 작품집에 있었는가.
    * 받은 횟수를 적기 전에 완성한 그림은 작품집에 있으면 한 번 받은 것으로 치므로, 다시 완성하면 그 위에 더한다.
@@ -100,6 +104,8 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showReference, setShowReference] = useState(false);
+  /** 완성 예시를 화면 가득 크게 보는 중 */
+  const [bigReference, setBigReference] = useState(false);
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [artworkUrl, setArtworkUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +118,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   usePopupClose(() => setCustomOpen(false), customOpen);
   // 완성 예시도 뒤로 가기로 닫는다
   usePopupClose(() => setShowReference(false), showReference);
+  usePopupClose(() => setBigReference(false), bigReference);
   useEffect(
     () =>
       // 다른 기기에서 만든 물감을 받아 오면 바로 보여 준다
@@ -220,15 +227,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           onHistory: (undo, redo) => setHistory({ undo, redo }),
           onChange: () => onChangeRef.current(),
           // 캔버스를 누르고 끌면 그림을 옮기고, 끌지 않고 톡 누르면 아직 칠하지 않은 칸으로 붓끝만 옮긴다
-          onCanvasPointer: (phase, x, y) => {
-            const used = brushHandle.current?.canvasPointer(phase, x, y) ?? false;
-            if (phase === 'down') pressingRef.current = used;
-            else if ((phase === 'up' || phase === 'cancel') && pressingRef.current) {
-              pressingRef.current = false;
-              setReleased((n) => n + 1);
-            }
-            return used;
-          },
+          onCanvasPointer: (phase, x, y) => brushHandle.current?.canvasPointer(phase, x, y) ?? false,
           onCanvasTap: (x, y) => brushHandle.current?.canvasTap(x, y) ?? false,
           onLayout: (paper, width, height) => {
             paperRef.current = { paper, width, height };
@@ -583,9 +582,26 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           </header>
 
           {showReference && (
-            <button className="reference" aria-label="완성 예시 닫기" onClick={() => setShowReference(false)}>
-              <img src={painting.referenceUrl} alt="완성 예시" />
-              <span>완성 예시</span>
+            <div className="reference" data-testid="reference">
+              <button className="reference__image" aria-label="완성 예시 크게 보기" onClick={() => setBigReference(true)}>
+                <img src={painting.referenceUrl} alt="완성 예시" />
+              </button>
+              <div className="reference__bar">
+                <span>완성 예시</span>
+                <button className="reference__action" data-testid="reference-big" onClick={() => setBigReference(true)}>
+                  🔍 크게 보기
+                </button>
+                <button className="reference__action" aria-label="완성 예시 닫기" onClick={() => setShowReference(false)}>
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
+          {bigReference && (
+            // 화면 가득 크게: 아무 데나 누르거나 뒤로 가기로 닫는다
+            <button className="reference-big" data-testid="reference-big-view" aria-label="크게 본 완성 예시 닫기" onClick={() => setBigReference(false)}>
+              <img src={painting.referenceUrl} alt="완성 예시 크게 보기" />
+              <span className="reference-big__hint">누르면 닫혀요</span>
             </button>
           )}
 
@@ -697,7 +713,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
             </div>
           )}
 
-          <Brush view={view} kind={brushChoice.brush} palette={meta.palette} tool={tool} onDip={(t) => pickTool(t, 'dip')} onEmptyStroke={shakePalette} onPaint={onPaint} cue={brushCue} handleRef={brushHandle} />
+          <Brush view={view} kind={brushChoice.brush} palette={meta.palette} tool={tool} onDip={(t) => pickTool(t, 'dip')} onEmptyStroke={shakePalette} onPaint={onPaint} onPress={onBrushPress} cue={brushCue} handleRef={brushHandle} />
 
           {dialog === 'complete' && (
             <CompleteDialog artworkUrl={artworkUrl} points={loggedIn ? earned : 0} onClose={closeDialog} onGallery={() => setDialog('gallery')} onPainter={openPainter} />

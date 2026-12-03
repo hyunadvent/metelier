@@ -1,4 +1,3 @@
-import { isTouchDevice } from '../../app/device';
 import { Application, Assets, BlurFilter, Container, type Filter, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { createAtelierScene } from '../../atelier/AtelierScene';
 import { easelPlacement } from '../../atelier/geometry';
@@ -9,7 +8,8 @@ import { createLowContrastOutline } from './lowContrastOutline';
 import { isLowContrast } from '../contrast';
 import type { HabitRecorder } from '../habits';
 import type { LoadedPainting } from '../painting';
-import { clampPlacement, clampZoom, EDGE_ROOM, fitScale, scaleAround, type Placement, type Rect } from './viewport';
+import { clampPlacement, clampZoom, EDGE_ROOM, fitScale, MAX_ZOOM, scaleAround, TOUCH_MAX_ZOOM, type Placement, type Rect } from './viewport';
+import { isTouchDevice } from '../../app/device';
 
 /** 붓이 칠하는 반지름 (화면 픽셀). 확대하면 그림 기준으로는 가늘어진다. */
 /** 번호 글자를 만들어 둘 크기. 화면에서 보이는 크기는 배율로 맞춘다 */
@@ -18,8 +18,6 @@ const LABEL_BASE = 40;
 const LABEL_SCREEN_PX = 13;
 
 export const BRUSH_SCREEN_RADIUS = 18;
-/** 손가락으로 쓰는 기기에서 테두리 가까이 붓이 더 닿는 거리 (화면 픽셀) */
-export const EDGE_REACH_SCREEN = 16;
 /** 그림 주변 여백 (화면 픽셀): 위쪽 HUD, 아래쪽 물감 바 자리. */
 /** 그림을 놓을 때 비워 두는 화면 가장자리. 아래쪽은 물감 막대와 그 위의 색칠 범위 막대까지 */
 const MARGIN = { top: 76, right: 24, bottom: 184, left: 24 };
@@ -126,6 +124,8 @@ export class ColoringView {
   private labelsVisible = true;
   private linesBitmap: Promise<ImageBitmap> | null = null;
   private zoom = 1;
+  /** 가장 크게 볼 수 있는 배율 (휴대폰 800%, 컴퓨터 700%) */
+  private readonly maxZoom = isTouchDevice() ? TOUCH_MAX_ZOOM : MAX_ZOOM;
   private fit = 1;
   private lastFilled = -1;
   private layoutW = 0;
@@ -334,7 +334,7 @@ export class ColoringView {
 
   /** 화면의 한 점을 기준으로 확대·축소한다. */
   zoomAt(clientX: number, clientY: number, factor: number): void {
-    const zoom = clampZoom(this.zoom * factor);
+    const zoom = clampZoom(this.zoom * factor, this.maxZoom);
     if (zoom === this.zoom) return;
     const rect = this.app.canvas.getBoundingClientRect();
     this.zoom = zoom;
@@ -351,12 +351,12 @@ export class ColoringView {
   /** 붓이 칠하는 범위의 배율을 바꾼다 (색칠 버프) */
   /**
    * 붓 굵기를 그림 픽셀로 바꿔 엔진에 알린다 (화면 배율이 바뀌어도 화면 위 굵기는 같다).
-   * 손가락으로 쓰는 기기에서는 테두리 가까이에서 붓이 더 닿게 한다 (좁은 화면에서 테두리 끝까지 칠하기 쉽게).
+   * 어느 기기에서든 붓 굵기만큼의 원으로 칠한다 (테두리 가까이에서 더 넓게 칠하지 않는다).
    */
   private applyBrushRadius(scale: number): void {
     const radius = (BRUSH_SCREEN_RADIUS * this.brushScale) / scale;
     this.engine.setRadius(radius);
-    this.engine.setEdgeReach(isTouchDevice() ? (EDGE_REACH_SCREEN * this.brushScale) / scale : 0);
+    this.engine.setEdgeReach(0);
   }
 
   setBrushScale(scale: number): void {
@@ -629,8 +629,10 @@ export class ColoringView {
   private updateLabels(): void {
     const scale = Math.max(0.0001, this.placement().scale);
     const wanted = LABEL_SCREEN_PX / scale;
+    // 가장 크게 확대했을 때는 칸에 다 들어가지 않는 번호도 모두 보인다 (작은 칸의 번호를 찾을 수 있게)
+    const all = this.zoom >= this.maxZoom - 1e-6;
     for (const [id, label] of this.labels) {
-      const show = this.labelsVisible && !this.engine.isFilled(id) && wanted <= (this.labelFit.get(id) ?? 0);
+      const show = this.labelsVisible && !this.engine.isFilled(id) && (all || wanted <= (this.labelFit.get(id) ?? 0));
       label.visible = show;
       if (show) label.scale.set(wanted / LABEL_BASE);
     }

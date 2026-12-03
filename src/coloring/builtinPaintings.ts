@@ -29,10 +29,10 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   { id: 'cloud-mountain', title: '구름 위의 산', level: 'normal' },
   // 칸 441, 물감 22
   { id: 'rose-bouquet', title: '장미 다발', level: 'normal' },
-  // 칸 854, 물감 20 (비슷한 색을 넓게 묶었다: mergeDistance 45)
-  { id: 'hollyhock-garden', title: '접시꽃 정원', level: 'normal' },
   // 칸 394, 물감 23
   { id: 'cypress-wheat', title: '사이프러스가 있는 밀밭', level: 'hard' },
+  // 칸 854, 물감 20 (비슷한 색을 넓게 묶었다: mergeDistance 45)
+  { id: 'hollyhock-garden', title: '접시꽃 정원', level: 'hard' },
   // 칸 1338, 물감 21 (비슷한 색을 묶었다: mergeDistance 35)
   { id: 'daisy-bouquet', title: '데이지 꽃다발', level: 'hard' },
   // 칸 1490, 물감 24. 완성본이 선화와 조금 어긋나 있어 선이 가장 잘 겹치게 0.965배로 줄이고 옮겨 색을 뽑았다 (mergeDistance 45)

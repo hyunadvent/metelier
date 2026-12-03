@@ -17,9 +17,11 @@ export interface Placement {
 export const MIN_ZOOM = 1;
 /** 가장 크게 볼 수 있는 배율 (700%). 가는 칸을 칠할 때 더 크게 볼 수 있게 한다 */
 export const MAX_ZOOM = 7;
+/** 휴대폰(손가락)은 화면이 작아 더 크게 볼 수 있게 한다 (800%) */
+export const TOUCH_MAX_ZOOM = 8;
 
-export function clampZoom(zoom: number): number {
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+export function clampZoom(zoom: number, max = MAX_ZOOM): number {
+  return Math.min(max, Math.max(MIN_ZOOM, zoom));
 }
 
 /** 그림 전체가 avail 안에 들어오는 배율. */

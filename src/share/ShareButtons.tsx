@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { usePopupClose } from '../app/popups';
 import { copyImage, copyText, downloadImage, shareWithDevice } from './shareActions';
 
 interface ShareButtonsProps {
@@ -41,6 +42,18 @@ export function ShareButtons({ makeCard, text, url, touch }: ShareButtonsProps) 
 
   const getCard = () => (card.current ??= makeCard());
 
+  // 카드는 창이 뜨자마자 미리 만들어 둔다: 누른 뒤에 만들면 시간이 걸려 기기의 공유 창이
+  // "사람이 누른 것" 으로 보지 않아 이미지 없이 링크만 가거나 아예 열리지 않는다
+  useEffect(() => {
+    void getCard().catch(() => {
+      card.current = null;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 꾹 눌러 저장하는 카드가 떠 있으면 뒤로 가기로 그것부터 닫는다
+  usePopupClose(() => setPreview(null), preview !== null);
+
   const run = async (action: () => Promise<string | null>) => {
     if (busy) return;
     setBusy(true);
@@ -55,12 +68,16 @@ export function ShareButtons({ makeCard, text, url, touch }: ShareButtonsProps) 
 
   const share = () =>
     run(async () => {
-      const result = await shareWithDevice(await getCard(), text, url);
+      const cardImage = await getCard();
+      // 카톡처럼 이미지와 글을 함께 받으면 글(링크)을 버리는 앱이 있어, 링크를 먼저 복사해 둔다
+      const copied = await copyText(`${text}\n${url}`);
+      const result = await shareWithDevice(cardImage, text, url);
       if (result === 'unsupported') {
         setFallback(true);
         return '이 브라우저에서는 바로 공유할 수 없어요. 링크를 복사하거나 카드를 저장해 보내 주세요.';
       }
-      return result === 'shared' ? '공유했어요!' : null;
+      if (result !== 'shared') return null;
+      return copied ? '공유했어요! 링크가 안 보이면, 복사해 둔 링크를 채팅창에 붙여넣기 해 주세요.' : '공유했어요!';
     });
 
   const copyLink = () =>

@@ -89,6 +89,8 @@ interface BrushProps {
   onEmptyStroke(): void;
   /** 붓 끝으로 칸을 칠하기 시작했을 때 */
   onPaint?(): void;
+  /** 붓끝으로 칠하기를 누르기 시작했을 때(true)와 뗐을 때(false). 다 칠한 그림은 뗄 때 완성한다 */
+  onPress?(pressing: boolean): void;
   /**
    * 어디를 잡아야 하는지 깜빡여 알려 준다. handle: 손잡이(잡고 옮겨 물감에 담근다), tip: 붓 끝(대고 끌어 칠한다).
    * 붓을 잡고 있는 동안에는 깜빡이지 않는다.
@@ -120,7 +122,7 @@ export interface BrushHandle {
  * - 붓털을 누르고 끌면 붓끝이 지나가는 자리가 칠해진다.
  * 붓의 위치는 붓털이 종이에 닿는 점(붓끝에서 조금 안쪽)을 기준으로 한다.
  */
-export function Brush({ view, kind = 'basic', palette, tool, onDip, onEmptyStroke, onPaint, cue = null, handleRef }: BrushProps) {
+export function Brush({ view, kind = 'basic', palette, tool, onDip, onEmptyStroke, onPaint, onPress, cue = null, handleRef }: BrushProps) {
   const look = LOOKS[kind];
   /** 손잡이 글씨: 붓을 뒤집어도 거꾸로 읽히지 않게 글씨만 다시 뒤집는다 */
   const labelRef = useRef<SVGGElement>(null);
@@ -246,6 +248,7 @@ export function Brush({ view, kind = 'basic', palette, tool, onDip, onEmptyStrok
     if (d.stroking) view.endStroke();
     d.stroking = false;
     d.mode = 'move';
+    onPress?.(false);
     setAngle(ANGLE);
     rootRef.current?.removeAttribute('data-painting');
     pressTuft(false);
@@ -284,6 +287,7 @@ export function Brush({ view, kind = 'basic', palette, tool, onDip, onEmptyStrok
       return;
     }
     setAngle(PAINTING_ANGLE);
+    onPress?.(true);
     // 칠하는 동안 붓털이 종이에 눌린 모양이 된다
     rootRef.current?.setAttribute('data-painting', 'true');
     pressTuft(true);
@@ -330,6 +334,7 @@ export function Brush({ view, kind = 'basic', palette, tool, onDip, onEmptyStrok
     if (d.mode === 'paint') {
       view.endStroke();
       setAngle(ANGLE);
+      onPress?.(false);
     }
     drag.current = { mode: 'idle', pointerId: -1, dx: 0, dy: 0, stroking: false };
     rootRef.current?.removeAttribute('data-dragging');

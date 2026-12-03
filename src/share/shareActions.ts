@@ -11,6 +11,7 @@ export async function shareWithDevice(
   fileName = 'metelier-card.png',
 ): Promise<'shared' | 'cancelled' | 'unsupported'> {
   const file = new File([card], fileName, { type: card.type || 'image/png' });
+  // 이미지와 함께 글(링크 포함)을 보낸다. url 칸을 따로 넣으면 안드로이드가 글 뒤에 링크를 한 번 더 붙여 두 번 나온다
   const withFile = { files: [file], title, text: `${text}\n${url}` };
   try {
     if (navigator.canShare?.(withFile)) {

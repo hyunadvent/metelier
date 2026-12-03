@@ -354,7 +354,66 @@ button.pill {
   display: block;
   width: 100%;
   border-radius: 8px;
-  margin-bottom: 4px;
+}
+
+.reference__image {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.reference__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.reference__bar > span {
+  flex: 1;
+}
+
+.reference__action {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #ecd9c2;
+  background: #fff;
+  color: #7a5c45;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 완성 예시 크게 보기: 화면 가득 */
+.reference-big {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  border: 0;
+  background: rgb(40 28 20 / 82%);
+  cursor: zoom-out;
+}
+
+.reference-big img {
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 72px);
+  object-fit: contain;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 35%);
+}
+
+.reference-big__hint {
+  color: #fff4e6;
+  font-family: inherit;
+  font-size: 13px;
 }
 
 .settings {
