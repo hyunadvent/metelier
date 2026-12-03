@@ -530,6 +530,22 @@ export function describeRegions(
   return regions;
 }
 
+/**
+ * 번호를 놓을 자리 (칸 안의 선까지 보고 고른다). 다만 칸 안에 선이 촘촘해(판자·나뭇결·돌담 무늬)
+ * 선 사이 틈이 칸 크기보다 훨씬 좁으면, 칸 경계만 보고 고른 자리와 폭을 쓴다.
+ * 번호가 안쪽 선 위에 조금 걸치더라도, 큰 칸에는 칸 크기에 맞는 번호가 보이게 한다 (확대하지 않아도 보이게).
+ */
+export function describeLabelRegions(seg: Segmentation, width: number, height: number, darkness: Uint8Array, threshold = 128): RegionInfo[] {
+  const withLines = describeRegions(seg, width, height, darkness, threshold);
+  const plain = describeRegions(seg, width, height);
+  return withLines.map((r, k) => {
+    const p = plain[k];
+    // 칸 경계만 보면 두 배 넘게 넓은 칸: 그 자리에, 칸 경계에 닿지 않게 폭의 60% 로 쓴다
+    if (p.clearance > r.clearance * 2 && p.clearance * 0.6 > r.clearance) return { ...r, x: p.x, y: p.y, clearance: p.clearance * 0.6 };
+    return r;
+  });
+}
+
 /** 완성 예시 이미지에서 칸마다 평균 색을 구한다. 선 위의 픽셀은 빼고 계산한다. */
 export function meanColors(
   seg: Segmentation,

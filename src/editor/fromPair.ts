@@ -1,6 +1,6 @@
 import type { PaletteEntry } from '../coloring/painting';
 import { EXCLUDED, rgbToHex, type Assignment } from './exportPainting';
-import { describeRegions, halfWidths, mergeSmallRegions, mergeThinBorders, segment, toDarkness, type RegionInfo, type Segmentation, type ThinBorderMerge } from './segment';
+import { describeLabelRegions, describeRegions, halfWidths, mergeSmallRegions, mergeThinBorders, segment, toDarkness, type RegionInfo, type Segmentation, type ThinBorderMerge } from './segment';
 
 /**
  * 선화와 그것을 칠한 완성본 한 쌍으로 색칠 그림을 만든다.
@@ -185,7 +185,7 @@ export function paintingFromPair(
     maxColorDistance: options.keepDistinctSmall,
   });
 
-  const regions = describeRegions(seg, width, height, darkness, options.threshold);
+  const regions = describeLabelRegions(seg, width, height, darkness, options.threshold);
   const colors = regionColors(seg, colored, darkness, 24, strict);
   // 합친 뒤에도 작고 흰 칸은 반짝이로 보고 비워 둔다. 나머지는 모두 칠할 수 있다.
   const kept = regions

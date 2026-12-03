@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clusterColors, describeRegions, halfWidths, meanColors, mergeSmallRegions, mergeThinBorders, segment, toDarkness } from '../src/editor/segment';
+import { clusterColors, describeLabelRegions, describeRegions, halfWidths, meanColors, mergeSmallRegions, mergeThinBorders, segment, toDarkness } from '../src/editor/segment';
 
 const W = 60;
 const H = 30;
@@ -252,5 +252,29 @@ describe('가는 선으로만 나뉜 칸 묶기', () => {
     const report = mergeThinBorders(seg, w, h, half, 0);
     expect(report.thin).toBeLessThan(report.thick);
     expect(report.thick).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('번호 자리', () => {
+  it('칸 안에 선이 촘촘하면 칸 경계만 보고 번호 자리와 폭을 정한다 (큰 칸에 큰 번호)', () => {
+    // 40x40 한 칸 안에 가로 선이 4픽셀마다 지나간다 (판자)
+    const w = 40;
+    const h = 40;
+    const ids = new Uint16Array(w * h).fill(1);
+    const darkness = new Uint8Array(w * h);
+    for (let y = 0; y < h; y += 4) for (let x = 2; x < w - 2; x++) darkness[y * w + x] = 255;
+    const seg = { ids, count: 1 };
+    const withLines = describeRegions(seg, w, h, darkness, 128)[0];
+    const label = describeLabelRegions(seg, w, h, darkness, 128)[0];
+    expect(withLines.clearance).toBeLessThan(4);
+    expect(label.clearance).toBeGreaterThan(withLines.clearance * 2);
+  });
+
+  it('안쪽 선이 없는 칸은 그대로', () => {
+    const w = 20;
+    const h = 20;
+    const seg = { ids: new Uint16Array(w * h).fill(1), count: 1 };
+    const darkness = new Uint8Array(w * h);
+    expect(describeLabelRegions(seg, w, h, darkness, 128)).toEqual(describeRegions(seg, w, h, darkness, 128));
   });
 });
