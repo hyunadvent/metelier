@@ -15,27 +15,31 @@ export interface BuiltinPainting {
 }
 
 /**
- * 모두 선화의 칸 그대로 나누고 (작은 칸은 이웃에 합친다), 완성 그림에서 색을 뽑아 만들었다.
- * 칠할 수 없는 칸이 하나도 없다 (예전 그림들은 작은 칸을 버려서 색칠 못 하는 구멍이 남았다).
+ * 모두 선화의 칸 그대로 나누고 (붓 끝을 올려놓을 수 없는 좁은 칸은 이웃에 합친다), 완성 그림에서 색을 뽑아 만들었다.
+ * 칠할 수 없는 칸이 하나도 없다.
+ *
+ * "좁은 칸" 의 기준(minClearance, 칸에 그릴 수 있는 가장 큰 원의 반지름)은 그림마다 다르다.
+ * 큼직한 그림은 넉넉히 잡아도 잃을 것이 없고, 잘게 그린 그림은 좁게 잡아야 결이 살아 있다.
+ * 아래 주석의 "폭" 이 그 값이다 (칸과 물감 수는 그렇게 만든 결과다).
  */
 export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
-  // 칸 45, 물감 12
+  // 칸 28, 물감 12 (폭 16)
   { id: 'sunny-kitten', title: '햇살 아래 아기 고양이', level: 'easy' },
-  // 칸 111, 물감 18
+  // 칸 90, 물감 14 (폭 16)
   { id: 'garden-kitten', title: '꽃밭의 리본 고양이', level: 'easy' },
-  // 칸 81, 물감 13
+  // 칸 55, 물감 9 (폭 16)
   { id: 'snow-cutie', title: '눈밭의 귀염둥이', level: 'easy' },
-  // 칸 36, 물감 9 (칸은 적지만 구름 음영처럼 비슷한 색이 많다)
+  // 칸 29, 물감 9 (폭 16. 칸은 적지만 구름 음영처럼 비슷한 색이 많다)
   { id: 'cloud-mountain', title: '구름 위의 산', level: 'normal' },
-  // 칸 441, 물감 22
+  // 칸 313, 물감 12 (폭 12)
   { id: 'rose-bouquet', title: '장미 다발', level: 'normal' },
-  // 칸 394, 물감 23
+  // 칸 327, 물감 21 (폭 12)
   { id: 'cypress-wheat', title: '사이프러스가 있는 밀밭', level: 'hard' },
-  // 칸 854, 물감 20 (비슷한 색을 넓게 묶었다: mergeDistance 45)
+  // 칸 430, 물감 13 (폭 12. 비슷한 색을 넓게 묶었다: mergeDistance 45)
   { id: 'hollyhock-garden', title: '접시꽃 정원', level: 'hard' },
-  // 칸 1338, 물감 21 (비슷한 색을 묶었다: mergeDistance 35)
+  // 칸 493, 물감 10 (폭 12. 비슷한 색을 묶었다: mergeDistance 35)
   { id: 'daisy-bouquet', title: '데이지 꽃다발', level: 'hard' },
-  // 칸 1490, 물감 24. 완성본이 선화와 조금 어긋나 있어 선이 가장 잘 겹치게 0.965배로 줄이고 옮겨 색을 뽑았다 (mergeDistance 45)
+  // 칸 683, 물감 20 (폭 8. 잎을 잘게 그려 좁게 잡았다. mergeDistance 45)
   { id: 'twin-houses', title: '쌍둥이집', level: 'hard' },
 ];
 

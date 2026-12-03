@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clusterColors, describeRegions, meanColors, mergeSmallRegions, segment, toDarkness } from '../src/editor/segment';
+import { clusterColors, describeRegions, halfWidths, meanColors, mergeSmallRegions, mergeThinBorders, segment, toDarkness } from '../src/editor/segment';
 
 const W = 60;
 const H = 30;
@@ -197,5 +197,49 @@ describe('작은 칸 합치기', () => {
     const sizes = new Map<number, number>();
     for (const id of merged.ids) sizes.set(id, (sizes.get(id) ?? 0) + 1);
     expect([...sizes.values()].sort((a, b) => a - b)).toEqual([80, 160]);
+  });
+});
+
+describe('가는 선으로만 나뉜 칸 묶기', () => {
+  /** 가는 선(1px)과 굵은 선(5px)으로 셋으로 나뉜 그림 */
+  const threeParts = () => {
+    const w = 40;
+    const h = 20;
+    const darkness = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      darkness[y * w + 13] = 255; // 가는 선
+      for (let x = 24; x < 29; x++) darkness[y * w + x] = 255; // 굵은 선
+    }
+    const seg = segment(darkness, w, h, { threshold: 110, gapRadius: 0, minArea: 1 });
+    return { seg, w, h, half: halfWidths(darkness, w, h, 110) };
+  };
+
+  it('기준이 0 이면 그대로 둔다 (선이 있는 곳마다 칸)', () => {
+    const { seg, w, h, half } = threeParts();
+    expect(seg.count).toBe(3);
+    expect(mergeThinBorders(seg, w, h, half, 0).seg.count).toBe(3);
+  });
+
+  it('가는 선으로 나뉜 이웃만 묶고 굵은 선은 그대로 가른다', () => {
+    const { seg, w, h, half } = threeParts();
+    const merged = mergeThinBorders(seg, w, h, half, 2);
+    expect(merged.width).toBe(2);
+    expect(merged.before).toBe(3);
+    expect(merged.seg.count).toBe(2);
+    // 묶인 쪽은 가는 선 양옆, 굵은 선 너머는 따로
+    expect(merged.seg.ids[5 * w + 2]).toBe(merged.seg.ids[5 * w + 20]);
+    expect(merged.seg.ids[5 * w + 2]).not.toBe(merged.seg.ids[5 * w + 35]);
+  });
+
+  it('기준을 굵은 선까지 올리면 모두 한 칸이 된다', () => {
+    const { seg, w, h, half } = threeParts();
+    expect(mergeThinBorders(seg, w, h, half, 6).seg.count).toBe(1);
+  });
+
+  it('경계 굵기를 두 무리로 나눠 본 평균을 알려 준다 (기준을 정하는 데 쓴다)', () => {
+    const { seg, w, h, half } = threeParts();
+    const report = mergeThinBorders(seg, w, h, half, 0);
+    expect(report.thin).toBeLessThan(report.thick);
+    expect(report.thick).toBeGreaterThanOrEqual(5);
   });
 });

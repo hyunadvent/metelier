@@ -38,6 +38,198 @@ export function toDarkness(rgba: Uint8ClampedArray | Uint8Array): Uint8Array {
   return out;
 }
 
+/** 선 굵기 분포 (픽셀). 그림마다 테두리 굵기가 다르므로 그림 자신에게서 기준을 뽑는다. */
+export interface LineWidths {
+  /** 선 픽셀 수 */
+  pixels: number;
+  /** 흔한 굵기 (속 무늬가 많으면 이쪽이 가는 선의 굵기다) */
+  middle: number;
+  /** 굵은 쪽 (테두리의 굵기로 본다) */
+  outline: number;
+}
+
+/**
+ * 선의 굵기를 잰다. 선 픽셀마다 "바깥까지의 거리 × 2" 가 그 자리의 굵기다.
+ * 테두리는 굵게, 잎맥 같은 속 무늬는 가늘게 그린 선화라면 middle 과 outline 이 벌어진다.
+ */
+export function lineWidths(darkness: Uint8Array, width: number, height: number, threshold: number): LineWidths {
+  const count = width * height;
+  const clear = new Uint8Array(count);
+  for (let i = 0; i < count; i++) clear[i] = darkness[i] >= threshold ? 0 : 1;
+  const half = distanceTo(clear, width, height);
+  const widths: number[] = [];
+  for (let i = 0; i < count; i++) if (darkness[i] >= threshold) widths.push(half[i] * 2);
+  if (widths.length === 0) return { pixels: 0, middle: 0, outline: 0 };
+  widths.sort((a, b) => a - b);
+  const at = (p: number) => widths[Math.min(widths.length - 1, Math.floor(widths.length * p))];
+  return { pixels: widths.length, middle: at(0.5), outline: at(0.95) };
+}
+
+
+/** 굵기 재기에 쓰는 칸: 이보다 굵은 곳은 한 칸으로 몰아 센다 */
+const WIDTH_BINS = 48;
+/** 테두리가 속 무늬보다 이만큼은 굵어야 둘을 가른다 (비슷하면 한 가지 굵기로만 그린 선화다) */
+const OUTLINE_RATIO = 1.6;
+/** 가는 쪽·굵은 쪽이 각각 이만큼은 되어야 두 무리로 본다 (경계 길이의 몫) */
+const GROUP_SHARE = 0.08;
+
+/** 가는 선으로만 나뉜 이웃을 묶은 결과 */
+export interface ThinBorderMerge {
+  seg: Segmentation;
+  /** 묶은 기준: 이 굵기 이하의 선으로 나뉜 이웃을 한 칸으로 묶었다 (0 = 묶지 않음) */
+  width: number;
+  /** 가는 쪽 선의 평균 굵기 (속 무늬) */
+  thin: number;
+  /** 굵은 쪽 선의 평균 굵기 (테두리) */
+  thick: number;
+  /** 묶기 전 칸 수 */
+  before: number;
+}
+
+/**
+ * 가는 선으로만 나뉜 이웃 칸을 한 칸으로 묶는다.
+ *
+ * 색칠 그림의 선화는 테두리를 굵게, 잎맥이나 꽃잎의 결 같은 속 무늬를 가늘게 그린다.
+ * 선이 있는 곳마다 칸을 나누면 잎 하나가 잎맥마다 쪼개져, 같은 색을 여러 번 칠해야 한다.
+ * 그래서 나눈 뒤에 맞닿은 경계가 가는 선뿐인 이웃끼리 다시 묶는다.
+ *
+ * 선을 지우지 않고 칸만 묶으므로 테두리가 끊겨 색이 새어 나갈 일이 없다
+ * (선을 지우는 방식은 선이 가늘어지는 길목에서 테두리를 끊어 그림을 망친다).
+ * 가는 선은 그림에 그대로 그려지므로(lines.png 는 원본 그대로) 그 위에 같은 색이 칠해져
+ * 잎맥이 비치는 것처럼 자연스럽게 보인다.
+ *
+ * 기준(maxWidth)은 그림마다 다르므로 고정값을 쓰지 않는다. 함께 돌려주는 thin·thick 은 이 그림의
+ * **칸과 칸을 가르는 경계** 굵기를 두 무리로 나눠 본 평균이다 (선 전체를 재면 굵은 선의 가장자리
+ * 픽셀까지 섞여 가는 선처럼 보이므로, 경계만 모아 잰다). 그림을 만들 때 이 값과 칸 지도를 보고 기준을 정한다.
+ * 굵기만으로는 어느 선이 칸을 갈라야 하는지 정할 수 없어(같은 굵기라도 테두리일 수도, 속 무늬일 수도 있다)
+ * 스스로 정하지 않는다. 0 이면 선이 있는 곳마다 칸을 나눈다 (예전 방식).
+ *
+ * @param half 선 픽셀마다 굵기의 절반 (halfWidths)
+ * @param maxWidth 'auto' 면 위와 같이 스스로 정한다. 숫자면 그 굵기 이하를 가는 선으로 본다 (0 = 묶지 않음).
+ */
+export function mergeThinBorders(
+  seg: Segmentation,
+  width: number,
+  height: number,
+  half: Float32Array,
+  maxWidth = 0,
+): ThinBorderMerge {
+  const { ids, count } = seg;
+  const none: ThinBorderMerge = { seg, width: 0, thin: 0, thick: 0, before: count };
+  if (count === 0) return none;
+
+  // 이웃 쌍마다 맞닿은 경계의 굵기 분포 (칸은 선 아래까지 넓혀져 있어 두 칸은 선 한가운데서 맞닿는다)
+  const borders = new Map<number, Uint32Array>();
+  const touch = (a: number, b: number, i: number) => {
+    if (a === b || a === 0 || b === 0) return;
+    const key = a < b ? a * 65536 + b : b * 65536 + a;
+    let bins = borders.get(key);
+    if (!bins) borders.set(key, (bins = new Uint32Array(WIDTH_BINS)));
+    bins[Math.min(WIDTH_BINS - 1, Math.round(half[i] * 2))]++;
+  };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (x < width - 1) touch(ids[i], ids[i + 1], i);
+      if (y < height - 1) touch(ids[i], ids[i + width], i);
+    }
+  }
+
+  // 쌍마다 경계의 가운데 굵기와 길이
+  const pairs: { key: number; median: number; length: number }[] = [];
+  for (const [key, bins] of borders) {
+    let length = 0;
+    for (const n of bins) length += n;
+    let seen = 0;
+    let median = 0;
+    for (let k = 0; k < WIDTH_BINS; k++) {
+      seen += bins[k];
+      if (seen >= length / 2) {
+        median = k;
+        break;
+      }
+    }
+    pairs.push({ key, median, length });
+  }
+
+  // 두 무리로 나눠 본 평균은 늘 알려 준다 (기준을 정하는 데 쓴다)
+  const groups = splitWidths(pairs);
+  const split = { width: Math.max(0, maxWidth), thin: groups.thin, thick: groups.thick };
+  if (split.width <= 0) return { ...none, thin: split.thin, thick: split.thick };
+
+  const parent = new Int32Array(count + 1);
+  for (let id = 1; id <= count; id++) parent[id] = id;
+  const find = (id: number): number => {
+    let root = id;
+    while (parent[root] !== root) root = parent[root];
+    for (let at = id; parent[at] !== root; ) {
+      const next = parent[at];
+      parent[at] = root;
+      at = next;
+    }
+    return root;
+  };
+  for (const { key, median } of pairs) {
+    if (median > split.width) continue; // 테두리로 나뉜 이웃은 그대로 둔다
+    const a = find(Math.floor(key / 65536));
+    const b = find(key % 65536);
+    if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
+  }
+
+  // 남은 칸에 1부터 번호를 다시 매긴다 (처음 번호 차례를 지킨다)
+  const newId = new Int32Array(count + 1);
+  let kept = 0;
+  for (let id = 1; id <= count; id++) if (find(id) === id) newId[id] = ++kept;
+  const out = new Uint16Array(ids.length);
+  for (let i = 0; i < ids.length; i++) out[i] = ids[i] === 0 ? 0 : newId[find(ids[i])];
+  return { seg: { ids: out, count: kept }, width: split.width, thin: split.thin, thick: split.thick, before: count };
+}
+
+/**
+ * 경계 굵기를 두 무리로 가르는 자리를 찾는다 (Otsu).
+ * 긴 경계일수록 무겁게 센다. 두 무리의 평균이 충분히 벌어지지 않으면 가르지 않는다(0).
+ */
+function splitWidths(pairs: { median: number; length: number }[]): { width: number; thin: number; thick: number } {
+  const hist = new Float64Array(WIDTH_BINS);
+  for (const p of pairs) hist[Math.min(WIDTH_BINS - 1, p.median)] += p.length;
+  let total = 0;
+  let all = 0;
+  for (let k = 0; k < WIDTH_BINS; k++) {
+    total += hist[k];
+    all += k * hist[k];
+  }
+  if (total === 0) return { width: 0, thin: 0, thick: 0 };
+
+  let low = 0;
+  let lowSum = 0;
+  let best = { score: -1, width: 0, thin: 0, thick: 0 };
+  for (let t = 0; t < WIDTH_BINS - 1; t++) {
+    low += hist[t];
+    lowSum += t * hist[t];
+    const high = total - low;
+    if (low === 0 || high === 0) continue;
+    const thin = lowSum / low;
+    const thick = (all - lowSum) / high;
+    const score = low * high * (thick - thin) * (thick - thin);
+    if (score > best.score) best = { score, width: t, thin, thick };
+  }
+  if (best.score < 0) return { width: 0, thin: 0, thick: 0 };
+
+  // 두 무리로 볼 수 있는가: 굵은 쪽이 충분히 굵고, 양쪽 모두 어느 정도 있어야 한다
+  let low2 = 0;
+  for (let k = 0; k <= best.width; k++) low2 += hist[k];
+  const share = low2 / total;
+  const parted = best.thick >= best.thin * OUTLINE_RATIO + 1 && share >= GROUP_SHARE && share <= 1 - GROUP_SHARE;
+  return { width: parted ? best.width : 0, thin: best.thin, thick: best.thick };
+}
+
+/** 선 픽셀마다 굵기의 절반 (mergeThinBorders 에 넘긴다) */
+export function halfWidths(darkness: Uint8Array, width: number, height: number, threshold: number): Float32Array {
+  const clear = new Uint8Array(width * height);
+  for (let i = 0; i < clear.length; i++) clear[i] = darkness[i] >= threshold ? 0 : 1;
+  return distanceTo(clear, width, height);
+}
+
 /** 표시된 픽셀까지의 거리 (3-4 챔퍼 근사, 픽셀 단위). */
 function distanceTo(mask: Uint8Array, width: number, height: number): Float32Array {
   const dist = new Float32Array(mask.length);
