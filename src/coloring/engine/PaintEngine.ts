@@ -216,10 +216,13 @@ export class PaintEngine {
     const b = id * 4;
     if (id <= 0 || b + 3 >= this.regionBox.length || this.regionBox[b + 2] < 0) return null;
     const { width, height, regionIds } = this;
-    const x0 = this.regionBox[b];
-    const y0 = this.regionBox[b + 1];
-    const w = this.regionBox[b + 2] - x0 + 1;
-    const h = this.regionBox[b + 3] - y0 + 1;
+    // 칸 상자는 선 밑(숨긴 픽셀)을 빼고 잰 것이라, 선 한가운데를 지나는 테두리가 상자 밖에 있다.
+    // 선 굵기만큼 넉넉히 넓혀서 본다 (안 넓히면 상자 끝에 닿은 테두리가 잘려 끊겨 보인다)
+    const M = 48;
+    const x0 = Math.max(0, this.regionBox[b] - M);
+    const y0 = Math.max(0, this.regionBox[b + 1] - M);
+    const w = Math.min(width - 1, this.regionBox[b + 2] + M) - x0 + 1;
+    const h = Math.min(height - 1, this.regionBox[b + 3] + M) - y0 + 1;
     const mask = new Uint8Array(w * h);
     const other = (x: number, y: number) => x < 0 || y < 0 || x >= width || y >= height || regionIds[y * width + x] !== id;
     for (let y = 0; y < h; y++) {
