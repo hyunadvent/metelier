@@ -159,6 +159,17 @@ describe('작은 칸 합치기', () => {
     expect(sizes.get(1)).toBe(12 * 10 + 2 * 10);
   });
 
+  it('색 거리 한도를 주면 색이 다른 이웃에는 합치지 않고 남긴다 (색칠본 색 지키기)', () => {
+    const { seg, width, height } = threeCells(2);
+    // 가운데 작은 칸(노란 창문)은 양쪽(갈색 벽, 파란 하늘) 어느 쪽과도 색이 멀다
+    const colors: Record<number, number[]> = { 1: [120, 80, 50], 2: [240, 220, 90], 3: [40, 60, 120] };
+    const kept = mergeSmallRegions(seg, width, height, { minPixels: 40, colorOf: (id) => colors[id], maxColorDistance: 40 });
+    expect(kept.count).toBe(3);
+    // 한도 안의 비슷한 이웃이 있으면 거기에 합친다
+    colors[1] = [235, 215, 95];
+    expect(mergeSmallRegions(seg, width, height, { minPixels: 40, colorOf: (id) => colors[id], maxColorDistance: 40 }).count).toBe(2);
+  });
+
   it('남기기로 한 칸(반짝이)은 합치지 않고, 거기에 합치지도 않는다', () => {
     const { seg, width, height } = threeCells(2);
     const merged = mergeSmallRegions(seg, width, height, { minPixels: 40, keep: (id) => id === 2 });

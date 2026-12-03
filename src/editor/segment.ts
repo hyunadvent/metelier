@@ -372,6 +372,12 @@ export interface MergeOptions {
   keep?(id: number): boolean;
   /** 칸의 색. 주면 맞닿은 길이가 비슷할 때 색이 가까운 이웃을 고른다 */
   colorOf?(id: number): readonly number[] | undefined;
+  /**
+   * 색이 이보다 먼(RGB 거리) 이웃에는 합치지 않는다 (colorOf 와 함께 준다).
+   * 색칠본 색을 그대로 지켜야 할 때 쓴다: 작은 창문·나무처럼 둘레와 색이 다른 칸은 작아도 남긴다.
+   * 없으면 색과 상관없이 합친다.
+   */
+  maxColorDistance?: number;
 }
 
 /**
@@ -449,6 +455,7 @@ export function mergeSmallRegions(seg: Segmentation, width: number, height: numb
       const root = find(other);
       if (root === small || keep(root)) continue;
       const far = distance(small, root);
+      if (options.maxColorDistance !== undefined && far > options.maxColorDistance) continue;
       // 맞닿은 길이가 10% 안쪽으로 비슷하면 색이 가까운 쪽을 고른다
       const similar = length >= bestBorder * 0.9 && length <= bestBorder * 1.1;
       if (length > bestBorder * 1.1 || (similar && far < bestDistance)) {

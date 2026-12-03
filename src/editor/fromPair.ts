@@ -35,6 +35,11 @@ export interface PairOptions {
   thinLineWidth?: number;
   /** 이 거리(RGB) 안의 색은 한 물감으로 묶는다 */
   mergeDistance: number;
+  /**
+   * 작은 칸·좁은 칸을 이웃에 합칠 때, 색이 이보다 먼(RGB 거리) 이웃에는 합치지 않고 칸으로 남긴다.
+   * 색칠본 색을 그대로 지켜야 하는 그림에 쓴다. 없으면 색과 상관없이 합친다 (예전 방식).
+   */
+  keepDistinctSmall?: number;
   /** 이보다 작고 완성본 색이 흰 칸은 합치지 않고 비워 둔다 (반짝이). 0 이면 모두 합친다 */
   glintPixels?: number;
 }
@@ -163,6 +168,7 @@ export function paintingFromPair(
     clearanceOf: (id) => firstRegions[id - 1]?.clearance ?? Infinity,
     keep: isGlint,
     colorOf: (id) => firstColors[id - 1],
+    maxColorDistance: options.keepDistinctSmall,
   });
 
   const regions = describeRegions(seg, width, height, darkness, options.threshold);
