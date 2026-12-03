@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_PAINTINGS, PAINTING_LEVELS } from '../src/coloring/builtinPaintings';
+import { BUILTIN_PAINTINGS, levelFor } from '../src/coloring/builtinPaintings';
 
 const dir = (id: string) => join(__dirname, '..', 'public', 'paintings', id);
 
@@ -16,13 +16,18 @@ describe('처음부터 들어 있는 그림', () => {
     }
   });
 
-  it('초급 · 중급 · 고급이 모두 있고, 그림마다 칸이 있다', () => {
-    // 난이도는 칸 수만으로 정하지 않는다 (중급의 장미·접시꽃은 고급보다 칸이 많지만 모양이 단순하다)
+  it('적어 둔 칸 수가 패키지와 같고, 난이도는 그 칸 수로 정해진다', () => {
     const regionsOf = (id: string) => (JSON.parse(readFileSync(join(dir(id), 'meta.json'), 'utf8')) as { regions: unknown[] }).regions.length;
-    for (const level of PAINTING_LEVELS) {
-      const list = BUILTIN_PAINTINGS.filter((p) => p.level === level.id);
-      expect([level.id, list.length > 0]).toEqual([level.id, true]);
-      for (const p of list) expect([p.id, regionsOf(p.id) > 0]).toEqual([p.id, true]);
+    for (const p of BUILTIN_PAINTINGS) {
+      expect([p.id, p.cells]).toEqual([p.id, regionsOf(p.id)]);
+      expect([p.id, p.level]).toEqual([p.id, levelFor(p.cells)]);
     }
+    // 들어오자마자 칠할 수 있게 초급은 늘 한 장 이상 (가운데 난이도는 비어 있을 수 있다)
+    expect(BUILTIN_PAINTINGS.some((p) => p.level === 'easy')).toBe(true);
+  });
+
+  it('칸 수로 난이도를 가른다: 100 이하 초급, 300 이하 중급, 500 이하 고급, 그 위는 전문가', () => {
+    expect([levelFor(1), levelFor(100), levelFor(101), levelFor(300), levelFor(301), levelFor(500), levelFor(501), levelFor(5000)])
+      .toEqual(['easy', 'easy', 'normal', 'normal', 'hard', 'hard', 'expert', 'expert']);
   });
 });

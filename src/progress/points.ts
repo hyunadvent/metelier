@@ -12,7 +12,7 @@ import { OUTFIT_COST, OUTFIT_UNLOCK_IDS } from '../atelier3d/outfits';
  *   같은 그림을 처음부터 다시 칠해 완성해도 또 받는다.
  * - 쓴 포인트: 연 것마다의 값 (전시관 80, 고급 붓 50, 고흐의 붓 200).
  */
-export const LEVEL_POINTS: Record<PaintingLevel, number> = { easy: 10, normal: 20, hard: 40 };
+export const LEVEL_POINTS: Record<PaintingLevel, number> = { easy: 10, normal: 20, hard: 40, expert: 80 };
 
 const BASE_COST: Record<BaseUnlockId, number> = {
   exhibition: 80,
@@ -40,10 +40,14 @@ export const UNLOCK_COST = {
 /** 다음 난이도를 열려면 앞 난이도의 그림을 이만큼 완성해야 한다 */
 export const LEVEL_UNLOCK_COUNT = 2;
 
-/** 앞 난이도에 그림이 이보다 적으면 있는 만큼만 완성하면 열린다 (아니면 영영 열 수 없다) */
+/**
+ * 그 난이도를 넘어가려면 완성해야 할 그림 수.
+ * 그림이 LEVEL_UNLOCK_COUNT 보다 적으면 있는 만큼만 완성하면 되고, 한 장도 없으면 막지 않는다(0).
+ * (칸 수로 난이도를 정하므로 가운데 난이도가 비어 있을 수 있다. 그때 다음 난이도가 영영 잠기면 안 된다.)
+ */
 export function unlockCountFor(level: PaintingLevel): number {
   const available = BUILTIN_PAINTINGS.filter((p) => p.level === level).length;
-  return Math.max(1, Math.min(LEVEL_UNLOCK_COUNT, available));
+  return available === 0 ? 0 : Math.max(1, Math.min(LEVEL_UNLOCK_COUNT, available));
 }
 
 const LEVEL_OF = new Map<string, PaintingLevel>(BUILTIN_PAINTINGS.map((p) => [p.id, p.level]));
@@ -94,7 +98,7 @@ export function summarizePoints(times: EarnedTimes, unlocks: readonly UnlockId[]
 
 /** 난이도마다 완성한 그림 수 */
 export function completedByLevel(completed: Iterable<string>): Record<PaintingLevel, number> {
-  const counts: Record<PaintingLevel, number> = { easy: 0, normal: 0, hard: 0 };
+  const counts: Record<PaintingLevel, number> = { easy: 0, normal: 0, hard: 0, expert: 0 };
   for (const id of new Set(completed)) {
     const level = levelOf(id);
     if (level) counts[level]++;
@@ -114,9 +118,14 @@ export interface LevelLock {
 export function levelLocks(completed: Iterable<string>): LevelLock[] {
   const counts = completedByLevel(completed);
   return PAINTING_LEVELS.map((level, i) => {
-    if (i === 0) return { level: level.id, unlocked: true };
-    const previous = PAINTING_LEVELS[i - 1];
-    const remaining = Math.max(0, unlockCountFor(previous.id) - counts[previous.id]);
-    return remaining === 0 ? { level: level.id, unlocked: true } : { level: level.id, unlocked: false, previousLabel: previous.label, remaining };
+    // 바로 앞 난이도에 그림이 없으면 그 앞을 본다 (빈 난이도는 길을 막지 않는다)
+    for (let k = i - 1; k >= 0; k--) {
+      const previous = PAINTING_LEVELS[k];
+      const need = unlockCountFor(previous.id);
+      if (need === 0) continue;
+      const remaining = Math.max(0, need - counts[previous.id]);
+      return remaining === 0 ? { level: level.id, unlocked: true } : { level: level.id, unlocked: false, previousLabel: previous.label, remaining };
+    }
+    return { level: level.id, unlocked: true };
   });
 }

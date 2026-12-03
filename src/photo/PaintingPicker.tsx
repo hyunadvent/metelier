@@ -98,9 +98,11 @@ export function PaintingPicker({ builtins, photos: allPhotos, hung, onPick, onCl
           return (
             <section key={level.id} className="painting-picker__group" data-level={level.id} data-locked={!lock.unlocked || undefined} role="tabpanel">
               <p className="painting-picker__note">
-                {lock.unlocked
-                  ? `완성하면 색칠 포인트 ${LEVEL_POINTS[level.id]}점`
-                  : `🔒 ${lock.previousLabel} 그림을 ${lock.remaining}개 더 완성하면 열려요`}
+                {list.length === 0
+                  ? '이 난이도의 그림은 곧 넣을게요'
+                  : lock.unlocked
+                    ? `완성하면 색칠 포인트 ${LEVEL_POINTS[level.id]}점`
+                    : `🔒 ${lock.previousLabel} 그림을 ${lock.remaining}개 더 완성하면 열려요`}
               </p>
               <ul className="painting-picker__list">
                 {list.map((b) => {
