@@ -34,3 +34,15 @@ describe('같은 색 작은 칸 합치기', () => {
     expect(mergeSameColorSmall(ids, width, height, [5, 5], [3, 300], { minPixels: 10, maxGap: 2 }).count).toBe(1);
   });
 });
+
+describe('같은 색 작은 칸 합치기: 다리가 되지 않기', () => {
+  it('두 큰 칸 사이에 낀 작은 칸은 한쪽에만 들어가, 큰 두 칸이 한 칸이 되지 않는다', () => {
+    // 1(큰) 0 2(작은) 0 3(큰), 모두 같은 번호. 2 는 1 과 더 길게 맞닿게 두 줄로 만든다
+    const width = 9;
+    const height = 2;
+    const ids = Uint16Array.from([1, 1, 1, 0, 2, 0, 3, 3, 3, 1, 1, 1, 0, 2, 2, 3, 3, 3]);
+    const r = mergeSameColorSmall(ids, width, height, [5, 5, 5], [60, 3, 60], { minPixels: 10, maxGap: 2 });
+    expect(r.count).toBe(2);
+    expect(r.remap[1]).not.toBe(r.remap[3]);
+  });
+});

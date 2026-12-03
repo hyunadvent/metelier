@@ -2,8 +2,10 @@
  * 같은 색 작은 칸 합치기.
  *
  * 돌담의 돌, 다리의 돌처럼 같은 물감 번호의 작은 칸이 선 하나를 사이에 두고 줄줄이 붙어 있으면
- * 같은 색을 몇십 번 칠해야 한다. 작은 칸(pixels < minPixels)이 선 너머의 같은 번호 칸과 맞닿아 있으면
- * 한 칸으로 묶는다. 작은 칸끼리 이어져 있으면 줄줄이 묶여 큰 한 칸이 된다.
+ * 같은 색을 몇십 번 칠해야 한다. 작은 칸(pixels < minPixels)은 맞닿은 같은 번호의 칸 가운데
+ * 가장 길게 맞닿은 칸 하나에 들어간다. 작은 칸끼리는 줄줄이 이어져 묶일 수 있다.
+ * 작은 칸 하나가 두 큰 칸 사이에 끼어 있어도 한쪽에만 들어가므로, 서로 떨어진 두 큰 칸이 그 작은 칸을 다리 삼아
+ * 한 칸이 되지는 않는다 (한 묶음에 큰 칸은 많아야 하나).
  * 선은 지우지 않는다 (칸만 묶으므로 그림 모양은 그대로다).
  *
  * DOM 과 무관하다.
@@ -51,14 +53,19 @@ export function mergeSameColorSmall(
     return a;
   };
   const small = (id: number) => (pixels[id - 1] ?? 0) < options.minPixels;
+  /** 작은 칸마다 맞닿은 같은 번호 칸과 맞닿은 길이 */
+  const contact = new Map<number, Map<number, number>>();
+  const note = (a: number, b: number) => {
+    if (!small(a)) return;
+    let row = contact.get(a);
+    if (!row) contact.set(a, (row = new Map()));
+    row.set(b, (row.get(b) ?? 0) + 1);
+  };
   const tryJoin = (a: number, b: number) => {
     if (a === 0 || b === 0 || a === b) return;
     if (numbers[a - 1] !== numbers[b - 1]) return;
-    // 둘 중 하나는 작은 칸이어야 한다 (큰 칸끼리는 일부러 나눈 것이라 그대로 둔다)
-    if (!small(a) && !small(b)) return;
-    const ra = find(a);
-    const rb = find(b);
-    if (ra !== rb) parent[ra] = rb;
+    note(a, b);
+    note(b, a);
   };
   // 가로·세로로 훑어 짧은 선(칸이 없는 픽셀의 줄) 양쪽의 칸을 본다
   const scan = (len: number, lines: number, at: (line: number, k: number) => number) => {
@@ -80,6 +87,23 @@ export function mergeSameColorSmall(
   };
   scan(width, height, (y, x) => y * width + x);
   scan(height, width, (x, y) => y * width + x);
+
+  // 작은 칸부터, 가장 길게 맞닿은 같은 번호 칸 하나에 넣는다
+  const smallIds = [...contact.keys()].sort((a, b) => (pixels[a - 1] ?? 0) - (pixels[b - 1] ?? 0));
+  for (const id of smallIds) {
+    let best = 0;
+    let bestLength = 0;
+    for (const [other, length] of contact.get(id)!) {
+      if (length > bestLength) {
+        best = other;
+        bestLength = length;
+      }
+    }
+    if (!best) continue;
+    const ra = find(id);
+    const rb = find(best);
+    if (ra !== rb) parent[ra] = rb;
+  }
 
   // 묶음마다 새 ID
   const remap = new Uint16Array(count + 1);
