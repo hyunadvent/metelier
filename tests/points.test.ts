@@ -91,9 +91,10 @@ describe('난이도 열기', () => {
     const easy = twoOf('easy');
     expect(unlocked([easy[0]])).toEqual([true, false, false, false]);
     expect(unlocked([easy[0], easy[0]])).toEqual([true, false, false, false]);
-    // 중급에 그림이 없으면 초급만 마쳐도 고급까지 열린다 (빈 난이도는 길을 막지 않는다)
-    expect(unlocked(easy)).toEqual([true, true, true, false]);
-    expect(unlocked([...easy, ...twoOf('hard')])).toEqual([true, true, true, true]);
+    expect(unlocked(easy)).toEqual([true, true, false, false]);
+    // 난이도를 하나씩 마치면 그 다음이 열린다 (그림이 없는 난이도는 건너뛴다)
+    expect(unlocked([...easy, ...twoOf('normal')])).toEqual([true, true, true, false]);
+    expect(unlocked([...easy, ...twoOf('normal'), ...twoOf('hard')])).toEqual([true, true, true, true]);
     // 사진으로 만든 그림은 난이도가 없어 열리지 않는다
     expect(unlocked(['photo-abc'])).toEqual([true, false, false, false]);
   });
