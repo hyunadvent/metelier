@@ -1,0 +1,678 @@
+import type { PaletteEntry } from '../../coloring/painting';
+import { labelFit, rgbToHex, type EditorPainting } from '../exportPainting';
+import { clusterColors, describeLabelRegions, describeRegions, distanceTo } from '../segment';
+
+/**
+ * 색칠본 한 장으로 색칠 그림을 만든다 (두 번째 방식). 선화는 쓰지 않는다.
+ *
+ * 1. 색칠본의 진한 테두리를 선으로 삼는다. 넓게 칠한 어두운 면은 선이 아니라 칠하는 칸이다.
+ * 2. 색을 기준으로 칸을 나눈다. 테두리가 없어도 색이 다르면 다른 칸이고, 그 경계에 얇은 선을 긋는다.
+ * 3. 500% 로 확대해도 번호가 들어가지 않는 칸은, 같은 색(같은 물감)의 칸이 붙어 있으면 그 칸에 합친다.
+ * 4. 붙어 있는 같은 색 칸이 없으면 작아도 한 칸으로 남고 제 색을 가진다.
+ *
+ * 값은 모두 긴 쪽 2048 픽셀 그림 기준이다. 그림 크기에 맞춰 길이는 비례로, 넓이는 제곱으로 바꿔 쓴다.
+ * DOM 과 무관하다.
+ */
+export interface ColorBuildSettings {
+  /** 이보다 어두운(밝기 0~255) 픽셀을 테두리 색으로 본다 */
+  inkLuma: number;
+  /** 어두운 곳의 폭(반지름)이 이보다 넓으면 선이 아니라 칠하는 면으로 본다 (길이) */
+  inkHalfWidth: number;
+  /** 어두운 곳의 폭이 이 그림의 보통 테두리 굵기의 이 배수보다 넓어야 면으로 본다 (테두리가 굵은 그림에서 테두리가 칸이 되지 않게) */
+  inkWideRatio: number;
+  /** 색칠본 색을 처음에 몇 가지로 묶을지 (넉넉히 잡고, 비슷한 이웃은 joinDistance 로 다시 합친다) */
+  colors: number;
+  /** 잡티를 다듬을 때 보는 둘레의 반지름 (길이) */
+  smoothRadius: number;
+  /** 이보다 작은 색 덩어리는 잡티로 보고 둘레에 흡수시킨다 (넓이) */
+  minArea: number;
+  /** 폭(반지름)이 이보다 좁은 색 덩어리는 두 색 사이의 번진 띠로 보고 둘레에 흡수시킨다 (길이) */
+  minHalfWidth: number;
+  /** 맞닿은 두 덩어리의 색이 이 거리(RGB) 안이면 한 칸으로 본다 (같은 색의 얼룩·그라데이션) */
+  joinDistance: number;
+  /** 이 거리(RGB) 안의 색은 한 물감(같은 번호)으로 묶는다 */
+  paintDistance: number;
+  /** 번호가 들어가지 않는 작은 칸은 물감 색이 이 거리(RGB) 안인 이웃도 같은 색으로 보고 합친다 */
+  smallDistance: number;
+  /** 색 경계에 긋는 얇은 선의 굵기 (길이) */
+  lineWidth: number;
+  /** 번호가 들어가는지 볼 때의 확대 배율 (5 = 500%) */
+  labelZoom: number;
+  /** 번호가 들어가는지 볼 때의 화면 폭 (CSS 픽셀: 좁은 휴대폰 기준) */
+  labelScreen: number;
+  /** 화면에서 읽히는 번호 글자 크기 (CSS 픽셀: 색칠 화면의 LABEL_SCREEN_PX 와 같다) */
+  labelPx: number;
+}
+
+export const REFERENCE_SIZE = 2048;
+
+export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
+  inkLuma: 64,
+  inkHalfWidth: 7,
+  inkWideRatio: 2.5,
+  colors: 48,
+  smoothRadius: 1,
+  minArea: 60,
+  minHalfWidth: 1.5,
+  joinDistance: 16,
+  paintDistance: 16,
+  smallDistance: 32,
+  lineWidth: 2,
+  labelZoom: 5,
+  labelScreen: 360,
+  labelPx: 13,
+};
+
+/** 선으로 보는 어두운 정도 (그림 패키지의 선 그림 기준) */
+export const LINE_THRESHOLD = 110;
+/** 색칠본 색과 이보다 먼(RGB 거리) 픽셀을 "다르다" 로 센다 */
+export const MISMATCH_DISTANCE = 40;
+
+export function scaledColorSettings(settings: ColorBuildSettings, width: number, height: number): ColorBuildSettings {
+  const k = Math.max(width, height) / REFERENCE_SIZE;
+  return {
+    ...settings,
+    inkHalfWidth: settings.inkHalfWidth * k,
+    smoothRadius: Math.max(1, Math.round(settings.smoothRadius * k)),
+    minArea: Math.max(1, Math.round(settings.minArea * k * k)),
+    minHalfWidth: settings.minHalfWidth * k,
+    lineWidth: Math.max(1, Math.round(settings.lineWidth * k)),
+  };
+}
+
+/**
+ * 번호가 칸에 들어가는가: 좁은 휴대폰 화면에 그림을 꽉 채우고 labelZoom 배로 확대했을 때,
+ * 읽히는 크기의 번호가 칸의 한도(labelFit) 안에 들어오는가. 색칠 화면이 번호를 보여 주는 조건과 같다.
+ * @param clearance 칸 안에 그릴 수 있는 가장 큰 원의 반지름 (그림 픽셀)
+ */
+export function numberFits(clearance: number, digits: number, width: number, height: number, settings: ColorBuildSettings = DEFAULT_COLOR_BUILD): boolean {
+  const scale = (settings.labelScreen / Math.max(width, height)) * settings.labelZoom;
+  return settings.labelPx / scale <= labelFit(clearance, digits);
+}
+
+export interface ColorBuildResult {
+  /** 그림 패키지로 내보낼 내용 (id·title 은 부르는 쪽이 채운다) */
+  painting: Omit<EditorPainting, 'id' | 'title'>;
+  cells: number;
+  paints: number;
+  /** 번호가 들어가지 않는데 붙어 있는 같은 색 칸이 없어 그대로 남은 칸 수 */
+  smallCells: number;
+  /** 색칠본과 색이 다른 픽셀 비율 (%). 선은 세지 않는다 */
+  mismatch: number;
+}
+
+const LINE = 255;
+
+class Union {
+  readonly parent: Int32Array;
+  constructor(n: number) {
+    this.parent = new Int32Array(n);
+    for (let i = 0; i < n; i++) this.parent[i] = i;
+  }
+  find(a: number): number {
+    const p = this.parent;
+    while (p[a] !== a) {
+      p[a] = p[p[a]];
+      a = p[a];
+    }
+    return a;
+  }
+}
+
+/** 채널마다 가운데 값 */
+function median(hist: Uint32Array, offset: number, n: number): number[] {
+  return [0, 1, 2].map((c) => {
+    let seen = 0;
+    let v = 0;
+    while (v < 255 && seen + hist[offset + c * 256 + v] <= n / 2) seen += hist[offset + c * 256 + v++];
+    return v;
+  });
+}
+
+/** 같은 라벨끼리 이어진 덩어리 (상하좌우). 0 인 곳은 건너뛴다. @returns 픽셀마다 덩어리 번호 (1..count, 0 은 그대로 0) */
+function components(label: Uint8Array | Int32Array, width: number, height: number): { comp: Int32Array; count: number } {
+  const n = width * height;
+  const comp = new Int32Array(n);
+  const stack = new Int32Array(n);
+  let count = 0;
+  for (let start = 0; start < n; start++) {
+    if (comp[start] || label[start] === LINE) continue;
+    const l = label[start];
+    count++;
+    let top = 0;
+    stack[top++] = start;
+    comp[start] = count;
+    while (top > 0) {
+      const i = stack[--top];
+      const x = i % width;
+      if (x > 0 && !comp[i - 1] && label[i - 1] === l) {
+        comp[i - 1] = count;
+        stack[top++] = i - 1;
+      }
+      if (x + 1 < width && !comp[i + 1] && label[i + 1] === l) {
+        comp[i + 1] = count;
+        stack[top++] = i + 1;
+      }
+      if (i >= width && !comp[i - width] && label[i - width] === l) {
+        comp[i - width] = count;
+        stack[top++] = i - width;
+      }
+      if (i + width < n && !comp[i + width] && label[i + width] === l) {
+        comp[i + width] = count;
+        stack[top++] = i + width;
+      }
+    }
+  }
+  return { comp, count };
+}
+
+/** 값이 0 인 픽셀을 가장 가까운 양수 픽셀의 값으로 채운다 (상하좌우로 번져 나간다). 음수인 픽셀은 벽이다 */
+function spread(values: Int32Array, width: number): void {
+  const n = values.length;
+  const queue = new Int32Array(n);
+  let head = 0;
+  let tail = 0;
+  for (let i = 0; i < n; i++) if (values[i] > 0) queue[tail++] = i;
+  while (head < tail) {
+    const i = queue[head++];
+    const x = i % width;
+    const v = values[i];
+    if (x > 0 && !values[i - 1]) {
+      values[i - 1] = v;
+      queue[tail++] = i - 1;
+    }
+    if (x + 1 < width && !values[i + 1]) {
+      values[i + 1] = v;
+      queue[tail++] = i + 1;
+    }
+    if (i >= width && !values[i - width]) {
+      values[i - width] = v;
+      queue[tail++] = i - width;
+    }
+    if (i + width < n && !values[i + width]) {
+      values[i + width] = v;
+      queue[tail++] = i + width;
+    }
+  }
+}
+
+/**
+ * @param colored 색칠본 RGBA
+ */
+export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width: number, height: number, settings: ColorBuildSettings = DEFAULT_COLOR_BUILD): ColorBuildResult {
+  const s = scaledColorSettings(settings, width, height);
+  const n = width * height;
+
+  // 1. 테두리: 어둡고 좁은 곳. 어두워도 넓은 곳(반지름 inkHalfWidth 의 원이 들어가는 곳)은 칠하는 면이다
+  const luma = new Uint8Array(n);
+  const light = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    luma[i] = Math.round(0.299 * colored[i * 4] + 0.587 * colored[i * 4 + 1] + 0.114 * colored[i * 4 + 2]);
+    if (luma[i] >= s.inkLuma) light[i] = 1;
+  }
+  const depth = distanceTo(light, width, height);
+  // 그림마다 테두리 굵기가 다르다: 이 그림의 보통 테두리 굵기를 재서, 그보다 훨씬 넓은 곳만 면으로 본다.
+  // 선의 가운데 줄(둘레보다 깊은 픽셀)에서 잰 깊이가 그 선의 반지름이다. 가운데 줄은 선의 길이만큼만 있으므로,
+  // 검게 칠한 넓은 면이 있어도 가운데 값은 길게 이어진 테두리의 굵기를 따른다
+  const depthHist = new Uint32Array(512);
+  let ridge = 0;
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = y * width + x;
+      const d = depth[i];
+      if (light[i] || d < depth[i - 1] || d < depth[i + 1] || d < depth[i - width] || d < depth[i + width]) continue;
+      depthHist[Math.min(511, Math.round(d * 4))]++;
+      ridge++;
+    }
+  }
+  let usual = 0;
+  for (let b = 0, seen = 0; b < 512; b++) {
+    seen += depthHist[b];
+    if (seen >= ridge / 2) {
+      usual = b / 4;
+      break;
+    }
+  }
+  const faceHalfWidth = Math.max(s.inkHalfWidth, usual * s.inkWideRatio);
+  const wide = new Uint8Array(n);
+  let anyWide = false;
+  for (let i = 0; i < n; i++) {
+    if (depth[i] > faceHalfWidth) {
+      wide[i] = 1;
+      anyWide = true;
+    }
+  }
+  const toWide = anyWide ? distanceTo(wide, width, height) : null;
+  const line = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (!light[i] && (toWide === null || toWide[i] > faceHalfWidth)) line[i] = 1;
+
+  // 2. 색을 넉넉한 가짓수로 묶고, 둘레의 흔한 색으로 다듬는다
+  const sample: number[][] = [];
+  const step = Math.max(1, Math.floor(n / 60000));
+  for (let i = 0; i < n; i += step) if (!line[i]) sample.push([colored[i * 4], colored[i * 4 + 1], colored[i * 4 + 2]]);
+  if (sample.length === 0) return emptyResult(width, height);
+  const { centers } = clusterColors(sample, sample.map(() => 1), Math.min(s.colors, 200, sample.length));
+  const k = centers.length;
+  const lut = new Int16Array(1 << 18).fill(-1);
+  let cls = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    if (line[i]) {
+      cls[i] = LINE;
+      continue;
+    }
+    const r = colored[i * 4];
+    const g = colored[i * 4 + 1];
+    const b = colored[i * 4 + 2];
+    const key = ((r >> 2) << 12) | ((g >> 2) << 6) | (b >> 2);
+    let best = lut[key];
+    if (best < 0) {
+      let bestD = Infinity;
+      for (let c = 0; c < k; c++) {
+        const d = (r - centers[c][0]) ** 2 + (g - centers[c][1]) ** 2 + (b - centers[c][2]) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          best = c;
+        }
+      }
+      lut[key] = best;
+    }
+    cls[i] = best;
+  }
+  const smooth = new Uint8Array(n);
+  const votes = new Uint16Array(k);
+  const sr = s.smoothRadius;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (cls[i] === LINE) {
+        smooth[i] = LINE;
+        continue;
+      }
+      votes.fill(0);
+      for (let dy = -sr; dy <= sr; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= height) continue;
+        for (let dx = -sr; dx <= sr; dx++) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= width) continue;
+          const c = cls[yy * width + xx];
+          if (c !== LINE) votes[c]++;
+        }
+      }
+      let best = cls[i];
+      for (let c = 0; c < k; c++) if (votes[c] > votes[best]) best = c;
+      smooth[i] = best;
+    }
+  }
+  cls = smooth;
+
+  // 3. 같은 색끼리 이어진 덩어리. 잡티(작은 덩어리)와 번진 띠(좁은 덩어리)는 둘레의 덩어리가 나눠 갖는다
+  const first = components(cls, width, height);
+  const size = new Int32Array(first.count + 1);
+  const halfWidth = new Float32Array(first.count + 1);
+  {
+    const edge = new Uint8Array(n);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        const c = first.comp[i];
+        if (!c || x === 0 || y === 0 || x === width - 1 || y === height - 1 || first.comp[i - 1] !== c || first.comp[i + 1] !== c || first.comp[i - width] !== c || first.comp[i + width] !== c) edge[i] = 1;
+      }
+    }
+    const dist = distanceTo(edge, width, height);
+    for (let i = 0; i < n; i++) {
+      const c = first.comp[i];
+      if (!c) continue;
+      size[c]++;
+      if (dist[i] > halfWidth[c]) halfWidth[c] = dist[i];
+    }
+  }
+  const owner = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const c = first.comp[i];
+    // 선은 번지는 것을 막는다 (-1), 흡수될 덩어리는 비워 둔다 (0)
+    owner[i] = !c ? -1 : size[c] < s.minArea || halfWidth[c] < s.minHalfWidth ? 0 : c;
+  }
+  spread(owner, width);
+  // 선에 갇혀 흡수해 줄 이웃이 없는 덩어리: 잡티만큼 작으면 칸으로 삼지 않고 (선 아래 픽셀처럼 가까운 칸에 들어간다),
+  // 그보다 크면 좁아도 그대로 칸이 된다 (규칙 4: 작아도 제 색을 가진 칸)
+  for (let i = 0; i < n; i++) if (owner[i] === 0) owner[i] = size[first.comp[i]] < s.minArea ? -1 : first.comp[i];
+
+  // 4. 맞닿은 덩어리의 색이 비슷하면 한 칸으로 합친다 (가까운 쌍부터, 합친 뒤의 평균 색으로 다시 본다)
+  const sums = new Float64Array((first.count + 1) * 4);
+  for (let i = 0; i < n; i++) {
+    const c = owner[i];
+    if (c <= 0) continue;
+    sums[c * 4] += colored[i * 4];
+    sums[c * 4 + 1] += colored[i * 4 + 1];
+    sums[c * 4 + 2] += colored[i * 4 + 2];
+    sums[c * 4 + 3]++;
+  }
+  const pairs = new Set<number>();
+  const M = first.count + 1;
+  const touch = (a: number, b: number) => {
+    if (a > 0 && b > 0 && a !== b) pairs.add(a < b ? a * M + b : b * M + a);
+  };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (x + 1 < width) touch(owner[i], owner[i + 1]);
+      if (y + 1 < height) touch(owner[i], owner[i + width]);
+    }
+  }
+  const union = new Union(M);
+  const far = (a: number, b: number) =>
+    Math.hypot(sums[a * 4] / sums[a * 4 + 3] - sums[b * 4] / sums[b * 4 + 3], sums[a * 4 + 1] / sums[a * 4 + 3] - sums[b * 4 + 1] / sums[b * 4 + 3], sums[a * 4 + 2] / sums[a * 4 + 3] - sums[b * 4 + 2] / sums[b * 4 + 3]);
+  const order = [...pairs].map((p) => [Math.floor(p / M), p % M]).sort((p, q) => far(p[0], p[1]) - far(q[0], q[1]));
+  for (const [a, b] of order) {
+    const ra = union.find(a);
+    const rb = union.find(b);
+    if (ra === rb || far(ra, rb) > s.joinDistance) continue;
+    union.parent[ra] = rb;
+    for (let c = 0; c < 4; c++) sums[rb * 4 + c] += sums[ra * 4 + c];
+  }
+
+  // 칸 번호를 1 부터 매긴다
+  const cellOf = new Int32Array(M);
+  let count = 0;
+  const own = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const c = owner[i];
+    if (c <= 0) continue;
+    const root = union.find(c);
+    if (!cellOf[root]) cellOf[root] = ++count;
+    own[i] = cellOf[root];
+  }
+  if (count === 0) return emptyResult(width, height);
+  if (count > 65535) throw new Error(`칸이 너무 많습니다 (${count})`);
+
+  // 5. 칸 색 (가운데 값) 과 물감 번호
+  // 칸 가장자리에는 테두리와 옆 칸의 색이 번져 있다: 가장자리에서 조금 들어온 픽셀이 있는 칸은 그 픽셀로만 색을 뽑는다
+  const inset = 2.5 * (Math.max(width, height) / REFERENCE_SIZE);
+  const colorsOf = (ids: Int32Array, cells: number) => {
+    const edge = new Uint8Array(n);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        const c = ids[i];
+        if (c <= 0 || x === 0 || y === 0 || x === width - 1 || y === height - 1 || ids[i - 1] !== c || ids[i + 1] !== c || ids[i - width] !== c || ids[i + width] !== c) edge[i] = 1;
+      }
+    }
+    const inside = distanceTo(edge, width, height);
+    const deep = new Uint32Array(cells + 1);
+    const area = new Uint32Array(cells + 1);
+    for (let i = 0; i < n; i++) {
+      const c = ids[i];
+      if (c <= 0) continue;
+      area[c]++;
+      if (inside[i] >= inset) deep[c]++;
+    }
+    const hist = new Uint32Array((cells + 1) * 768);
+    const total = new Uint32Array(cells + 1);
+    for (let i = 0; i < n; i++) {
+      const c = ids[i];
+      if (c <= 0 || (deep[c] > 0 && inside[i] < inset)) continue;
+      total[c]++;
+      hist[c * 768 + colored[i * 4]]++;
+      hist[c * 768 + 256 + colored[i * 4 + 1]]++;
+      hist[c * 768 + 512 + colored[i * 4 + 2]]++;
+    }
+    return { colors: Array.from({ length: cells }, (_, c) => median(hist, (c + 1) * 768, total[c + 1])), total: area };
+  };
+  const firstColors = colorsOf(own, count);
+  const paints = groupPaints(firstColors.colors, Array.from(firstColors.total.subarray(1)), s.paintDistance);
+  let numberOf = new Int32Array(count + 1);
+  for (let c = 1; c <= count; c++) numberOf[c] = paints.groupOf[c - 1] + 1;
+
+  // 선 아래 픽셀도 가장 가까운 칸에 넣는다
+  const full = Int32Array.from(own);
+  spread(full, width);
+
+  // 6. 같은 물감의 칸이 선 없이 맞닿아 있으면 한 칸이다 (나눌 까닭이 없다)
+  const cellUnion = new Union(count + 1);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const a = own[i];
+      if (!a) continue;
+      for (const j of [x + 1 < width ? i + 1 : -1, y + 1 < height ? i + width : -1]) {
+        if (j < 0) continue;
+        const b = own[j];
+        if (!b || a === b || numberOf[a] !== numberOf[b]) continue;
+        const ra = cellUnion.find(a);
+        const rb = cellUnion.find(b);
+        if (ra !== rb) cellUnion.parent[ra] = rb;
+      }
+    }
+  }
+
+  // 7. 번호가 들어가지 않는 칸은 붙어 있는 같은 물감의 칸에 합친다 (가장 길게 맞닿은 칸 하나에)
+  const relabel = () => {
+    const next = new Int32Array(count + 1);
+    let m = 0;
+    for (let c = 1; c <= count; c++) {
+      const root = cellUnion.find(c);
+      if (!next[root]) next[root] = ++m;
+    }
+    const numbers = new Int32Array(m + 1);
+    for (let c = 1; c <= count; c++) {
+      next[c] = next[cellUnion.find(c)];
+      numbers[next[c]] = numberOf[c];
+    }
+    for (let i = 0; i < n; i++) {
+      full[i] = next[full[i]];
+      own[i] = next[own[i]];
+    }
+    count = m;
+    numberOf = numbers;
+  };
+  relabel();
+  const lineDarkness = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (!own[i]) lineDarkness[i] = 255;
+  const toSeg = () => ({ ids: Uint16Array.from(full), count });
+  const before = describeRegions(toSeg(), width, height, lineDarkness, LINE_THRESHOLD);
+  const fits = (c: number, clearance: number) => numberFits(clearance, String(numberOf[c]).length, width, height, settings);
+  const contact = new Map<number, Map<number, number>>();
+  // 같은 색: 같은 물감이거나, 물감 색이 smallDistance 안으로 가깝다.
+  // 번호도 안 들어가는 작은 칸은 가장자리 색이 섞여 제 색이 조금 틀어져 있기 쉬워, 물감을 묶을 때보다 넉넉히 본다
+  const sameColor = (a: number, b: number) => {
+    if (numberOf[a] === numberOf[b]) return true;
+    const p = paints.palette[numberOf[a] - 1];
+    const q = paints.palette[numberOf[b] - 1];
+    return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= s.smallDistance;
+  };
+  const addContact = (a: number, b: number) => {
+    if (a === b || !sameColor(a, b)) return;
+    let m = contact.get(a);
+    if (!m) contact.set(a, (m = new Map()));
+    m.set(b, (m.get(b) ?? 0) + 1);
+  };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (x + 1 < width) {
+        addContact(full[i], full[i + 1]);
+        addContact(full[i + 1], full[i]);
+      }
+      if (y + 1 < height) {
+        addContact(full[i], full[i + width]);
+        addContact(full[i + width], full[i]);
+      }
+    }
+  }
+  const smallUnion = new Union(count + 1);
+  const bySize = before.map((r) => r).sort((a, b) => a.pixels - b.pixels);
+  for (const r of bySize) {
+    if (fits(r.id, r.clearance)) continue;
+    let best = 0;
+    let bestLength = 0;
+    for (const [other, length] of contact.get(r.id) ?? []) {
+      if (smallUnion.find(other) === smallUnion.find(r.id)) continue;
+      if (length > bestLength) {
+        best = other;
+        bestLength = length;
+      }
+    }
+    if (best) smallUnion.parent[smallUnion.find(r.id)] = smallUnion.find(best);
+  }
+  // 합쳐진 칸은 그 묶음에서 가장 넓은 칸의 물감을 쓴다
+  const biggest = new Int32Array(count + 1);
+  for (const r of before) {
+    const root = smallUnion.find(r.id);
+    if (!biggest[root] || r.pixels > before[biggest[root] - 1].pixels) biggest[root] = r.id;
+  }
+  for (let c = 1; c <= count; c++) cellUnion.parent[c] = c;
+  for (let c = 1; c <= count; c++) {
+    const root = smallUnion.find(c);
+    if (root !== c) cellUnion.parent[c] = root;
+  }
+  for (let c = 1; c <= count; c++) numberOf[c] = numberOf[biggest[smallUnion.find(c)]];
+  relabel();
+
+  // 8. 선 그림: 색칠본의 테두리 + 선 없이 맞닿은 다른 칸 사이의 얇은 선
+  const finalColors = colorsOf(own, count).colors;
+  const darkness = new Uint8Array(n);
+  // 테두리는 색칠본의 진하기대로. 테두리에 갇힌 잡티는 선으로 세지 않을 만큼만 어둡게
+  for (let i = 0; i < n; i++) if (!own[i]) darkness[i] = line[i] ? Math.max(LINE_THRESHOLD, 255 - luma[i]) : Math.min(LINE_THRESHOLD - 10, 255 - luma[i]);
+  // 테두리 가장자리의 번진 픽셀: 칸 색보다 어두운 만큼 옅게 (선으로 세지는 않는다)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const c = own[i];
+      if (!c) continue;
+      const nearLine = (x > 0 && !own[i - 1]) || (x + 1 < width && !own[i + 1]) || (y > 0 && !own[i - width]) || (y + 1 < height && !own[i + width]);
+      if (!nearLine) continue;
+      const f = finalColors[c - 1];
+      const base = 0.299 * f[0] + 0.587 * f[1] + 0.114 * f[2];
+      if (base <= s.inkLuma) continue;
+      const t = (base - luma[i]) / (base - s.inkLuma / 2);
+      darkness[i] = Math.max(0, Math.min(LINE_THRESHOLD - 10, Math.round(t * 255)));
+    }
+  }
+  const r0 = Math.floor((s.lineWidth - 1) / 2);
+  const r1 = s.lineWidth - 1 - r0;
+  const mark = (x: number, y: number) => {
+    for (let dy = -r0; dy <= r1; dy++) {
+      const yy = y + dy;
+      if (yy < 0 || yy >= height) continue;
+      for (let dx = -r0; dx <= r1; dx++) {
+        const xx = x + dx;
+        if (xx < 0 || xx >= width) continue;
+        if (darkness[yy * width + xx] < 230) darkness[yy * width + xx] = 230;
+      }
+    }
+  };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const a = own[i];
+      if (!a) continue;
+      if ((x + 1 < width && own[i + 1] && own[i + 1] !== a) || (y + 1 < height && own[i + width] && own[i + width] !== a)) mark(x, y);
+    }
+  }
+
+  // 9. 번호 자리, 물감, 측정
+  const seg = toSeg();
+  const regions = describeLabelRegions(seg, width, height, darkness, LINE_THRESHOLD);
+  const assignment = Array.from(numberOf.subarray(1));
+  const used = [...new Set(assignment)].sort((a, b) => a - b);
+  const renumber = new Map(used.map((v, k2) => [v, k2 + 1]));
+  const palette: PaletteEntry[] = used.map((v) => ({ number: renumber.get(v)!, color: rgbToHex(paints.palette[v - 1]) }));
+  const finalAssignment = assignment.map((v) => renumber.get(v)!);
+  let smallCells = 0;
+  regions.forEach((r) => {
+    if (!numberFits(r.clearance, String(finalAssignment[r.id - 1]).length, width, height, settings)) smallCells++;
+  });
+  let bad = 0;
+  let total = 0;
+  const limit = MISMATCH_DISTANCE * MISMATCH_DISTANCE;
+  // 선과 그 둘레(테두리의 번진 가장자리)는 세지 않는다
+  const lineMask = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (darkness[i] >= LINE_THRESHOLD) lineMask[i] = 1;
+  const toLine = distanceTo(lineMask, width, height);
+  const fringe = 2 * (Math.max(width, height) / REFERENCE_SIZE) + 0.5;
+  for (let i = 0; i < n; i++) {
+    if (toLine[i] <= fringe) continue;
+    const f = paints.palette[assignment[full[i] - 1] - 1];
+    total++;
+    if ((colored[i * 4] - f[0]) ** 2 + (colored[i * 4 + 1] - f[1]) ** 2 + (colored[i * 4 + 2] - f[2]) ** 2 > limit) bad++;
+  }
+  return {
+    painting: { width, height, darkness, seg, regions, assignment: finalAssignment, palette },
+    cells: count,
+    paints: palette.length,
+    smallCells,
+    mismatch: total === 0 ? 0 : Math.round((bad * 10000) / total) / 100,
+  };
+}
+
+function emptyResult(width: number, height: number): ColorBuildResult {
+  const n = width * height;
+  return { painting: { width, height, darkness: new Uint8Array(n), seg: { ids: new Uint16Array(n), count: 0 }, regions: [], assignment: [], palette: [] }, cells: 0, paints: 0, smallCells: 0, mismatch: 0 };
+}
+
+/** 비슷한 색을 한 물감으로 묶는다. 물감 색은 그 물감을 쓰는 칸들의 평균 색이고, 넓게 쓰인 물감이 앞 번호다. */
+export function groupPaints(colors: number[][], areas: number[], distance: number): { palette: number[][]; groupOf: number[] } {
+  const order = colors.map((_, i) => i).sort((a, b) => areas[b] - areas[a]);
+  const palette: number[][] = [];
+  const area: number[] = [];
+  const groupOf = new Array<number>(colors.length).fill(-1);
+  for (const i of order) {
+    const c = colors[i];
+    let best = -1;
+    let bestDistance = distance;
+    palette.forEach((p, g) => {
+      const d = Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+      if (d <= bestDistance) {
+        best = g;
+        bestDistance = d;
+      }
+    });
+    if (best < 0) {
+      best = palette.length;
+      palette.push(c.map(Math.round));
+      area.push(0);
+    }
+    area[best] += areas[i];
+    groupOf[i] = best;
+  }
+  // 물감 색을 그 물감을 쓰는 칸들의 (넓이로 잰) 평균 색으로 옮기고, 칸마다 가장 가까운 물감을 다시 고른다.
+  // 처음 잡힌 넓은 칸의 색에 끌려가지 않아, 같은 가짓수로도 칸 색이 색칠본에 더 가깝다
+  for (let round = 0; round < 6; round++) {
+    const sum = palette.map(() => [0, 0, 0, 0]);
+    colors.forEach((c, i) => {
+      const t = sum[groupOf[i]];
+      const a = Math.max(1, areas[i]);
+      t[0] += c[0] * a;
+      t[1] += c[1] * a;
+      t[2] += c[2] * a;
+      t[3] += a;
+    });
+    sum.forEach((t, g) => {
+      if (t[3] > 0) palette[g] = [Math.round(t[0] / t[3]), Math.round(t[1] / t[3]), Math.round(t[2] / t[3])];
+    });
+    let moved = false;
+    colors.forEach((c, i) => {
+      let best = groupOf[i];
+      let bestD = Infinity;
+      palette.forEach((q, g) => {
+        const d = (q[0] - c[0]) ** 2 + (q[1] - c[1]) ** 2 + (q[2] - c[2]) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          best = g;
+        }
+      });
+      if (best !== groupOf[i]) {
+        groupOf[i] = best;
+        moved = true;
+      }
+    });
+    if (!moved) break;
+  }
+  area.fill(0);
+  colors.forEach((_, i) => (area[groupOf[i]] += areas[i]));
+  const rank = palette.map((_, g) => g).sort((a, b) => area[b] - area[a]);
+  const newIndex = new Array<number>(palette.length);
+  rank.forEach((g, r) => (newIndex[g] = r));
+  return { palette: rank.map((g) => palette[g]), groupOf: groupOf.map((g) => newIndex[g]) };
+}

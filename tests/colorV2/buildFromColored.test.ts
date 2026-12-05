@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import { buildFromColored, DEFAULT_COLOR_BUILD, groupPaints, numberFits } from '../../src/editor/colorV2/buildFromColored';
+
+type Rgb = [number, number, number];
+const GREEN: Rgb = [70, 160, 80];
+const PINK: Rgb = [240, 130, 160];
+const BLUE: Rgb = [60, 110, 220];
+const INK: Rgb = [20, 20, 22];
+
+/** 색칠본: paint(x, y) 가 돌려주는 색으로 채운다 */
+function image(width: number, height: number, paint: (x: number, y: number) => Rgb) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data.set([...paint(x, y), 255], (y * width + x) * 4);
+  return data;
+}
+
+/** 시험 그림은 작으므로 크기에 맞춰 줄이지 않은 값을 쓴다: 긴 쪽을 2048 로 본다 */
+const settings = { ...DEFAULT_COLOR_BUILD };
+const build = (data: Uint8ClampedArray, w: number, h: number) => buildFromColored(data, w, h, { ...settings, minArea: 60 * (2048 / Math.max(w, h)) ** 2, inkHalfWidth: 7 * (2048 / Math.max(w, h)), minHalfWidth: 1.5 * (2048 / Math.max(w, h)), labelScreen: 360 * (Math.max(w, h) / 2048) });
+
+describe('색칠본 한 장으로 그림 만들기', () => {
+  it('테두리가 없어도 색이 다르면 칸을 나누고 그 경계에 얇은 선을 긋는다', () => {
+    const w = 200;
+    const h = 120;
+    const r = build(image(w, h, (x) => (x < 100 ? GREEN : PINK)), w, h);
+    expect(r.cells).toBe(2);
+    expect(r.paints).toBe(2);
+    const p = r.painting;
+    expect(p.seg.ids[60 * w + 30]).not.toBe(p.seg.ids[60 * w + 170]);
+    // 경계에는 선이 있고, 칸 안쪽에는 없다
+    expect(Math.max(p.darkness[60 * w + 99], p.darkness[60 * w + 100])).toBeGreaterThanOrEqual(110);
+    expect(p.darkness[60 * w + 30]).toBe(0);
+    // 칸 색은 색칠본 그대로
+    const colorAt = (x: number, y: number) => p.palette.find((e) => e.number === p.assignment[p.seg.ids[y * w + x] - 1])!.color;
+    expect(colorAt(30, 60)).toBe('#46A050');
+    expect(colorAt(170, 60)).toBe('#F082A0');
+  });
+
+  it('색칠본의 진한 테두리는 선이 되고, 테두리로 나뉜 같은 색은 따로 칸이 된다', () => {
+    const w = 200;
+    const h = 120;
+    // 가운데 세로 테두리(4픽셀)로 나뉜 초록 두 칸
+    const r = build(image(w, h, (x) => (x >= 98 && x < 102 ? INK : GREEN)), w, h);
+    expect(r.cells).toBe(2);
+    expect(r.paints).toBe(1);
+    expect(r.painting.darkness[60 * w + 100]).toBeGreaterThanOrEqual(200);
+  });
+
+  it('넓게 칠한 어두운 면은 선이 아니라 칠하는 칸이다', () => {
+    const w = 200;
+    const h = 120;
+    const r = build(image(w, h, (x) => (x < 100 ? INK : PINK)), w, h);
+    expect(r.cells).toBe(2);
+    const p = r.painting;
+    const colorAt = (x: number, y: number) => p.palette.find((e) => e.number === p.assignment[p.seg.ids[y * w + x] - 1])!.color;
+    expect(colorAt(30, 60)).toBe('#141416');
+  });
+
+  it('테두리가 굵은 그림에서는 굵은 테두리도 선이다 (칠하는 칸이 되지 않는다)', () => {
+    const w = 300;
+    const h = 200;
+    // 굵기 3(긴 쪽 2048 로 치면 20픽셀)의 테두리로 나뉜 세 칸
+    const r = build(image(w, h, (x) => ((x >= 98 && x < 101) || (x >= 198 && x < 201) ? INK : x < 100 ? GREEN : x < 200 ? PINK : BLUE)), w, h);
+    expect(r.cells).toBe(3);
+    expect(r.paints).toBe(3);
+    expect(r.painting.darkness[100 * w + 99]).toBeGreaterThanOrEqual(200);
+  });
+
+  it('번호가 들어가지 않는 칸은 붙어 있는 같은 색 칸에 합친다', () => {
+    const w = 240;
+    const h = 120;
+    // 초록 바탕을 테두리로 나눈 좁은 띠(폭 6): 번호가 들어가지 않는다. 테두리 건너편도 초록이라 합쳐진다
+    const r = build(image(w, h, (x) => (x >= 118 && x < 121 ? INK : x >= 127 && x < 130 ? INK : GREEN)), w, h);
+    // 왼쪽 큰 칸, 오른쪽 큰 칸 (좁은 띠는 한쪽에 들어갔다)
+    expect(r.cells).toBe(2);
+    expect(r.smallCells).toBe(0);
+  });
+
+  it('번호가 들어가지 않아도 붙어 있는 같은 색 칸이 없으면 한 칸으로 남아 제 색을 가진다', () => {
+    const w = 240;
+    const h = 120;
+    // 초록 바탕 한가운데의 작은 파란 점 (10x10)
+    const r = build(image(w, h, (x, y) => (x >= 115 && x < 125 && y >= 55 && y < 65 ? BLUE : GREEN)), w, h);
+    expect(r.cells).toBe(2);
+    expect(r.smallCells).toBe(1);
+    const p = r.painting;
+    const dot = p.palette.find((e) => e.number === p.assignment[p.seg.ids[60 * w + 120] - 1])!.color;
+    expect(dot).toBe('#3C6EDC');
+  });
+
+  it('잡티(아주 작은 점)는 칸이 되지 않는다', () => {
+    const w = 240;
+    const h = 120;
+    const r = build(image(w, h, (x, y) => (x >= 119 && x < 121 && y >= 59 && y < 61 ? BLUE : GREEN)), w, h);
+    expect(r.cells).toBe(1);
+  });
+
+  it('살짝 다른 같은 색은 한 칸이다', () => {
+    const w = 200;
+    const h = 120;
+    const r = build(image(w, h, (x) => (x < 100 ? GREEN : [76, 165, 84])), w, h);
+    expect(r.cells).toBe(1);
+  });
+});
+
+describe('번호가 들어가는 칸', () => {
+  it('긴 쪽 2048 그림에서 두 자리 번호는 반지름 10픽셀쯤부터 들어간다', () => {
+    expect(numberFits(11, 2, 2048, 1600)).toBe(true);
+    expect(numberFits(8, 2, 2048, 1600)).toBe(false);
+    // 한 자리 번호는 더 좁은 칸에도 들어간다
+    expect(numberFits(8, 1, 2048, 1600)).toBe(true);
+  });
+});
+
+describe('물감 묶기', () => {
+  it('비슷한 색은 묶고, 넓게 쓰인 색이 앞 번호가 된다', () => {
+    const { palette, groupOf } = groupPaints([[250, 250, 250], [255, 255, 255], [90, 110, 180]], [10, 500, 900], 20);
+    expect(palette).toEqual([[90, 110, 180], [255, 255, 255]]);
+    expect(groupOf).toEqual([1, 1, 0]);
+  });
+});
