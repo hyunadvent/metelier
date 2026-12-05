@@ -322,9 +322,11 @@ export function paintingFromPair(
     minClearance: options.minClearance ?? 0,
     clearanceOf: (id) => firstRegions[id - 1]?.clearance ?? Infinity,
     keep: isGlint,
-    colorOf: (id) => (core?.empty[id - 1] ? undefined : firstColors[id - 1]),
+    colorOf: (id) => firstColors[id - 1],
     maxColorDistance: options.keepDistinctSmall,
-    mergeAlways: isStroke,
+    // 굵은 선 칸과 색이 없는 칸(선의 흐린 가장자리뿐)은 먼저 이웃에 넣는다. 다른 칸이 이런 칸으로 들어가는 일은 없다:
+    // 색 없는 칸을 아무 색과도 맞는 칸으로 두면, 색이 다른 작은 칸들이 그 칸을 다리 삼아 엉뚱한 칸에 합쳐진다
+    mergeAlways: (id) => isStroke(id) || !!core?.empty[id - 1],
   });
 
   const regions = describeLabelRegions(seg, width, height, darkness, options.threshold);

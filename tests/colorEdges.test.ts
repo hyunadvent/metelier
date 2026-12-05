@@ -32,4 +32,29 @@ describe('색칠본의 색 경계를 선으로 더하기', () => {
     for (let i = 0; i < 40 * 20; i++) if (colored[i * 4] === 60) colored.set([235, 240, 246, 255], i * 4);
     expect(addColorEdges(darkness, colored, 40, 20, options).added).toBe(0);
   });
+
+  /** 흰 바탕. 선화에는 x=30 에 세로선, 색칠본에는 그 선 오른쪽에 붙은 어두운 갈색 띠 (폭 band) */
+  function stroke(band: number) {
+    const w = 80;
+    const h = 60;
+    const darkness = new Uint8Array(w * h);
+    const colored = new Uint8ClampedArray(w * h * 4).fill(250);
+    for (let y = 0; y < h; y++) {
+      darkness[y * w + 30] = 255;
+      for (let x = 30; x < 30 + band; x++) colored.set([58, 40, 34, 255], (y * w + x) * 4);
+    }
+    return { w, h, darkness, colored };
+  }
+
+  it('선화의 선을 굵게 덧그린 어두운 띠에는 선을 긋지 않는다', () => {
+    const { w, h, darkness, colored } = stroke(10);
+    expect(addColorEdges(darkness, colored, w, h, { ...options, outlineReach: 16 }).added).toBe(0);
+    // 이 값을 주지 않으면 띠의 가장자리에 선이 생긴다
+    expect(addColorEdges(darkness, colored, w, h, options).added).toBeGreaterThan(0);
+  });
+
+  it('선 옆이라도 넓게 칠한 어두운 면에는 선을 긋는다', () => {
+    const { w, h, darkness, colored } = stroke(40);
+    expect(addColorEdges(darkness, colored, w, h, { ...options, outlineReach: 16 }).added).toBeGreaterThan(0);
+  });
 });

@@ -1,4 +1,4 @@
-import { clusterColors } from './segment';
+import { clusterColors, distanceTo } from './segment';
 
 /**
  * 색칠본의 색 경계를 선화에 선으로 더한다.
@@ -10,6 +10,8 @@ import { clusterColors } from './segment';
  * - 색칠본 색을 몇 가지로 묶고(clusterColors), 둘레의 흔한 색으로 다듬어(잡티 제거) 같은 색끼리 덩어리를 만든다.
  * - 두 덩어리가 모두 충분히 크고, 색이 서로 충분히 다를 때만 그 경계에 선을 긋는다 (그라데이션·잡티는 무시).
  * - 원래 선 위나 선 바로 옆은 건드리지 않는다.
+ * - 선화의 선 가까이에 있는 색칠본의 어두운 픽셀은 색으로 보지 않는다 (outlineReach). 색칠본이 선화의 선을 굵게 덧그린 것이라,
+ *   그 가장자리에 선을 그으면 선 옆에 어두운 띠 모양의 칸이 생긴다. 그 자리는 둘레의 색으로 채워 본다.
  *
  * DOM 과 무관하다.
  */
@@ -26,6 +28,8 @@ export interface ColorEdgeOptions {
   lineWidth: number;
   /** 잡티를 다듬을 때 보는 둘레의 반지름 (픽셀). 없으면 2 (5x5) */
   smoothRadius?: number;
+  /** 선화의 선에서 이 거리(픽셀) 안에 있는 색칠본의 어두운 픽셀은 굵게 그린 선으로 보고 색 경계를 찾지 않는다. 없으면 0 (쓰지 않는다) */
+  outlineReach?: number;
 }
 
 export interface ColorEdgeResult {
@@ -36,6 +40,9 @@ export interface ColorEdgeResult {
 }
 
 const LINE = 255;
+
+/** 색칠본에서 선을 그린 색인가: 어둡다. 검정뿐 아니라 짙은 갈색·남색으로 선을 그린 색칠본도 있어 색조는 보지 않는다 */
+const isInk = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b < 70;
 
 export function addColorEdges(darkness: Uint8Array, colored: Uint8ClampedArray | Uint8Array, width: number, height: number, options: ColorEdgeOptions): ColorEdgeResult {
   const n = width * height;
@@ -131,9 +138,29 @@ export function addColorEdges(darkness: Uint8Array, colored: Uint8ClampedArray |
   const queue = new Int32Array(n);
   let head = 0;
   let tail = 0;
+  // 선 가까이의 검은 픽셀(굵게 덧그린 선)도 같은 방법으로 둘레의 색으로 채운다
+  // 굵게 덧그린 선: 선화의 선 가까이에 있고(reach), 폭이 좁은(반지름 reach/2 의 원이 들어가지 않는) 어두운 곳.
+  // 넓게 칠한 어두운 면은 선 옆이라도 색으로 남긴다.
+  const reach = options.outlineReach ?? 0;
+  let toLine: Float32Array | null = null;
+  let toWide: Float32Array | null = null;
+  if (reach > 0) {
+    const lineMask = new Uint8Array(n);
+    const paper = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (isLine(i)) lineMask[i] = 1;
+      if (!isInk(colored[i * 4], colored[i * 4 + 1], colored[i * 4 + 2])) paper[i] = 1;
+    }
+    toLine = distanceTo(lineMask, width, height);
+    const depth = distanceTo(paper, width, height);
+    const wide = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (depth[i] > reach / 2) wide[i] = 1;
+    toWide = distanceTo(wide, width, height);
+  }
   for (let i = 0; i < n; i++) {
     if (cls[i] === LINE) continue;
-    if (size[find(i)] < options.minPixels) small[i] = 1;
+    const thick = toLine !== null && toWide !== null && toLine[i] <= reach && toWide[i] > reach / 2 && isInk(colored[i * 4], colored[i * 4 + 1], colored[i * 4 + 2]);
+    if (thick || size[find(i)] < options.minPixels) small[i] = 1;
     else queue[tail++] = i;
   }
   while (head < tail) {

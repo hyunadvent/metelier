@@ -34,6 +34,8 @@ export interface BuildSettings {
   edgeLineWidth: number;
   /** 1단계: 색칠본의 잡티를 다듬을 때 보는 둘레의 반지름 (길이, 픽셀) */
   edgeSmoothRadius: number;
+  /** 1단계: 선화의 선에서 이 거리 안의 색칠본 검은 픽셀은 굵게 덧그린 선으로 보고 색 경계를 찾지 않는다 (길이, 픽셀) */
+  edgeOutlineReach: number;
   /** 2단계: 이보다 작은 덩어리는 칸이 되지 않는다 (넓이) */
   minArea: number;
   /** 2단계: 이보다 작은 칸은 (색이 비슷한) 이웃에 합친다 (넓이) */
@@ -65,6 +67,7 @@ export const DEFAULT_BUILD: BuildSettings = {
   edgeMinPixels: 80,
   edgeLineWidth: 3,
   edgeSmoothRadius: 2,
+  edgeOutlineReach: 16,
   minArea: 40,
   minPaintable: 100,
   minClearance: 8,
@@ -89,6 +92,7 @@ export function scaledSettings(settings: BuildSettings, width: number, height: n
     edgeMinPixels: area(settings.edgeMinPixels),
     edgeLineWidth: length(settings.edgeLineWidth),
     edgeSmoothRadius: length(settings.edgeSmoothRadius),
+    edgeOutlineReach: settings.edgeOutlineReach * k,
     minArea: area(settings.minArea),
     minPaintable: area(settings.minPaintable),
     minClearance: settings.minClearance * k,
@@ -139,6 +143,7 @@ export function buildFromPair(
     minDistance: s.edgeMinDistance,
     lineWidth: s.edgeLineWidth,
     smoothRadius: s.edgeSmoothRadius,
+    outlineReach: s.edgeOutlineReach,
   });
   const augmented = new Uint8ClampedArray(n * 4);
   for (let i = 0; i < n; i++) {
