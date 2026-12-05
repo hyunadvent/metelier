@@ -37,6 +37,12 @@ export const UNLOCK_COST = {
   ...Object.fromEntries(OUTFIT_UNLOCK_IDS.map((id) => [id, OUTFIT_COST])),
 } as Record<UnlockId, number>;
 
+/**
+ * 시험하는 동안 중급·고급을 잠그지 않는다 (그림을 고르는 창이 이 값을 본다).
+ * 시험이 끝나면 false 로 되돌린다: 그러면 앞 난이도의 그림을 완성해야 다음 난이도가 열린다
+ */
+export const LEVELS_OPEN_FOR_TESTING = true;
+
 /** 다음 난이도를 열려면 앞 난이도의 그림을 이만큼 완성해야 한다 */
 export const LEVEL_UNLOCK_COUNT = 2;
 

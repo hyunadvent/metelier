@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { usePopupClose } from '../app/popups';
 import { builtinThumbnail, PAINTING_LEVELS, type BuiltinPainting, type PaintingLevel } from '../coloring/builtinPaintings';
-import { levelLocks, LEVEL_POINTS } from '../progress/points';
+import { levelLocks, LEVEL_POINTS, LEVELS_OPEN_FOR_TESTING } from '../progress/points';
 import { useCompleted } from '../progress/useCompleted';
 import { deleteStoredPainting, type StoredPaintingSummary } from '../storage/db';
 import './photoDialog.css';
@@ -38,7 +38,7 @@ export function PaintingPicker({ builtins, photos: allPhotos, hung, onPick, onCl
   const [asking, setAsking] = useState<string | null>(null);
   // 초급 그림을 2개 완성하면 중급이, 중급을 2개 완성하면 고급이 열린다
   const completed = useCompleted();
-  const locks = levelLocks(completed ?? []);
+  const locks = levelLocks(completed ?? []).map((l) => (LEVELS_OPEN_FOR_TESTING ? { ...l, unlocked: true } : l));
   /** 고른 탭. 처음에는 열린 난이도 가운데 가장 높은 것 */
   const [picked, setPicked] = useState<PickerTab | null>(null);
   const highest = [...locks].reverse().find((l) => l.unlocked)!.level;
