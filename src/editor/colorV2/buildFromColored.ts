@@ -382,34 +382,49 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
       inkTone = inkColor;
       // 테두리보다 어두운 픽셀은 색이 달라 보여도 테두리다 (칠한 색은 테두리보다 밝다)
       const inkLevel = 0.299 * inkColor[0] + 0.587 * inkColor[1] + 0.114 * inkColor[2];
-      const other = new Uint8Array(n).fill(LINE);
-      const notOther = new Uint8Array(n);
       const inkHue = [inkColor[0] - inkLevel, inkColor[1] - inkLevel, inkColor[2] - inkLevel];
-      for (let i = 0; i < n; i++) {
-        const r = colored[i * 4];
-        const g = colored[i * 4 + 1];
-        const b = colored[i * 4 + 2];
-        const far = Math.hypot(r - inkColor[0], g - inkColor[1], b - inkColor[2]) > s.inkColorDistance;
-        // 색조는 아주 어둡지 않은 픽셀에서만 본다: 색 위에 그은 검은 선은 가운데까지 그 색이 옅게 비쳐, 아주 어두운 곳의 색조는 믿을 수 없다
-        const hue = luma[i] > s.inkLuma / 2 && Math.hypot(r - luma[i] - inkHue[0], g - luma[i] - inkHue[1], b - luma[i] - inkHue[2]) > s.inkHueDistance;
-        if (!light[i] && luma[i] < s.inkLuma && luma[i] > inkLevel && (far || hue)) other[i] = 1;
-        else notOther[i] = 1;
-      }
-      const inside = distanceTo(notOther, width, height);
-      // 폭이 있는 곳만 (가운데에서 reach 만큼 되돌려 넓힌 곳): 테두리 가장자리의 번진 한두 줄은 그대로 테두리다
-      const reach = s.minHalfWidth * 2;
-      const core = new Uint8Array(n);
-      let anyCore = false;
-      for (let i = 0; i < n; i++) {
-        if (other[i] === 1 && inside[i] >= reach) {
-          core[i] = 1;
-          anyCore = true;
+      // 폭이 있는 곳만 칠하는 곳으로 돌린다 (가운데에서 reach 만큼 되돌려 넓힌 곳): 테두리 가장자리의 번진 줄은 그대로 테두리다
+      const painted = new Uint8Array(n);
+      const paintWide = (is: (i: number) => boolean, reach: number) => {
+        const other = new Uint8Array(n);
+        const notOther = new Uint8Array(n);
+        for (let i = 0; i < n; i++) {
+          if (!light[i] && luma[i] < s.inkLuma && is(i)) other[i] = 1;
+          else notOther[i] = 1;
         }
-      }
-      if (anyCore) {
+        const inside = distanceTo(notOther, width, height);
+        const core = new Uint8Array(n);
+        let anyCore = false;
+        for (let i = 0; i < n; i++) {
+          if (other[i] && inside[i] >= reach) {
+            core[i] = 1;
+            anyCore = true;
+          }
+        }
+        if (!anyCore) return;
         const toCore = distanceTo(core, width, height);
-        for (let i = 0; i < n; i++) if (other[i] === 1 && toCore[i] <= reach) light[i] = 1;
-      }
+        for (let i = 0; i < n; i++) if (other[i] && toCore[i] <= reach) painted[i] = 1;
+      };
+      // 색조가 다르다: 이 그림의 테두리 색조와도, 무채색(검정)과도 멀다.
+      // 가는 선에서 잰 테두리 색은 바탕색이 비쳐 색조를 띠기도 한다 (분홍 꽃잎 위의 선은 붉다): 그래도 무채색 검정은 언제나 테두리다
+      const hueFar = (i: number) => {
+        const r = colored[i * 4] - luma[i];
+        const g = colored[i * 4 + 1] - luma[i];
+        const b = colored[i * 4 + 2] - luma[i];
+        return Math.hypot(r, g, b) > s.inkHueDistance && Math.hypot(r - inkHue[0], g - inkHue[1], b - inkHue[2]) > s.inkHueDistance;
+      };
+      // 테두리보다 밝고 색이 뚜렷이 다른 곳. 색조는 아주 어둡지 않은 픽셀에서만 본다:
+      // 색 위에 그은 검은 선은 가장자리에 그 색이 비쳐, 아주 어두운 좁은 띠의 색조는 믿을 수 없다
+      paintWide((i) => {
+        if (luma[i] <= inkLevel) return false;
+        const far = Math.hypot(colored[i * 4] - inkColor[0], colored[i * 4 + 1] - inkColor[1], colored[i * 4 + 2] - inkColor[2]) > s.inkColorDistance;
+        return far || (luma[i] > s.inkLuma / 2 && hueFar(i));
+      }, s.minHalfWidth * 2);
+      // 아주 어두워도 (테두리보다 어두워도) 색조가 다른 곳이 넓게 이어져 있으면 그 색으로 칠한 면이다 (검정에 가까운 짙은 남색).
+      // 선 가장자리에 비친 색은 번진 폭(fringeWidth)을 넘지 않으므로, 그 두 배의 반지름이 들어가는 덩어리만 본다.
+      // 픽셀마다 밝기로 가르면 한 면 안에서 잡음을 따라 선과 칸이 갈려 점이 찍힌다
+      paintWide(hueFar, s.fringeWidth * 2);
+      for (let i = 0; i < n; i++) if (painted[i]) light[i] = 1;
     }
   }
   const depth = distanceTo(light, width, height);
