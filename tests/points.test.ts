@@ -8,7 +8,7 @@ describe('색칠 포인트', () => {
     expect(LEVEL_POINTS).toEqual({ easy: 10, normal: 20, hard: 40 });
     expect(pointsFor('sunny-kitten')).toBe(10);
     expect(pointsFor('garden-kitten')).toBe(20);
-    expect(pointsFor('twin-houses')).toBe(40);
+    expect(pointsFor('cypress-wheat')).toBe(40);
     expect(pointsFor('photo-abc')).toBe(0);
     // 파일까지 지운 그림은 포인트도 없다 (그 기록은 들어올 때 치워진다)
     expect(pointsFor('duck-pond')).toBe(0);
@@ -49,8 +49,8 @@ describe('포인트를 받은 횟수', () => {
     expect(addEarned(once, 'sunny-kitten').earned).toEqual({ 'sunny-kitten': 2 });
     expect(addEarned(once, 'cloud-mountain').earned).toEqual({ 'sunny-kitten': 1, 'cloud-mountain': 1 });
     // 횟수를 적기 전에 완성해 작품집에 있던 그림을 다시 완성하면 두 번째로 센다 (한 번은 이미 받았다)
-    expect(addEarned(normalizeDecor(null), 'twin-houses', 1).earned).toEqual({ 'twin-houses': 2 });
-    expect(summarizePoints(earnedTimes(addEarned(normalizeDecor(null), 'twin-houses', 1).earned, ['twin-houses'])).earned).toBe(80);
+    expect(addEarned(normalizeDecor(null), 'cypress-wheat', 1).earned).toEqual({ 'cypress-wheat': 2 });
+    expect(summarizePoints(earnedTimes(addEarned(normalizeDecor(null), 'cypress-wheat', 1).earned, ['cypress-wheat'])).earned).toBe(80);
   });
 
   it('끝없이 늘지 않는다', () => {
