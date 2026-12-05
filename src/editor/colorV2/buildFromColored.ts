@@ -44,7 +44,12 @@ export interface ColorBuildSettings {
   minArea: number;
   /** 폭(반지름)이 이보다 좁은 색 덩어리는 두 색 사이의 번진 띠로 보고 둘레에 흡수시킨다 (길이) */
   minHalfWidth: number;
-  /** 맞닿은 두 덩어리의 색이 이 거리(RGB) 안이면 한 칸으로 본다 (같은 색의 얼룩·그라데이션) */
+  /**
+   * 선 없이 맞닿은 두 칸의 색이 눈으로 보는 색 차이(CIEDE2000)로 이 값 안이면 한 칸으로 본다.
+   * RGB 거리로는 가를 수 없다: 노랑은 파랑 값이 50 넘게 달라도 눈에는 거의 같고, 살색은 40 만 달라도 그림자로 보인다
+   */
+  sameDeltaE: number;
+  /** 테두리 색의 좁은 덩어리가 이웃 덩어리의 가장자리인지 볼 때 쓰는 색 거리(RGB)의 아래쪽 값 (위쪽은 smallDistance) */
   joinDistance: number;
   /** 이 거리(RGB) 안의 색은 한 물감(같은 번호)으로 묶는다 */
   paintDistance: number;
@@ -79,6 +84,7 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   smoothRadius: 1,
   minArea: 60,
   minHalfWidth: 1.5,
+  sameDeltaE: 10,
   joinDistance: 16,
   paintDistance: 16,
   smallDistance: 32,
@@ -88,6 +94,62 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   labelScreen: 360,
   labelPx: 13,
 };
+
+/** RGB 를 CIELAB 로 (D65) */
+export function toLab(rgb: readonly number[]): [number, number, number] {
+  const lin = (v: number) => {
+    const c = v / 255;
+    return c > 0.04045 ? ((c + 0.055) / 1.055) ** 2.4 : c / 12.92;
+  };
+  const r = lin(rgb[0]);
+  const g = lin(rgb[1]);
+  const b = lin(rgb[2]);
+  const f = (v: number) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116);
+  const x = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047);
+  const y = f(r * 0.2126 + g * 0.7152 + b * 0.0722);
+  const z = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+/** 눈으로 보는 색 차이 (CIEDE2000). 1 은 겨우 알아보는 차이, 10 은 나란히 두면 다른 색으로 보이기 시작하는 차이 */
+export function deltaE(labA: readonly number[], labB: readonly number[]): number {
+  const [l1, a1, b1] = labA;
+  const [l2, a2, b2] = labB;
+  const rad = Math.PI / 180;
+  const cm = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2;
+  const g = 0.5 * (1 - Math.sqrt(cm ** 7 / (cm ** 7 + 25 ** 7)));
+  const a1p = (1 + g) * a1;
+  const a2p = (1 + g) * a2;
+  const c1 = Math.hypot(a1p, b1);
+  const c2 = Math.hypot(a2p, b2);
+  const hue = (a: number, b: number) => {
+    if (a === 0 && b === 0) return 0;
+    const v = Math.atan2(b, a) / rad;
+    return v < 0 ? v + 360 : v;
+  };
+  const h1 = hue(a1p, b1);
+  const h2 = hue(a2p, b2);
+  const dl = l2 - l1;
+  const dc = c2 - c1;
+  let dh = 0;
+  if (c1 * c2 !== 0) {
+    dh = h2 - h1;
+    if (dh > 180) dh -= 360;
+    else if (dh < -180) dh += 360;
+  }
+  const dH = 2 * Math.sqrt(c1 * c2) * Math.sin((dh * rad) / 2);
+  const lm = (l1 + l2) / 2;
+  const cpm = (c1 + c2) / 2;
+  let hm = h1 + h2;
+  if (c1 * c2 !== 0) hm = Math.abs(h1 - h2) <= 180 ? hm / 2 : (hm + (hm < 360 ? 360 : -360)) / 2;
+  const tt = 1 - 0.17 * Math.cos((hm - 30) * rad) + 0.24 * Math.cos(2 * hm * rad) + 0.32 * Math.cos((3 * hm + 6) * rad) - 0.2 * Math.cos((4 * hm - 63) * rad);
+  const rc = 2 * Math.sqrt(cpm ** 7 / (cpm ** 7 + 25 ** 7));
+  const sl = 1 + (0.015 * (lm - 50) ** 2) / Math.sqrt(20 + (lm - 50) ** 2);
+  const sc = 1 + 0.045 * cpm;
+  const sh = 1 + 0.015 * cpm * tt;
+  const rt = -Math.sin(2 * 30 * Math.exp(-(((hm - 275) / 25) ** 2)) * rad) * rc;
+  return Math.sqrt((dl / sl) ** 2 + (dc / sc) ** 2 + (dH / sh) ** 2 + rt * (dc / sc) * (dH / sh));
+}
 
 /** 선을 그리는 색: 색칠본의 테두리가 검정이 아니어도 검정으로 그린다 */
 export const INK_COLOR = [0, 0, 0] as const;
@@ -539,7 +601,7 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   // 그보다 크면 좁아도 그대로 칸이 된다 (규칙 4: 작아도 제 색을 가진 칸)
   for (let i = 0; i < n; i++) if (owner[i] === 0) owner[i] = size[first.comp[i]] < s.minArea ? -1 : first.comp[i];
 
-  // 4. 맞닿은 덩어리의 색이 비슷하면 한 칸으로 합친다 (가까운 쌍부터, 합친 뒤의 평균 색으로 다시 본다)
+  // 4. 맞닿은 덩어리의 색이 눈으로 거의 같으면 한 칸으로 합친다 (가까운 쌍부터, 합친 뒤의 평균 색으로 다시 본다)
   // 덩어리의 색은 테두리에서 떨어진 픽셀로 잰다 (그런 픽셀이 있는 덩어리만): 테두리 둘레에는 테두리 색이 옅게 번져 있어,
   // 다 넣어 재면 테두리를 낀 덩어리가 실제보다 어둡게 나와 같은 색의 이웃과 합쳐지지 않는다
   const sums = new Float64Array((first.count + 1) * 4);
@@ -566,13 +628,16 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     }
   }
   const union = new Union(M);
-  const far = (a: number, b: number) =>
-    Math.hypot(sums[a * 4] / sums[a * 4 + 3] - sums[b * 4] / sums[b * 4 + 3], sums[a * 4 + 1] / sums[a * 4 + 3] - sums[b * 4 + 1] / sums[b * 4 + 3], sums[a * 4 + 2] / sums[a * 4 + 3] - sums[b * 4 + 2] / sums[b * 4 + 3]);
-  const order = [...pairs].map((p) => [Math.floor(p / M), p % M]).sort((p, q) => far(p[0], p[1]) - far(q[0], q[1]));
+  const meanLab = (c: number) => toLab([sums[c * 4] / sums[c * 4 + 3], sums[c * 4 + 1] / sums[c * 4 + 3], sums[c * 4 + 2] / sums[c * 4 + 3]]);
+  const far = (a: number, b: number) => deltaE(meanLab(a), meanLab(b));
+  const order = [...pairs]
+    .map((p) => [Math.floor(p / M), p % M])
+    .map(([a, b]) => [a, b, far(a, b)])
+    .sort((p, q) => p[2] - q[2]);
   for (const [a, b] of order) {
     const ra = union.find(a);
     const rb = union.find(b);
-    if (ra === rb || far(ra, rb) > s.joinDistance) continue;
+    if (ra === rb || far(ra, rb) > s.sameDeltaE) continue;
     union.parent[ra] = rb;
     for (let c = 0; c < 4; c++) sums[rb * 4 + c] += sums[ra * 4 + c];
   }
@@ -731,6 +796,9 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   const before = describeRegions(toSeg(), width, height, lineDarkness, LINE_THRESHOLD);
   const fits = (c: number, clearance: number) => numberFits(clearance, String(numberOf[c]).length, width, height, settings);
   const contact = new Map<number, Map<number, number>>();
+  // 선 없이 바로 맞닿은 길이: 그런 이웃이 있으면 선 건너편의 이웃보다 먼저 고른다.
+  // (동그라미 안쪽 가장자리의 조각이 테두리 건너 바깥 칸에 합쳐지면, 동그라미 안에 바깥 칸의 조각이 남는다)
+  const direct = new Map<number, Map<number, number>>();
   // 같은 색: 같은 물감이거나, 물감 색이 smallDistance 안으로 가깝다.
   // 번호도 안 들어가는 작은 칸은 가장자리 색이 섞여 제 색이 조금 틀어져 있기 쉬워, 물감을 묶을 때보다 넉넉히 본다
   // 테두리를 따라 붙은 띠는 테두리 색이 번져 제 색이 더 많이 틀어져 있다 (압축된 그림의 테두리 둘레 얼룩): 더 넉넉히 본다
@@ -748,16 +816,26 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     if (!m) contact.set(a, (m = new Map()));
     m.set(b, (m.get(b) ?? 0) + 1);
   };
+  const addDirect = (a: number, b: number) => {
+    if (!a || !b || a === b || !sameColor(a, b)) return;
+    let m = direct.get(a);
+    if (!m) direct.set(a, (m = new Map()));
+    m.set(b, (m.get(b) ?? 0) + 1);
+  };
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
       if (x + 1 < width) {
         addContact(full[i], full[i + 1]);
         addContact(full[i + 1], full[i]);
+        addDirect(own[i], own[i + 1]);
+        addDirect(own[i + 1], own[i]);
       }
       if (y + 1 < height) {
         addContact(full[i], full[i + width]);
         addContact(full[i + width], full[i]);
+        addDirect(own[i], own[i + width]);
+        addDirect(own[i + width], own[i]);
       }
     }
   }
@@ -767,7 +845,7 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     if (fits(r.id, r.clearance)) continue;
     let best = 0;
     let bestLength = 0;
-    for (const [other, length] of contact.get(r.id) ?? []) {
+    for (const [other, length] of direct.get(r.id) ?? contact.get(r.id) ?? []) {
       if (smallUnion.find(other) === smallUnion.find(r.id)) continue;
       if (length > bestLength) {
         best = other;
@@ -789,6 +867,41 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   }
   for (let c = 1; c <= count; c++) numberOf[c] = numberOf[biggest[smallUnion.find(c)]];
   relabel();
+
+  // 선 없이 맞닿은 두 칸의 물감 색이 눈으로 거의 같으면 한 칸이다: 그 사이에 선을 긋지 않고, 넓은 쪽의 물감으로 칠한다.
+  // (테두리 옆에 번진 옅은 띠, 압축으로 생긴 얼룩이 따로 칸이 되어 그림에 없던 선이 생기는 것을 막는다)
+  {
+    const paintLab = paints.palette.map((p) => toLab(p));
+    const area = new Int32Array(count + 1);
+    for (let i = 0; i < n; i++) if (own[i]) area[own[i]]++;
+    const same = new Union(count + 1);
+    const near = (a: number, b: number) => {
+      if (!a || !b || a === b) return;
+      const ra = same.find(a);
+      const rb = same.find(b);
+      if (ra === rb) return;
+      if (numberOf[a] !== numberOf[b] && deltaE(paintLab[numberOf[a] - 1], paintLab[numberOf[b] - 1]) > s.sameDeltaE) return;
+      same.parent[ra] = rb;
+    };
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        if (x + 1 < width) near(own[i], own[i + 1]);
+        if (y + 1 < height) near(own[i], own[i + width]);
+      }
+    }
+    const widest = new Int32Array(count + 1);
+    for (let c = 1; c <= count; c++) {
+      const root = same.find(c);
+      if (!widest[root] || area[c] > area[widest[root]]) widest[root] = c;
+    }
+    const paintOf = Int32Array.from(numberOf);
+    for (let c = 1; c <= count; c++) {
+      cellUnion.parent[c] = same.find(c);
+      numberOf[c] = paintOf[widest[same.find(c)]];
+    }
+    relabel();
+  }
 
   // 8. 선 그림: 색칠본의 테두리 + 선 없이 맞닿은 다른 칸 사이의 얇은 선
   const finalColors = colorsOf(own, count).colors;

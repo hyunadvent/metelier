@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFromColored, DEFAULT_COLOR_BUILD, groupPaints, numberFits } from '../../src/editor/colorV2/buildFromColored';
+import { buildFromColored, DEFAULT_COLOR_BUILD, deltaE, groupPaints, numberFits, toLab } from '../../src/editor/colorV2/buildFromColored';
 
 type Rgb = [number, number, number];
 const GREEN: Rgb = [70, 160, 80];
@@ -151,6 +151,32 @@ describe('색칠본 한 장으로 그림 만들기', () => {
     const h = 120;
     const r = build(image(w, h, (x) => (x < 100 ? GREEN : [76, 165, 84])), w, h);
     expect(r.cells).toBe(1);
+  });
+});
+
+describe('눈으로 보는 색 차이', () => {
+  it('노랑은 파랑 값이 많이 달라도 거의 같은 색이고, 살색과 볼터치는 다른 색이다', () => {
+    expect(deltaE(toLab([251, 236, 86]), toLab([248, 237, 138]))).toBeLessThan(7);
+    expect(deltaE(toLab([255, 228, 203]), toLab([255, 171, 167]))).toBeGreaterThan(15);
+    expect(deltaE(toLab([10, 20, 30]), toLab([10, 20, 30]))).toBe(0);
+  });
+
+  it('선 없이 맞닿은 거의 같은 색은 한 칸이고 그 사이에 선을 긋지 않는다 (넓은 쪽의 색으로)', () => {
+    const w = 300;
+    const h = 200;
+    // 해의 노랑과 그 가장자리의 옅은 노랑
+    const r = build(image(w, h, (x) => (x < 220 ? [251, 236, 86] : [248, 237, 138])), w, h);
+    expect(r.cells).toBe(1);
+    expect(r.painting.palette[0].color).toBe('#FBEC56');
+    expect(Math.max(...r.painting.darkness)).toBe(0);
+  });
+
+  it('선 없이 맞닿아도 눈에 다른 색이면 칸을 나누고 선을 긋는다', () => {
+    const w = 300;
+    const h = 200;
+    const r = build(image(w, h, (x) => (x < 150 ? [255, 228, 203] : [255, 171, 167])), w, h);
+    expect(r.cells).toBe(2);
+    expect(r.painting.darkness[100 * w + 149]).toBeGreaterThanOrEqual(200);
   });
 });
 
