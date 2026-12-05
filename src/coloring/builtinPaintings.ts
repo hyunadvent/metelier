@@ -35,7 +35,7 @@ const painting = (id: string, title: string, cells: number): BuiltinPainting => 
 export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('sunny-kitten', '햇살 아래 아기 고양이', 28),
   painting('garden-kitten', '꽃밭의 리본 고양이', 117),
-  painting('snow-cutie', '눈밭의 귀염둥이', 98),
+  painting('snow-cutie', '눈밭의 귀염둥이', 90),
   painting('cloud-mountain', '구름 위의 산', 29),
   painting('goldfish-bowl', '뛰어오르는 금붕어', 126),
   painting('ocean-ichthyosaur', '바닷속 어룡', 126),

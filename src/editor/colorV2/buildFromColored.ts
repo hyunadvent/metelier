@@ -18,7 +18,10 @@ export interface ColorBuildSettings {
   inkLuma: number;
   /** 어두운 곳의 폭(반지름)이 이보다 넓으면 선이 아니라 칠하는 면으로 본다 (길이) */
   inkHalfWidth: number;
-  /** 어두운 곳의 폭이 이 그림의 보통 테두리 굵기의 이 배수보다 넓어야 면으로 본다 (테두리가 굵은 그림에서 테두리가 칸이 되지 않게) */
+  /**
+   * 어두운 곳의 폭이 이 그림의 가장 굵은 테두리의 이 배수보다 넓어야 면으로 본다.
+   * 테두리 두세 줄이 만나는 곳은 테두리보다 1.2~1.4배 넓다: 그런 곳이 칸이 되지 않게 그보다 크게 잡는다
+   */
   inkWideRatio: number;
   /** 어두운 면의 가장자리에서 이 거리 안에 남은 어두운 조각은 선이 아니라 그 면에 넣는다 (길이) */
   faceRim: number;
@@ -55,7 +58,7 @@ export const REFERENCE_SIZE = 2048;
 export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   inkLuma: 64,
   inkHalfWidth: 7,
-  inkWideRatio: 2.5,
+  inkWideRatio: 1.6,
   faceRim: 3,
   facePieceRatio: 3,
   borderSmooth: 3,
@@ -222,7 +225,7 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     if (luma[i] >= s.inkLuma) light[i] = 1;
   }
   const depth = distanceTo(light, width, height);
-  // 그림마다 테두리 굵기가 다르다: 이 그림의 보통 테두리 굵기를 재서, 그보다 훨씬 넓은 곳만 면으로 본다.
+  // 그림마다 테두리 굵기가 다르다: 이 그림의 테두리 굵기를 재서, 그보다 훨씬 넓은 곳만 면으로 본다.
   // 선의 가운데 줄(둘레보다 깊은 픽셀)에서 잰 깊이가 그 선의 반지름이다. 가운데 줄은 선의 길이만큼만 있으므로,
   // 검게 칠한 넓은 면이 있어도 가운데 값은 길게 이어진 테두리의 굵기를 따른다
   const depthHist = new Uint32Array(512);
@@ -236,15 +239,17 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
       ridge++;
     }
   }
-  let usual = 0;
+  // 한 그림에 가는 선과 굵은 테두리가 섞여 있다: 가장 굵은 테두리(가운데 줄의 위쪽 2% 를 뺀 가장 큰 반지름)를 기준으로 삼는다.
+  // 보통 굵기를 기준으로 하면 굵은 테두리가 서로 만나는 곳(조금 더 넓다)이 면으로 잡혀 검은 칸이 된다
+  let thickest = 0;
   for (let b = 0, seen = 0; b < 512; b++) {
     seen += depthHist[b];
-    if (seen >= ridge / 2) {
-      usual = b / 4;
+    if (seen >= ridge * 0.98) {
+      thickest = b / 4;
       break;
     }
   }
-  const faceHalfWidth = Math.max(s.inkHalfWidth, usual * s.inkWideRatio);
+  const faceHalfWidth = Math.max(s.inkHalfWidth, thickest * s.inkWideRatio);
   const wide = new Uint8Array(n);
   let anyWide = false;
   for (let i = 0; i < n; i++) {

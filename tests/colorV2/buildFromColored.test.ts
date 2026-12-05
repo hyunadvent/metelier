@@ -66,6 +66,20 @@ describe('색칠본 한 장으로 그림 만들기', () => {
     expect(r.painting.darkness[100 * w + 99]).toBeGreaterThanOrEqual(200);
   });
 
+  it('굵은 테두리가 만나는 곳은 조금 넓어도 칸이 되지 않는다', () => {
+    const w = 300;
+    const h = 300;
+    // 굵기 4 의 테두리 십자: 가로줄과 세로줄이 만나는 곳은 줄보다 넓다. 가는 선(굵기 1)도 여러 줄 섞여 있다
+    const cross = (x: number, y: number): Rgb => {
+      if ((x >= 148 && x < 152) || (y >= 148 && y < 152)) return INK;
+      if (x === 40 || x === 80 || x === 220 || x === 260 || y === 40 || y === 80 || y === 220 || y === 260) return INK;
+      return GREEN;
+    };
+    const r = build(image(w, h, cross), w, h);
+    // 검은 칸은 없다: 물감은 초록 하나
+    expect(r.paints).toBe(1);
+  });
+
   it('번호가 들어가지 않는 칸은 붙어 있는 같은 색 칸에 합친다', () => {
     const w = 240;
     const h = 120;
