@@ -39,6 +39,7 @@ import {
   type WallPictureSizeKind,
 } from './decor';
 import { WallImageCache } from './wallImages';
+import { AliveMaskCache } from './alivePicture';
 import { buildExhibition, type ExhibitionRoom } from './exhibition';
 import type { Outfit } from './outfits';
 import { exhibitPictureSize, findExhibitSpot, isExhibitExpanded, setExhibitExpanded as setExhibitSize, shrinkExhibitLayout, shrinkExhibitSpot } from './exhibitWall';
@@ -387,6 +388,8 @@ export class Atelier3DView {
   /** offset: 누른 곳에서 물건 밑동까지의 화면 위 거리 (x, z 에 화면의 가로·세로를 담는다) */
   private propDrag: { pointer: number; id: string; x: number; y: number; moved: boolean; offset: { x: number; z: number } } | null = null;
   private readonly wallImages = new WallImageCache();
+  /** 생명이 깃든 그림의 움직임 지도 (전시관에 건 그림만) */
+  private readonly aliveMasks = new AliveMaskCache();
   private readonly raycaster = new THREE.Raycaster();
   private destroyed = false;
   /** 이젤에 올린 그림의 텍스처 (바꿀 때 정리한다) */
@@ -621,12 +624,16 @@ export class Atelier3DView {
   private async rebuildWall(area: RoomArea = this.area): Promise<void> {
     const listOf = () => (area === 'exhibit' ? this.exhibitWall : this.atelierWall);
     const wall = listOf();
-    const images = await Promise.all(wall.map((p) => this.wallImages.get(p.paintingId)));
+    const [images, alive] = await Promise.all([
+      Promise.all(wall.map((p) => this.wallImages.get(p.paintingId))),
+      // 그림 속이 움직이는 것은 전시관에 건 그림뿐이다
+      Promise.all(wall.map((p) => (area === 'exhibit' ? this.aliveMasks.get(p.paintingId) : null))),
+    ]);
     if (this.destroyed || wall !== listOf()) return;
     const views: WallPictureView[] = [];
     wall.forEach((picture, i) => {
       const image = images[i];
-      if (image) views.push({ picture, image });
+      if (image) views.push({ picture, image, alive: alive[i] });
     });
     (area === 'exhibit' ? this.exhibition : this.room).setWallPictures(views);
     this.shadowDirty = true;
@@ -1408,6 +1415,7 @@ export class Atelier3DView {
   destroy(): void {
     this.destroyed = true;
     this.wallImages.dispose();
+    this.aliveMasks.dispose();
     this.easelTexture?.dispose();
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
@@ -2218,6 +2226,7 @@ export class Atelier3DView {
     if (this.activity) this.jump = { height: 0, velocity: 0 };
     this.character.update(dt, this.jump.height > 0);
     this.room.update(dt);
+    if (this.inExhibit) this.exhibition.update(dt);
     const g = this.character.group;
     if (this.activity) {
       const seat = this.room.seats[this.activity].seat;

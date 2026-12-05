@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { WallPictureView } from './room';
 import { noOutline, pictureCorners } from './room';
 import { resizeRange } from './decor';
+import { animatePicture, type AliveClock } from './alivePicture';
 import { roundedBox } from './shapes';
 import { radialTexture, woodFloorTexture } from './textures';
 import type { Box3D, Ground, WalkArea } from './movement';
@@ -44,6 +45,8 @@ export interface ExhibitionRoom extends WalkArea {
   wallPointOf(ray: THREE.Ray): { z: number; y: number } | null;
   /** 그림 위쪽 가운데의 조금 앞 (지우기 표시를 띄울 자리) */
   wallPictureAnchor(id: string): THREE.Vector3 | null;
+  /** 살아 있는 그림을 움직인다 (전시관이 보일 때 프레임마다) */
+  update(dt: number): void;
   dispose(): void;
 }
 
@@ -256,7 +259,9 @@ export function buildExhibition(): ExhibitionRoom {
     }
     items.clear();
   };
-  const buildPicture = ({ picture, image }: WallPictureView) => {
+  /** 살아 있는 그림들이 함께 쓰는 시각 */
+  const aliveClock: AliveClock = { value: 0 };
+  const buildPicture = ({ picture, image, alive }: WallPictureView, index: number) => {
     const { w, h } = exhibitPictureSize(image.aspect, picture.size, picture.scale);
     const g = new THREE.Group();
     g.userData.wallId = picture.id;
@@ -273,6 +278,8 @@ export function buildExhibition(): ExhibitionRoom {
     };
     const canvasMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: image.texture, roughness: 1 });
     trash.push(canvasMat);
+    // 생명이 깃든 그림은 그림 속이 움직인다 (같은 그림을 여럿 걸어도 박자가 어긋나게)
+    if (alive) animatePicture(canvasMat, alive, aliveClock, index);
     if (picture.frame === 'gallery-acrylic') {
       // 아크릴 액자: 흰 여백 없이 그림만, 그 앞을 덮는 투명한 판을 네 귀퉁이의 은색 나사로 벽에서 띄워 고정한다
       const sheetW = w + 0.06;
@@ -366,6 +373,9 @@ export function buildExhibition(): ExhibitionRoom {
     },
     wallPointOf(ray) {
       return exhibitWallPointOfRay(ray.origin, ray.direction);
+    },
+    update(dt) {
+      aliveClock.value += dt;
     },
     wallPictureAnchor(id) {
       const item = items.get(id);
