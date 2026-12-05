@@ -22,6 +22,8 @@ export interface ColorBuildSettings {
   inkWideRatio: number;
   /** 어두운 면의 가장자리에서 이 거리 안에 남은 어두운 조각은 선이 아니라 그 면에 넣는다 (길이) */
   faceRim: number;
+  /** 어두운 면에 붙은 테두리 조각의 넓이가 (면으로 보는 반지름 × 이 값)² 보다 작으면 선이 아니라 그 면에 넣는다 */
+  facePieceRatio: number;
   /** 칸 경계를 다듬을 때 보는 둘레의 반지름 (길이). 색 덩어리의 경계는 픽셀 잡음을 따라 울퉁불퉁하다 */
   borderSmooth: number;
   /** 색칠본 색을 처음에 몇 가지로 묶을지 (넉넉히 잡고, 비슷한 이웃은 joinDistance 로 다시 합친다) */
@@ -55,6 +57,7 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   inkHalfWidth: 7,
   inkWideRatio: 2.5,
   faceRim: 3,
+  facePieceRatio: 3,
   borderSmooth: 3,
   colors: 48,
   smoothRadius: 1,
@@ -255,6 +258,29 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   // 면은 넓은 곳에서 faceHalfWidth 만큼 되돌려 넓힌 곳이다. 면의 가장자리에 남는 얇은 조각(굴곡진 곳의 초승달 모양)까지
   // 면에 넣는다 (faceRim): 그대로 두면 면 둘레에 굵기가 들쭉날쭉한 선으로 남는다
   for (let i = 0; i < n; i++) if (!light[i] && (toWide === null || toWide[i] > faceHalfWidth + s.faceRim)) line[i] = 1;
+
+  // 면에 붙어 있는 작은 테두리 조각은 그 면의 일부다 (눈동자의 반짝이와 눈 가장자리 사이처럼 검은 곳이 가늘게 이어진 자리).
+  // 선으로 두면 그 면을 칠해도 그 자리만 선 색으로 남아 덜 칠한 것처럼 보인다. 길게 이어진 테두리는 조각이 크므로 선으로 남는다
+  if (anyWide) {
+    const lineLabel = new Uint8Array(n).fill(LINE);
+    for (let i = 0; i < n; i++) if (line[i]) lineLabel[i] = 1;
+    const pieces = components(lineLabel, width, height);
+    const pieceSize = new Int32Array(pieces.count + 1);
+    const onFace = new Uint8Array(pieces.count + 1);
+    const isFace = (j: number) => !light[j] && !line[j];
+    for (let i = 0; i < n; i++) {
+      const c = pieces.comp[i];
+      if (!c) continue;
+      pieceSize[c]++;
+      const x = i % width;
+      if ((x > 0 && isFace(i - 1)) || (x + 1 < width && isFace(i + 1)) || (i >= width && isFace(i - width)) || (i + width < n && isFace(i + width))) onFace[c] = 1;
+    }
+    const limit = (faceHalfWidth * s.facePieceRatio) ** 2;
+    for (let i = 0; i < n; i++) {
+      const c = pieces.comp[i];
+      if (c && onFace[c] && pieceSize[c] < limit) line[i] = 0;
+    }
+  }
 
   // 2. 색을 넉넉한 가짓수로 묶고, 둘레의 흔한 색으로 다듬는다
   const sample: number[][] = [];
