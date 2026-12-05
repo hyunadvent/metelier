@@ -18,7 +18,7 @@ export const COLOR_RECIPES: ColorRecipe[] = [
   { id: 'garden-kitten', colored: 'docs/samples/garden-kitten-colored.webp' },
   { id: 'snow-cutie', colored: 'docs/samples/snow-cutie-colored-v2.jpg' },
   { id: 'goldfish-bowl', colored: 'docs/samples/goldfish-bowl-colored-v2.webp' },
-  { id: 'ocean-ichthyosaur', colored: 'docs/samples/ocean-ichthyosaur-colored.webp' },
+  { id: 'ocean-ichthyosaur', colored: 'docs/samples/ocean-ichthyosaur-colored-v2.webp' },
   { id: 'winter-cabin', colored: 'docs/samples/winter-cabin-colored.webp' },
   { id: 'rose-bouquet', colored: 'docs/samples/rose-bouquet-colored.webp' },
   { id: 'hollyhock-garden', colored: 'docs/samples/hollyhock-garden-colored.webp' },
