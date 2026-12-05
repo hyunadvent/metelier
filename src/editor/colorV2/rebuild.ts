@@ -18,6 +18,7 @@ export interface ColorReport {
   paints: number;
   /** 번호가 들어가지 않지만 합칠 같은 색 이웃이 없어 남은 칸 수 */
   smallCells: number;
+  addedLineWidth: number;
   /** 색칠본과 색이 다른 픽셀 비율 (%) */
   mismatch: number;
   seconds: number;
@@ -49,7 +50,7 @@ export async function buildV2(ids?: string[], options: { save?: boolean; saveAs?
       const title = BUILTIN_PAINTINGS.find((p) => p.id === recipe.id)?.title ?? recipe.id;
       await savePackage(target, buildPackage({ id: target, title, ...result.painting }));
     }
-    reports.push({ id: recipe.id, width, height, cells: result.cells, paints: result.paints, smallCells: result.smallCells, mismatch: result.mismatch, seconds, saved: target });
+    reports.push({ id: recipe.id, width, height, cells: result.cells, paints: result.paints, smallCells: result.smallCells, addedLineWidth: result.addedLineWidth, mismatch: result.mismatch, seconds, saved: target });
   }
   return reports;
 }

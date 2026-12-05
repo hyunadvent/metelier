@@ -56,6 +56,22 @@ describe('색칠본 한 장으로 그림 만들기', () => {
     expect(r.painting.darkness[60 * w + 100]).toBeGreaterThanOrEqual(110);
   });
 
+  it('색 경계에 새로 긋는 선은 그 그림의 가장 가는 테두리 굵기로 긋는다', () => {
+    const w = 300;
+    const h = 200;
+    // 굵은 테두리(9) 와 가는 테두리(5) 가 있고, 그 사이에 선 없이 맞닿은 두 색이 있다
+    const picture = (x: number): number[] => (x >= 40 && x < 49 ? INK : x >= 250 && x < 255 ? INK : x < 150 ? GREEN : PINK);
+    const r = build(image(w, h, picture), w, h);
+    expect(r.addedLineWidth).toBe(5);
+    const dark = (x: number) => r.painting.darkness[100 * w + x] >= 110;
+    let run = 0;
+    for (let x = 140; x < 160; x++) if (dark(x)) run++;
+    expect(run).toBeGreaterThanOrEqual(4);
+    expect(run).toBeLessThanOrEqual(6);
+    // 테두리가 없는 그림은 얇은 선 그대로
+    expect(build(image(w, h, (x) => (x < 150 ? GREEN : PINK)), w, h).addedLineWidth).toBe(1);
+  });
+
   it('넓게 칠한 어두운 면은 선이 아니라 칠하는 칸이다', () => {
     const w = 200;
     const h = 120;

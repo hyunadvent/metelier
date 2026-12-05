@@ -54,7 +54,7 @@ export interface ColorBuildSettings {
   smallDistance: number;
   /** 번호가 들어가지 않는 칸이 테두리를 따라 붙은 띠(테두리에서 fringeWidth 의 두 배 안)이면 이 거리(RGB) 안의 이웃까지 같은 색으로 본다 */
   rimDistance: number;
-  /** 색 경계에 긋는 얇은 선의 굵기 (길이) */
+  /** 색 경계에 긋는 선의 가장 가는 굵기 (길이). 그림에 테두리가 있으면 그 가운데 가장 가는 테두리의 굵기로 긋는다 */
   lineWidth: number;
   /** 번호가 들어가는지 볼 때의 확대 배율 (5 = 500%) */
   labelZoom: number;
@@ -130,6 +130,8 @@ export interface ColorBuildResult {
   paints: number;
   /** 번호가 들어가지 않는데 붙어 있는 같은 색 칸이 없어 그대로 남은 칸 수 */
   smallCells: number;
+  /** 색 경계에 새로 그은 선의 굵기 (픽셀) */
+  addedLineWidth: number;
   /** 색칠본과 색이 다른 픽셀 비율 (%). 선은 세지 않는다 */
   mismatch: number;
 }
@@ -314,6 +316,17 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
       break;
     }
   }
+  // 가장 가는 테두리: 가운데 줄의 아래쪽 5% 를 뺀 가장 작은 반지름 (선의 끝과 잡티는 더 가늘게 재어지므로 뺀다).
+  // 색 경계에 새로 긋는 선은 이 굵기로 그린다: 그림에 원래 있던 선과 어울린다
+  let thinnest = 0;
+  for (let b = 0, seen = 0; b < 512 && ridge > 0; b++) {
+    seen += depthHist[b];
+    if (seen > ridge * 0.05) {
+      thinnest = b / 4;
+      break;
+    }
+  }
+  const addedWidth = Math.max(s.lineWidth, Math.round(thinnest * 2 - 1));
   const faceHalfWidth = Math.max(s.inkHalfWidth, thickest * s.inkWideRatio);
   const wide = new Uint8Array(n);
   let anyWide = false;
@@ -763,7 +776,7 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   }
   if (anyBoundary) {
     const toBoundary = distanceTo(boundary, width, height);
-    const half = (s.lineWidth - 1) / 2;
+    const half = (addedWidth - 1) / 2;
     for (let i = 0; i < n; i++) {
       if (!own[i]) continue;
       const d = toBoundary[i];
@@ -804,13 +817,14 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     cells: count,
     paints: palette.length,
     smallCells,
+    addedLineWidth: addedWidth,
     mismatch: total === 0 ? 0 : Math.round((bad * 10000) / total) / 100,
   };
 }
 
 function emptyResult(width: number, height: number): ColorBuildResult {
   const n = width * height;
-  return { painting: { width, height, darkness: new Uint8Array(n), seg: { ids: new Uint16Array(n), count: 0 }, regions: [], assignment: [], palette: [] }, cells: 0, paints: 0, smallCells: 0, mismatch: 0 };
+  return { painting: { width, height, darkness: new Uint8Array(n), seg: { ids: new Uint16Array(n), count: 0 }, regions: [], assignment: [], palette: [] }, cells: 0, paints: 0, smallCells: 0, addedLineWidth: 0, mismatch: 0 };
 }
 
 /** 비슷한 색을 한 물감으로 묶는다. 물감 색은 그 물감을 쓰는 칸들의 평균 색이고, 넓게 쓰인 물감이 앞 번호다. */
