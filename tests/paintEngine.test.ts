@@ -118,7 +118,7 @@ describe('PaintEngine', () => {
     expect(engine.fillableCount).toBe(2);
   });
 
-  it('90% 칠해도 빈 곳이 남아 있으면 칠한 칸이 아니다 (95% 부터 남은 곳을 채운다)', () => {
+  it('90% 칠해도 빈 곳이 남아 있으면 칠한 칸이 아니다 (98% 부터 남은 곳을 채운다)', () => {
     const engine = makeEngine();
     // 칸 1 (19 x 20) 의 맨 아래 두 줄만 남기고 모두 칠한다: 90%
     const saved = new Uint8ClampedArray(W * H * 4);
@@ -299,7 +299,7 @@ describe('거의 다 칠하면 나머지를 채운다', () => {
     engine.endStroke();
   };
 
-  it('칸을 95% 넘게 칠하면 남은 곳을 가까이 칠한 색으로 채운다', () => {
+  it('칸을 98% 넘게 칠하면 남은 곳을 가까이 칠한 색으로 채운다', () => {
     const engine = bigEngine();
     prepaint(engine, 1); // 맨 왼쪽 한 줄(약 0.5%)만 빈다
     expect(engine.isFilled(1)).toBe(false);
@@ -308,7 +308,7 @@ describe('거의 다 칠하면 나머지를 채운다', () => {
     expect(at(engine, 0, 30)).toEqual([...BLUE, 255]);
   });
 
-  it('붓을 떼기 전에도, 칠하는 중에 95% 를 넘으면 바로 채운다', () => {
+  it('붓을 떼기 전에도, 칠하는 중에 98% 를 넘으면 바로 채운다', () => {
     const engine = bigEngine();
     prepaint(engine, 1);
     engine.setBrush({ kind: 'paint', color: BLUE });
@@ -324,9 +324,9 @@ describe('거의 다 칠하면 나머지를 채운다', () => {
     expect(engine.isFilled(1)).toBe(false);
   });
 
-  it('95% 에 못 미치면 채우지 않는다', () => {
+  it('98% 에 못 미치면 채우지 않는다', () => {
     const engine = bigEngine();
-    prepaint(engine, 14); // 약 7% 가 빈다
+    prepaint(engine, 7); // 약 3.5% 가 빈다 (예전 기준 95% 로는 채워지던 정도)
     touch(engine, BLUE, 100, 50);
     expect(engine.isFilled(1)).toBe(false);
     expect(at(engine, 0, 30)[3]).toBe(0);
@@ -351,7 +351,7 @@ describe('거의 다 칠하면 나머지를 채운다', () => {
   });
 });
 
-describe('95% 넘게 칠한 칸 마무리', () => {
+describe('98% 넘게 칠한 칸 마무리', () => {
   it('반투명한 붓 가장자리와 선 밑 픽셀까지 빈틈없이 채운다', () => {
     // 20x20 한 칸. 위쪽 두 줄은 선 밑(숨긴 픽셀)
     const w = 20;
