@@ -60,7 +60,7 @@ describe('색칠본 한 장으로 그림 만들기', () => {
     const w = 300;
     const h = 200;
     // 굵은 테두리(9) 와 가는 테두리(5) 가 있고, 그 사이에 선 없이 맞닿은 두 색이 있다
-    const picture = (x: number): number[] => (x >= 40 && x < 49 ? INK : x >= 250 && x < 255 ? INK : x < 150 ? GREEN : PINK);
+    const picture = (x: number) => (x >= 40 && x < 49 ? INK : x >= 250 && x < 255 ? INK : x < 150 ? GREEN : PINK);
     const r = build(image(w, h, picture), w, h);
     expect(r.addedLineWidth).toBe(5);
     const dark = (x: number) => r.painting.darkness[100 * w + x] >= 110;
