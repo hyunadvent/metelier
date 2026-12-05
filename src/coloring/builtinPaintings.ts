@@ -33,7 +33,7 @@ const painting = (id: string, title: string, cells: number): BuiltinPainting => 
  * 칠할 수 없는 칸이 하나도 없다. 이 차례로 고르는 창에 보인다.
  */
 export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
-  painting('sunny-kitten', '햇살 아래 아기 고양이', 57),
+  painting('sunny-kitten', '햇살 아래 아기 고양이', 51),
   painting('garden-kitten', '꽃밭의 리본 고양이', 117),
   painting('snow-cutie', '눈밭의 귀염둥이', 89),
   painting('cloud-mountain', '구름 위의 산', 37),

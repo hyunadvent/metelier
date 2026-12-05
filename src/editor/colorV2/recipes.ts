@@ -12,8 +12,8 @@ export interface ColorRecipe {
 export const LONG_SIDE = 2048;
 
 export const COLOR_RECIPES: ColorRecipe[] = [
-  // 이 둘은 받은 색칠본이 남아 있지 않아, 예전 그림 패키지의 칸 색과 테두리로 색칠본을 되살려 쓴다
-  { id: 'sunny-kitten', colored: 'docs/samples/sunny-kitten-colored.png' },
+  { id: 'sunny-kitten', colored: 'docs/samples/sunny-kitten-colored.webp' },
+  // 받은 색칠본이 남아 있지 않아, 예전 그림 패키지의 칸 색과 테두리로 색칠본을 되살려 쓴다
   { id: 'cloud-mountain', colored: 'docs/samples/cloud-mountain-colored.png' },
   { id: 'garden-kitten', colored: 'docs/samples/garden-kitten-colored.webp' },
   { id: 'snow-cutie', colored: 'docs/samples/snow-cutie-colored-v2.jpg' },

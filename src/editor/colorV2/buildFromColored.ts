@@ -52,6 +52,8 @@ export interface ColorBuildSettings {
   paintDistance: number;
   /** 번호가 들어가지 않는 작은 칸은 물감 색이 이 거리(RGB) 안인 이웃도 같은 색으로 보고 합친다 */
   smallDistance: number;
+  /** 번호가 들어가지 않는 칸이 테두리를 따라 붙은 띠(테두리에서 fringeWidth 의 두 배 안)이면 이 거리(RGB) 안의 이웃까지 같은 색으로 본다 */
+  rimDistance: number;
   /** 색 경계에 긋는 얇은 선의 굵기 (길이) */
   lineWidth: number;
   /** 번호가 들어가는지 볼 때의 확대 배율 (5 = 500%) */
@@ -83,6 +85,7 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   joinDistance: 16,
   paintDistance: 16,
   smallDistance: 32,
+  rimDistance: 48,
   lineWidth: 2,
   labelZoom: 5,
   labelScreen: 360,
@@ -414,7 +417,25 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   const blur = new Uint8Array(n);
   const toInk = distanceTo(line, width, height);
   {
-    const bright = extreme(luma, width, height, s.fringeWidth, true);
+    // 둘레의 가장 밝은 값은 테두리를 넘지 않고 닿는 곳에서만 찾는다: 가는 선 건너편의 밝은 칸 때문에
+    // 어두운 색의 좁은 칸이 통째로 번진 자리로 잡히지 않는다
+    let bright = luma.slice();
+    for (let round = 0; round < s.fringeWidth; round++) {
+      const next = bright.slice();
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const i = y * width + x;
+          if (line[i]) continue;
+          let v = bright[i];
+          if (x > 0 && !line[i - 1] && bright[i - 1] > v) v = bright[i - 1];
+          if (x + 1 < width && !line[i + 1] && bright[i + 1] > v) v = bright[i + 1];
+          if (y > 0 && !line[i - width] && bright[i - width] > v) v = bright[i - width];
+          if (y + 1 < height && !line[i + width] && bright[i + width] > v) v = bright[i + width];
+          next[i] = v;
+        }
+      }
+      bright = next;
+    }
     for (let i = 0; i < n; i++) {
       if (cls[i] !== LINE && toInk[i] <= s.fringeWidth && bright[i] - luma[i] >= s.fringeContrast) {
         blur[i] = 1;
@@ -649,11 +670,14 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   const contact = new Map<number, Map<number, number>>();
   // 같은 색: 같은 물감이거나, 물감 색이 smallDistance 안으로 가깝다.
   // 번호도 안 들어가는 작은 칸은 가장자리 색이 섞여 제 색이 조금 틀어져 있기 쉬워, 물감을 묶을 때보다 넉넉히 본다
+  // 테두리를 따라 붙은 띠는 테두리 색이 번져 제 색이 더 많이 틀어져 있다 (압축된 그림의 테두리 둘레 얼룩): 더 넉넉히 본다
+  const inside = new Uint8Array(count + 1);
+  for (let i = 0; i < n; i++) if (own[i] && toInk[i] > s.fringeWidth * 2) inside[own[i]] = 1;
   const sameColor = (a: number, b: number) => {
     if (numberOf[a] === numberOf[b]) return true;
     const p = paints.palette[numberOf[a] - 1];
     const q = paints.palette[numberOf[b] - 1];
-    return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= s.smallDistance;
+    return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= (inside[a] ? s.smallDistance : s.rimDistance);
   };
   const addContact = (a: number, b: number) => {
     if (a === b || !sameColor(a, b)) return;
