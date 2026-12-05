@@ -1,4 +1,4 @@
-import { clusterColors, distanceTo } from './segment';
+import { clusterColors, distanceTo } from '../segment';
 
 /**
  * 색칠본의 색 경계를 선화에 선으로 더한다.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeSameColorSmall } from '../src/editor/mergeSameColor';
+import { mergeSameColorSmall } from '../../src/editor/pairV1/mergeSameColor';
 
 /** 한 줄짜리 그림: 칸 ID 를 문자로 (0 은 선) */
 function row(s: string) {

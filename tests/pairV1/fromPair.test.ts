@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EXCLUDED, labelFit } from '../src/editor/exportPainting';
-import { coreColors, groupColors, isColoredOutline, isStrokeBlack, paintingFromPair } from '../src/editor/fromPair';
+import { EXCLUDED, labelFit } from '../../src/editor/exportPainting';
+import { coreColors, groupColors, isColoredOutline, isStrokeBlack, paintingFromPair } from '../../src/editor/pairV1/fromPair';
 
 /** 흰 종이에 검은 선으로 테두리를 그린 사각형들, 그리고 그 안을 칠한 완성본 */
 function pair(width: number, height: number, boxes: { x: number; y: number; w: number; h: number; color: number[] }[]) {

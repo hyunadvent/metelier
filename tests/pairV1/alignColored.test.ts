@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alignColored } from '../src/editor/alignColored';
+import { alignColored } from '../../src/editor/pairV1/alignColored';
 
 /** 선화: 가는 검은 테두리의 네모 둘. 색칠본: 같은 그림을 (dx, dy) 만큼 옮기고 굵은 검은 테두리로 칠한 것 */
 function scene(w: number, h: number, dx: number, dy: number) {

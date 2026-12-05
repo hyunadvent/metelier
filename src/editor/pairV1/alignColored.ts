@@ -1,5 +1,5 @@
 import { isColoredOutline } from './fromPair';
-import { distanceTo } from './segment';
+import { distanceTo } from '../segment';
 
 /**
  * 색칠본을 선화에 맞춘다.

@@ -1,6 +1,6 @@
-import type { PaletteEntry } from '../coloring/painting';
-import { EXCLUDED, rgbToHex, type Assignment } from './exportPainting';
-import { describeLabelRegions, describeRegions, distanceTo, halfWidths, mergeSmallRegions, mergeThinBorders, segment, toDarkness, type RegionInfo, type Segmentation, type ThinBorderMerge } from './segment';
+import type { PaletteEntry } from '../../coloring/painting';
+import { EXCLUDED, rgbToHex, type Assignment } from '../exportPainting';
+import { describeLabelRegions, describeRegions, distanceTo, halfWidths, mergeSmallRegions, mergeThinBorders, segment, toDarkness, type RegionInfo, type Segmentation, type ThinBorderMerge } from '../segment';
 
 /**
  * 선화와 그것을 칠한 완성본 한 쌍으로 색칠 그림을 만든다.

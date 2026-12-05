@@ -1,9 +1,9 @@
 import { alignColored, type Alignment } from './alignColored';
 import { addColorEdges } from './colorEdges';
-import { hexToRgb, type EditorPainting } from './exportPainting';
+import { hexToRgb, type EditorPainting } from '../exportPainting';
 import { DEFAULT_PAIR_OPTIONS, isColoredOutline, paintingFromPair, type PairOptions } from './fromPair';
 import { mergeSameColorSmall } from './mergeSameColor';
-import { describeLabelRegions, distanceTo, toDarkness } from './segment';
+import { describeLabelRegions, distanceTo, toDarkness } from '../segment';
 
 /**
  * 선화와 색칠본 한 쌍으로 색칠 그림을 만드는 전체 과정. 모든 그림이 이 과정을 거친다.

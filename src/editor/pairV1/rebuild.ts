@@ -1,9 +1,9 @@
-import { BUILTIN_PAINTINGS } from '../coloring/builtinPaintings';
+import { BUILTIN_PAINTINGS } from '../../coloring/builtinPaintings';
 import { alignColored, type Alignment } from './alignColored';
 import { buildFromPair, colorMismatch, DEFAULT_BUILD } from './buildPainting';
-import { buildPackage, hexToRgb, savePackage } from './exportPainting';
+import { buildPackage, hexToRgb, savePackage } from '../exportPainting';
 import { PAINTING_RECIPES, type PaintingRecipe } from './paintingRecipes';
-import { toDarkness } from './segment';
+import { toDarkness } from '../segment';
 
 /**
  * 등록된 그림을 원본에서 다시 만든다 (개발 서버의 그림 제작 도구에서만 쓴다: 그림 패키지를 저장하는 곳이 개발 서버다).

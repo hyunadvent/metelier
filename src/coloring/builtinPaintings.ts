@@ -27,8 +27,8 @@ export function levelFor(cells: number): PaintingLevel {
 const painting = (id: string, title: string, cells: number): BuiltinPainting => ({ id, title, cells, level: levelFor(cells) });
 
 /**
- * 모두 같은 과정으로 선화와 색칠본 한 쌍에서 만든다 (editor/buildPainting.ts).
- * 그림마다 받은 원본과 기본값과 다르게 쓴 값은 editor/paintingRecipes.ts 에 있고,
+ * 모두 같은 과정으로 선화와 색칠본 한 쌍에서 만든다 (editor/pairV1/buildPainting.ts).
+ * 그림마다 받은 원본과 기본값과 다르게 쓴 값은 editor/pairV1/paintingRecipes.ts 에 있고,
  * 그림 제작 도구(/editor.html)의 개발자 콘솔에서 await metelier.rebuild() 로 모두 다시 만든다.
  * 칠할 수 없는 칸이 하나도 없다. 이 차례로 고르는 창에 보인다.
  */

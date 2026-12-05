@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFromPair, colorMismatch, DEFAULT_BUILD, scaledSettings } from '../src/editor/buildPainting';
+import { buildFromPair, colorMismatch, DEFAULT_BUILD, scaledSettings } from '../../src/editor/pairV1/buildPainting';
 
 /** 흰 종이에 네모 둘을 그린 선화와, 두 네모를 칠한 색칠본. 오른쪽 네모는 선이 한 군데 열려 있다 */
 function pair(w: number, h: number) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addColorEdges } from '../src/editor/colorEdges';
+import { addColorEdges } from '../../src/editor/pairV1/colorEdges';
 
 /** 왼쪽 반은 초록, 오른쪽 반은 흰색인 색칠본. 선화에는 선이 없다 */
 function scene(width: number, height: number) {
