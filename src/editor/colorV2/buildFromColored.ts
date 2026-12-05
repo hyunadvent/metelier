@@ -28,6 +28,10 @@ export interface ColorBuildSettings {
    * 테두리 두세 줄이 만나는 곳은 테두리보다 1.2~1.4배 넓다: 그런 곳이 칸이 되지 않게 그보다 크게 잡는다
    */
   inkWideRatio: number;
+  /** 가장 굵은 테두리는 보통 굵기의 이 배수를 넘지 않는다고 본다 (그보다 굵은 어두운 곳은 칠한 면) */
+  inkSpread: number;
+  /** 어두운 픽셀이라도 색이 이 그림의 테두리 색에서 이 거리(RGB) 넘게 멀면 테두리가 아니라 어두운 색으로 칠한 곳으로 본다 */
+  inkColorDistance: number;
   /** 테두리에서 이 거리 안의 픽셀 가운데 둘레보다 어두운 것은 테두리가 번진 자리로 본다 (길이) */
   fringeWidth: number;
   /** 번진 자리로 보는 어두운 정도: 둘레(fringeWidth 안)의 가장 밝은 값보다 이만큼 넘게 어둡다 (밝기) */
@@ -73,6 +77,8 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   inkThinWidth: 6,
   inkHalfWidth: 7,
   inkWideRatio: 1.6,
+  inkSpread: 3,
+  inkColorDistance: 70,
   fringeWidth: 4,
   fringeContrast: 16,
   faceRim: 3,
@@ -291,6 +297,55 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     const ink = luma[i] < s.inkLuma || (luma[i] < s.inkSoftLuma && around[i] - luma[i] >= s.inkContrast);
     if (!ink) light[i] = 1;
   }
+  // 어두운 색으로 칠한 좁은 곳 (짙은 초록 잎처럼) 은 테두리가 아니다: 이 그림의 테두리 색 (가는 선들의 가운데 줄 색) 과 다른 색이고,
+  // 테두리 가장자리의 번진 한두 줄이 아니라 폭이 있는 덩어리면 칠하는 곳으로 돌린다
+  {
+    const first = distanceTo(light, width, height);
+    const ridges: number[] = [];
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const i = y * width + x;
+        const d = first[i];
+        if (light[i] || d < first[i - 1] || d < first[i + 1] || d < first[i - width] || d < first[i + width]) continue;
+        ridges.push(i);
+      }
+    }
+    if (ridges.length > 0) {
+      const depths = ridges.map((i) => first[i]).sort((a, b) => a - b);
+      const typical = depths[depths.length >> 1];
+      const hist = new Uint32Array(768);
+      let count = 0;
+      for (const i of ridges) {
+        if (first[i] > typical) continue;
+        hist[colored[i * 4]]++;
+        hist[256 + colored[i * 4 + 1]]++;
+        hist[512 + colored[i * 4 + 2]]++;
+        count++;
+      }
+      const inkColor = median(hist, 0, count);
+      const other = new Uint8Array(n).fill(LINE);
+      const notOther = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        if (!light[i] && luma[i] < s.inkLuma && Math.hypot(colored[i * 4] - inkColor[0], colored[i * 4 + 1] - inkColor[1], colored[i * 4 + 2] - inkColor[2]) > s.inkColorDistance) other[i] = 1;
+        else notOther[i] = 1;
+      }
+      const inside = distanceTo(notOther, width, height);
+      // 폭이 있는 곳만 (가운데에서 reach 만큼 되돌려 넓힌 곳): 테두리 가장자리의 번진 한두 줄은 그대로 테두리다
+      const reach = s.minHalfWidth * 2;
+      const core = new Uint8Array(n);
+      let anyCore = false;
+      for (let i = 0; i < n; i++) {
+        if (other[i] === 1 && inside[i] >= reach) {
+          core[i] = 1;
+          anyCore = true;
+        }
+      }
+      if (anyCore) {
+        const toCore = distanceTo(core, width, height);
+        for (let i = 0; i < n; i++) if (other[i] === 1 && toCore[i] <= reach) light[i] = 1;
+      }
+    }
+  }
   const depth = distanceTo(light, width, height);
   // 그림마다 테두리 굵기가 다르다: 이 그림의 테두리 굵기를 재서, 그보다 훨씬 넓은 곳만 면으로 본다.
   // 선의 가운데 줄(둘레보다 깊은 픽셀)에서 잰 깊이가 그 선의 반지름이다. 가운데 줄은 선의 길이만큼만 있으므로,
@@ -327,7 +382,17 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     }
   }
   const addedWidth = Math.max(s.lineWidth, Math.round(thinnest * 2 - 1));
-  const faceHalfWidth = Math.max(s.inkHalfWidth, thickest * s.inkWideRatio);
+  // 어두운 색으로 칠한 좁은 칸이 많으면 (짙은 남색 잎처럼) 그 칸의 가운데 줄이 위쪽 2% 를 넘겨 "가장 굵은 테두리" 로 잡힌다.
+  // 한 그림의 테두리는 보통 굵기(가운데 값)의 inkSpread 배를 넘지 않는다고 보고, 그보다 굵게 재어지면 그만큼으로 낮춘다
+  let typical = 0;
+  for (let b = 0, seen = 0; b < 512 && ridge > 0; b++) {
+    seen += depthHist[b];
+    if (seen >= ridge * 0.5) {
+      typical = b / 4;
+      break;
+    }
+  }
+  const faceHalfWidth = Math.max(s.inkHalfWidth, Math.min(thickest, typical * s.inkSpread) * s.inkWideRatio);
   const wide = new Uint8Array(n);
   let anyWide = false;
   for (let i = 0; i < n; i++) {
