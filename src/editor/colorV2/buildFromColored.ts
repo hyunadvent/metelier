@@ -20,6 +20,10 @@ export interface ColorBuildSettings {
   inkHalfWidth: number;
   /** 어두운 곳의 폭이 이 그림의 보통 테두리 굵기의 이 배수보다 넓어야 면으로 본다 (테두리가 굵은 그림에서 테두리가 칸이 되지 않게) */
   inkWideRatio: number;
+  /** 어두운 면의 가장자리에서 이 거리 안에 남은 어두운 조각은 선이 아니라 그 면에 넣는다 (길이) */
+  faceRim: number;
+  /** 칸 경계를 다듬을 때 보는 둘레의 반지름 (길이). 색 덩어리의 경계는 픽셀 잡음을 따라 울퉁불퉁하다 */
+  borderSmooth: number;
   /** 색칠본 색을 처음에 몇 가지로 묶을지 (넉넉히 잡고, 비슷한 이웃은 joinDistance 로 다시 합친다) */
   colors: number;
   /** 잡티를 다듬을 때 보는 둘레의 반지름 (길이) */
@@ -50,6 +54,8 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   inkLuma: 64,
   inkHalfWidth: 7,
   inkWideRatio: 2.5,
+  faceRim: 3,
+  borderSmooth: 3,
   colors: 48,
   smoothRadius: 1,
   minArea: 60,
@@ -73,6 +79,8 @@ export function scaledColorSettings(settings: ColorBuildSettings, width: number,
   return {
     ...settings,
     inkHalfWidth: settings.inkHalfWidth * k,
+    faceRim: settings.faceRim * k,
+    borderSmooth: Math.max(1, Math.round(settings.borderSmooth * k)),
     smoothRadius: Math.max(1, Math.round(settings.smoothRadius * k)),
     minArea: Math.max(1, Math.round(settings.minArea * k * k)),
     minHalfWidth: settings.minHalfWidth * k,
@@ -244,7 +252,9 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   }
   const toWide = anyWide ? distanceTo(wide, width, height) : null;
   const line = new Uint8Array(n);
-  for (let i = 0; i < n; i++) if (!light[i] && (toWide === null || toWide[i] > faceHalfWidth)) line[i] = 1;
+  // 면은 넓은 곳에서 faceHalfWidth 만큼 되돌려 넓힌 곳이다. 면의 가장자리에 남는 얇은 조각(굴곡진 곳의 초승달 모양)까지
+  // 면에 넣는다 (faceRim): 그대로 두면 면 둘레에 굵기가 들쭉날쭉한 선으로 남는다
+  for (let i = 0; i < n; i++) if (!light[i] && (toWide === null || toWide[i] > faceHalfWidth + s.faceRim)) line[i] = 1;
 
   // 2. 색을 넉넉한 가짓수로 묶고, 둘레의 흔한 색으로 다듬는다
   const sample: number[][] = [];
@@ -372,14 +382,67 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     for (let c = 0; c < 4; c++) sums[rb * 4 + c] += sums[ra * 4 + c];
   }
 
+  // 칸 경계를 다듬는다: 경계 가까이의 픽셀은 둘레에서 가장 흔한 칸으로 옮긴다 (선은 건드리지 않는다).
+  // 다듬다가 절반 넘게 깎이는 칸(가늘고 작은 칸)은 원래대로 둔다
+  const lab = new Int32Array(n);
+  for (let i = 0; i < n; i++) if (owner[i] > 0) lab[i] = union.find(owner[i]);
+  {
+    const br = s.borderSmooth;
+    const border = new Uint8Array(n);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        const a = lab[i];
+        if (!a) continue;
+        if ((x + 1 < width && lab[i + 1] && lab[i + 1] !== a) || (y + 1 < height && lab[i + width] && lab[i + width] !== a)) border[i] = 1;
+      }
+    }
+    const toBorder = distanceTo(border, width, height);
+    const next = Int32Array.from(lab);
+    const votes = new Map<number, number>();
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        if (!lab[i] || toBorder[i] > br) continue;
+        votes.clear();
+        for (let dy = -br; dy <= br; dy++) {
+          const yy = y + dy;
+          if (yy < 0 || yy >= height) continue;
+          for (let dx = -br; dx <= br; dx++) {
+            const xx = x + dx;
+            if (xx < 0 || xx >= width || dx * dx + dy * dy > br * br + 1) continue;
+            const c = lab[yy * width + xx];
+            if (c) votes.set(c, (votes.get(c) ?? 0) + 1);
+          }
+        }
+        let best = lab[i];
+        let bestVotes = votes.get(best) ?? 0;
+        for (const [c, v] of votes) {
+          if (v > bestVotes) {
+            best = c;
+            bestVotes = v;
+          }
+        }
+        next[i] = best;
+      }
+    }
+    const was = new Int32Array(M);
+    const now = new Int32Array(M);
+    for (let i = 0; i < n; i++) {
+      if (!lab[i]) continue;
+      was[lab[i]]++;
+      if (next[i] === lab[i]) now[lab[i]]++;
+    }
+    for (let i = 0; i < n; i++) if (lab[i]) lab[i] = now[lab[i]] * 2 < was[lab[i]] ? lab[i] : now[next[i]] * 2 < was[next[i]] ? lab[i] : next[i];
+  }
+
   // 칸 번호를 1 부터 매긴다
   const cellOf = new Int32Array(M);
   let count = 0;
   const own = new Int32Array(n);
   for (let i = 0; i < n; i++) {
-    const c = owner[i];
-    if (c <= 0) continue;
-    const root = union.find(c);
+    const root = lab[i];
+    if (!root) continue;
     if (!cellOf[root]) cellOf[root] = ++count;
     own[i] = cellOf[root];
   }
@@ -549,25 +612,29 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
       darkness[i] = Math.max(0, Math.min(LINE_THRESHOLD - 10, Math.round(t * 255)));
     }
   }
-  const r0 = Math.floor((s.lineWidth - 1) / 2);
-  const r1 = s.lineWidth - 1 - r0;
-  const mark = (x: number, y: number) => {
-    for (let dy = -r0; dy <= r1; dy++) {
-      const yy = y + dy;
-      if (yy < 0 || yy >= height) continue;
-      for (let dx = -r0; dx <= r1; dx++) {
-        const xx = x + dx;
-        if (xx < 0 || xx >= width) continue;
-        if (darkness[yy * width + xx] < 230) darkness[yy * width + xx] = 230;
-      }
-    }
-  };
+  // 경계에서의 거리로 진하기를 정해 가장자리가 부드럽게 흐려지게 한다 (계단 모양이 덜 보인다)
+  const boundary = new Uint8Array(n);
+  let anyBoundary = false;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
-      const a = own[i];
-      if (!a) continue;
-      if ((x + 1 < width && own[i + 1] && own[i + 1] !== a) || (y + 1 < height && own[i + width] && own[i + width] !== a)) mark(x, y);
+      const c = own[i];
+      if (!c) continue;
+      if ((x + 1 < width && own[i + 1] && own[i + 1] !== c) || (y + 1 < height && own[i + width] && own[i + width] !== c)) {
+        boundary[i] = 1;
+        anyBoundary = true;
+      }
+    }
+  }
+  if (anyBoundary) {
+    const toBoundary = distanceTo(boundary, width, height);
+    const half = (s.lineWidth - 1) / 2;
+    for (let i = 0; i < n; i++) {
+      if (!own[i]) continue;
+      const d = toBoundary[i];
+      if (d >= half + 1) continue;
+      const v = d <= half ? 230 : Math.round(230 * (half + 1 - d));
+      if (v > darkness[i]) darkness[i] = v;
     }
   }
 
