@@ -32,6 +32,8 @@ export interface ColorBuildSettings {
   inkSpread: number;
   /** 어두운 픽셀이라도 색이 이 그림의 테두리 색에서 이 거리(RGB) 넘게 멀면 테두리가 아니라 어두운 색으로 칠한 곳으로 본다 */
   inkColorDistance: number;
+  /** 색이 테두리 색에서 이 거리(RGB) 안인 덩어리는 번호가 들어가지 않으면 칸이 아니라 테두리로 본다 */
+  inkSameDistance: number;
   /** 테두리에서 이 거리 안의 픽셀 가운데 둘레보다 어두운 것은 테두리가 번진 자리로 본다 (길이) */
   fringeWidth: number;
   /** 번진 자리로 보는 어두운 정도: 둘레(fringeWidth 안)의 가장 밝은 값보다 이만큼 넘게 어둡다 (밝기) */
@@ -79,6 +81,7 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   inkWideRatio: 1.6,
   inkSpread: 3,
   inkColorDistance: 70,
+  inkSameDistance: 35,
   fringeWidth: 4,
   fringeContrast: 16,
   faceRim: 3,
@@ -299,6 +302,7 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   }
   // 어두운 색으로 칠한 좁은 곳 (짙은 초록 잎처럼) 은 테두리가 아니다: 이 그림의 테두리 색 (가는 선들의 가운데 줄 색) 과 다른 색이고,
   // 테두리 가장자리의 번진 한두 줄이 아니라 폭이 있는 덩어리면 칠하는 곳으로 돌린다
+  let inkTone: number[] | null = null;
   {
     const first = distanceTo(light, width, height);
     const ridges: number[] = [];
@@ -306,7 +310,8 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
       for (let x = 1; x < width - 1; x++) {
         const i = y * width + x;
         const d = first[i];
-        if (light[i] || d < first[i - 1] || d < first[i + 1] || d < first[i - width] || d < first[i + width]) continue;
+        // 테두리 색은 진한 선에서만 잰다: 옅게 번진 가는 선의 색은 바탕색이 섞여 있어 테두리 색이 아니다
+        if (light[i] || luma[i] >= s.inkLuma || d < first[i - 1] || d < first[i + 1] || d < first[i - width] || d < first[i + width]) continue;
         ridges.push(i);
       }
     }
@@ -323,10 +328,13 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
         count++;
       }
       const inkColor = median(hist, 0, count);
+      inkTone = inkColor;
+      // 테두리보다 어두운 픽셀은 색이 달라 보여도 테두리다 (칠한 색은 테두리보다 밝다)
+      const inkLevel = 0.299 * inkColor[0] + 0.587 * inkColor[1] + 0.114 * inkColor[2];
       const other = new Uint8Array(n).fill(LINE);
       const notOther = new Uint8Array(n);
       for (let i = 0; i < n; i++) {
-        if (!light[i] && luma[i] < s.inkLuma && Math.hypot(colored[i * 4] - inkColor[0], colored[i * 4 + 1] - inkColor[1], colored[i * 4 + 2] - inkColor[2]) > s.inkColorDistance) other[i] = 1;
+        if (!light[i] && luma[i] < s.inkLuma && luma[i] > inkLevel && Math.hypot(colored[i * 4] - inkColor[0], colored[i * 4 + 1] - inkColor[1], colored[i * 4 + 2] - inkColor[2]) > s.inkColorDistance) other[i] = 1;
         else notOther[i] = 1;
       }
       const inside = distanceTo(notOther, width, height);
@@ -414,20 +422,43 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     for (let i = 0; i < n; i++) if (line[i]) lineLabel[i] = 1;
     const pieces = components(lineLabel, width, height);
     const pieceSize = new Int32Array(pieces.count + 1);
-    const onFace = new Uint8Array(pieces.count + 1);
     const isFace = (j: number) => !light[j] && !line[j];
+    // 조각이 붙어 있는 면과 색이 같아야 그 면의 일부다. 색이 다르면 (짙은 남색 면 사이를 지나는 검은 테두리처럼)
+    // 면과 면을 가르는 테두리이므로 선으로 둔다
+    const faceLabel = new Uint8Array(n).fill(LINE);
+    for (let i = 0; i < n; i++) if (isFace(i)) faceLabel[i] = 1;
+    const faces = components(faceLabel, width, height);
+    const pieceSum = new Float64Array((pieces.count + 1) * 3);
+    const faceSum = new Float64Array((faces.count + 1) * 4);
+    const touching = new Map<number, Set<number>>();
     for (let i = 0; i < n; i++) {
+      const fc = faces.comp[i];
+      if (fc) {
+        for (let k2 = 0; k2 < 3; k2++) faceSum[fc * 4 + k2] += colored[i * 4 + k2];
+        faceSum[fc * 4 + 3]++;
+      }
       const c = pieces.comp[i];
       if (!c) continue;
       pieceSize[c]++;
+      for (let k2 = 0; k2 < 3; k2++) pieceSum[c * 3 + k2] += colored[i * 4 + k2];
       const x = i % width;
-      if ((x > 0 && isFace(i - 1)) || (x + 1 < width && isFace(i + 1)) || (i >= width && isFace(i - width)) || (i + width < n && isFace(i + width))) onFace[c] = 1;
+      for (const j of [x > 0 ? i - 1 : -1, x + 1 < width ? i + 1 : -1, i - width, i + width]) {
+        if (j < 0 || j >= n || !faces.comp[j]) continue;
+        let set = touching.get(c);
+        if (!set) touching.set(c, (set = new Set()));
+        set.add(faces.comp[j]);
+      }
     }
     const limit = (faceHalfWidth * s.facePieceRatio) ** 2;
-    for (let i = 0; i < n; i++) {
-      const c = pieces.comp[i];
-      if (c && onFace[c] && pieceSize[c] < limit) line[i] = 0;
+    const rejoin = new Uint8Array(pieces.count + 1);
+    for (const [c, set] of touching) {
+      if (pieceSize[c] >= limit) continue;
+      for (const fc of set) {
+        const d = Math.hypot(pieceSum[c * 3] / pieceSize[c] - faceSum[fc * 4] / faceSum[fc * 4 + 3], pieceSum[c * 3 + 1] / pieceSize[c] - faceSum[fc * 4 + 1] / faceSum[fc * 4 + 3], pieceSum[c * 3 + 2] / pieceSize[c] - faceSum[fc * 4 + 2] / faceSum[fc * 4 + 3]);
+        if (d <= s.joinDistance) rejoin[c] = 1;
+      }
     }
+    for (let i = 0; i < n; i++) if (rejoin[pieces.comp[i]]) line[i] = 0;
   }
 
   // 2. 색을 넉넉한 가짓수로 묶고, 둘레의 흔한 색으로 다듬는다
@@ -543,9 +574,47 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
       if (dist[i] > halfWidth[c]) halfWidth[c] = dist[i];
     }
   }
+  // 테두리 색의 덩어리인데 번호가 들어가지 않을 만큼 좁으면 칸이 아니라 테두리다.
+  // (어두운 면에 붙은 검은 테두리는 면과 한 덩어리로 잡혔다가 색으로 갈라져 가느다란 검은 칸이 된다. 그대로 두면 선이 있을 자리가 빈 칸으로 남는다)
+  const inkPiece = new Uint8Array(first.count + 1);
+  if (inkTone) {
+    const tone = new Float64Array((first.count + 1) * 3);
+    for (let i = 0; i < n; i++) {
+      const c = first.comp[i];
+      if (c) for (let k2 = 0; k2 < 3; k2++) tone[c * 3 + k2] += colored[i * 4 + k2];
+    }
+    for (let c = 1; c <= first.count; c++) {
+      if (numberFits(halfWidth[c], 1, width, height, settings)) continue;
+      const d = Math.hypot(tone[c * 3] / size[c] - inkTone[0], tone[c * 3 + 1] / size[c] - inkTone[1], tone[c * 3 + 2] / size[c] - inkTone[2]);
+      if (d <= s.inkSameDistance) inkPiece[c] = 1;
+    }
+    // 같은 색의 넓은 덩어리에 붙어 있으면 그 덩어리의 가장자리다 (검은 눈동자의 둘레처럼): 테두리가 아니라 그 칸에 들어간다
+    const keep = new Uint8Array(first.count + 1);
+    const near = (a: number, b: number) => {
+      if (!a || !b || a === b) return;
+      for (const [p, q] of [[a, b], [b, a]]) {
+        if (!inkPiece[p] || inkPiece[q] || keep[p]) continue;
+        const d = Math.hypot(tone[p * 3] / size[p] - tone[q * 3] / size[q], tone[p * 3 + 1] / size[p] - tone[q * 3 + 1] / size[q], tone[p * 3 + 2] / size[p] - tone[q * 3 + 2] / size[q]);
+        if (d <= (s.joinDistance + s.smallDistance) / 2) keep[p] = 1;
+      }
+    };
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        if (x + 1 < width) near(first.comp[i], first.comp[i + 1]);
+        if (y + 1 < height) near(first.comp[i], first.comp[i + width]);
+      }
+    }
+    for (let c = 1; c <= first.count; c++) if (keep[c]) inkPiece[c] = 0;
+  }
   const owner = new Int32Array(n);
   for (let i = 0; i < n; i++) {
     const c = first.comp[i];
+    if (inkPiece[c]) {
+      owner[i] = -1;
+      line[i] = 1;
+      continue;
+    }
     // 선은 번지는 것을 막는다 (-1), 흡수될 덩어리는 비워 둔다 (0)
     owner[i] = !c ? (blur[i] ? 0 : -1) : size[c] < s.minArea || halfWidth[c] < s.minHalfWidth ? 0 : c;
   }
