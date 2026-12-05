@@ -2117,6 +2117,8 @@ export class Atelier3DView {
     if (on && !this.firstPerson) this.eyePitch = Math.max(-FIRST_PERSON_PITCH, Math.min(FIRST_PERSON_PITCH, this.polar - Math.PI / 2 + FIRST_PERSON_LIFT));
     this.firstPerson = on;
     this.character.group.visible = !on;
+    // 1인칭은 머리 자리에서 보므로, 가만히 있을 때 숨 쉬듯 들썩이면 화면이 흔들린다
+    this.character.setStill(on);
     this.shadowDirty = true;
     this.placeCamera(1);
   }

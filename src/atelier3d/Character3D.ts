@@ -6,6 +6,8 @@ import type { Outfit } from './outfits';
 /** rest: 의자·소파에 앉아 쉬기, lounge: 빈백에 살짝 누워 기대기 */
 /** 귀요미 포즈에서 고개를 기울이는 각도 (라디안, 약 8도) */
 const CUTE_TILT = 0.14;
+/** 그랜절로 허리를 숙이는 각도 (라디안) */
+const BOW_LEAN = 1.22;
 
 /** 스크린샷용 포즈: bow 그랜절, crane 비둘기 쫓는 학, cute 귀요미 */
 export type Pose3D = 'idle' | 'walk' | 'sit' | 'tea' | 'read' | 'rest' | 'lounge' | 'bow' | 'crane' | 'cute';
@@ -70,6 +72,11 @@ export class Character3D {
   private readonly outfitTrash: { dispose(): void }[] = [];
   private wasAirborne = false;
   private time = 0;
+  /**
+   * 참이면 숨 쉬듯 몸을 들썩이지 않는다 (걸을 때는 빼고).
+   * 1인칭은 머리 자리에서 보므로, 몸이 들썩이면 그림을 감상하는 동안 화면이 흔들린다.
+   */
+  private still = false;
 
   constructor() {
     const mat = (color: number, roughness = 0.8) => {
@@ -255,7 +262,7 @@ export class Character3D {
       // 그랜절: 무릎을 꿇고 앉아, 엉덩이를 축으로 몸을 깊이 숙이고 두 손을 바닥 앞에 모은다
       this.legs.forEach((leg) => (leg.rotation.x = 1.45));
       this.model.position.set(0, -(HIP - 0.13) * SCALE, 0);
-      this.bendAtHip(1.22);
+      this.bendAtHip(BOW_LEAN);
       this.arms.forEach((arm, k) => {
         arm.rotation.x = -1.5;
         arm.rotation.z = (k === 1 ? 1 : -1) * 0.18;
@@ -625,6 +632,13 @@ export class Character3D {
     }
   }
 
+  /** 숨 쉬듯 들썩이는 움직임을 멈추거나 되살린다 (1인칭에서 멈춘다) */
+  setStill(on: boolean): void {
+    this.still = on;
+    // 바로 제자리로 둔다: 다음 프레임에 몸통이 내려앉으면 1인칭으로 바꾸는 순간 화면이 한 번 툭 내려간다
+    if (on && this.pose !== 'walk') this.upper.position.y = 0;
+  }
+
   /** 머리 가운데의 월드 좌표 */
   headPosition(target: THREE.Vector3): THREE.Vector3 {
     return this.head.getWorldPosition(target);
@@ -701,7 +715,7 @@ export class Character3D {
       this.ears.forEach((ear, k) => (ear.rotation.x = Math.sin(t * 0.9 + k) * 0.04));
     } else if (this.pose === 'bow') {
       // 그랜절: 숙인 채로 천천히 숨 쉬고, 귀가 앞으로 늘어진다
-      this.upper.rotation.x = 1.22 + Math.sin(t * 1.4) * 0.02;
+      this.upper.rotation.x = BOW_LEAN + (this.still ? 0 : Math.sin(t * 1.4) * 0.02);
       this.ears.forEach((ear, k) => (ear.rotation.x = 0.55 + Math.sin(t * 1.2 + k) * 0.04));
     } else if (this.pose === 'crane') {
       // 비둘기 쫓는 학: 날개(팔)를 퍼덕이며 들린 발을 까딱이고 고개를 앞으로 내민다
@@ -721,6 +735,8 @@ export class Character3D {
       this.head.rotation.z = Math.sin(t * 0.7) * 0.05;
       this.ears.forEach((ear, k) => (ear.rotation.x = Math.sin(t * 1.3 + k) * 0.05));
     }
+    // 숨을 멈춘 동안에는 몸통이 제자리에 있다 (머리가 오르내리지 않는다)
+    if (this.still && this.pose !== 'walk') this.upper.position.y = 0;
     if (airborne) {
       // 공중에서는 두 팔을 번쩍 들고 다리를 벌리며, 귀가 뒤로 젖혀진다
       this.legs[0].rotation.x = 0.55;
