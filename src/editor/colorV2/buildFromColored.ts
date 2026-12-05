@@ -14,20 +14,18 @@ import { clusterColors, describeLabelRegions, describeRegions, distanceTo } from
  * DOM 과 무관하다.
  */
 export interface ColorBuildSettings {
-  /** 이보다 어두운(밝기 0~255) 픽셀을 테두리 색으로 본다 */
+  /** 칸 색이 이보다 어두우면(밝기 0~255) 테두리 옆의 번진 픽셀을 옅게 그리지 않는다 (테두리와 구분되지 않는다) */
   inkLuma: number;
+  /**
+   * 거의 검정인 색: 검정에서 이 거리(RGB) 안의 픽셀만 테두리로 본다.
+   * 밝기로 가르면 어둡게 칠한 색(짙은 남색, 짙은 초록)이 테두리로 잡혀 칸 안에 점이 찍히고 검은 덩어리가 생긴다
+   */
+  inkBlack: number;
   /** 이보다 어둡고(밝기) 양옆보다 inkContrast 넘게 어두운 가는 줄도 테두리로 본다 */
   inkSoftLuma: number;
   inkContrast: number;
-  /** 가는 줄로 보는 굵기의 절반 (길이): 이보다 굵은 어두운 띠는 밝기(inkLuma)로만 테두리인지 본다 */
+  /** 가는 줄로 보는 굵기의 절반 (길이): 이보다 굵은 어두운 띠는 거의 검정(inkBlack)일 때만 테두리다 */
   inkThinWidth: number;
-  /** 어두운 픽셀이라도 색이 이 그림의 테두리 색에서 이 거리(RGB) 넘게 멀면 테두리가 아니라 어두운 색으로 칠한 곳으로 본다 */
-  inkColorDistance: number;
-  /**
-   * 어두운 픽셀의 색조(밝기를 뺀 색)가 테두리의 색조에서 이 거리(RGB) 넘게 멀어도 어두운 색으로 칠한 곳으로 본다.
-   * 짙은 남색·짙은 갈색은 검정과 밝기는 비슷해도 색조가 다르다. 밝기가 inkLuma 의 절반을 넘는 픽셀에서만 본다
-   */
-  inkHueDistance: number;
   /** 색이 테두리 색에서 이 거리(RGB) 안인 덩어리는 번호가 들어가지 않으면 칸이 아니라 테두리로 본다 */
   inkSameDistance: number;
   /** 테두리에서 이 거리 안의 픽셀 가운데 둘레보다 어두운 것은 테두리가 번진 자리로 본다 (길이) */
@@ -71,11 +69,10 @@ export const REFERENCE_SIZE = 2048;
 
 export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   inkLuma: 64,
+  inkBlack: 48,
   inkSoftLuma: 110,
   inkContrast: 35,
   inkThinWidth: 6,
-  inkColorDistance: 70,
-  inkHueDistance: 14,
   inkSameDistance: 35,
   fringeWidth: 4,
   fringeContrast: 16,
@@ -338,21 +335,24 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   const s = scaledColorSettings(settings, width, height);
   const n = width * height;
 
-  // 1. 테두리: 어두운 곳은 폭과 관계없이 모두 선이다 (검은 눈동자처럼 넓게 칠한 검정도 선으로 처음부터 채워진다).
-  // 선과 면을 굵기로 가르면 선이 만나 굵어진 자리가 검은 칸이 되기 때문이다. 칠하는 칸이 되는 어두운 곳은 테두리와 색이 다른 곳뿐이다
+  // 1. 테두리: 거의 검정인 곳은 폭과 관계없이 모두 선이다 (검은 눈동자처럼 넓게 칠한 검정도 선으로 처음부터 채워진다).
+  // 선과 면을 굵기로 가르면 선이 만나 굵어진 자리가 검은 칸이 되기 때문이다. 어둡더라도 검정이 아닌 색(짙은 남색, 짙은 초록)은 칠하는 칸이다
   const luma = new Uint8Array(n);
   const light = new Uint8Array(n);
-  for (let i = 0; i < n; i++) luma[i] = Math.round(0.299 * colored[i * 4] + 0.587 * colored[i * 4 + 1] + 0.114 * colored[i * 4 + 2]);
+  const black = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    luma[i] = Math.round(0.299 * colored[i * 4] + 0.587 * colored[i * 4 + 1] + 0.114 * colored[i * 4 + 2]);
+    if (Math.hypot(colored[i * 4], colored[i * 4 + 1], colored[i * 4 + 2]) < s.inkBlack) black[i] = 1;
+  }
   // 가는 선은 번져서 아주 어둡지는 않다 (회색빛 선, 색 위에 겹친 옅은 선). 그런 선도 테두리다:
   // 양옆보다 뚜렷이 어두운 가는 줄 (둘레의 밝기로 메웠을 때보다 inkContrast 넘게 어둡고, 밝기가 inkSoftLuma 아래).
   // 넓게 칠한 어두운 색은 한쪽만 밝으므로 여기에 걸리지 않는다
   const around = closing(luma, width, height, s.inkThinWidth);
   for (let i = 0; i < n; i++) {
-    const ink = luma[i] < s.inkLuma || (luma[i] < s.inkSoftLuma && around[i] - luma[i] >= s.inkContrast);
+    const ink = black[i] === 1 || (luma[i] < s.inkSoftLuma && around[i] - luma[i] >= s.inkContrast);
     if (!ink) light[i] = 1;
   }
-  // 어두운 색으로 칠한 좁은 곳 (짙은 초록 잎처럼) 은 테두리가 아니다: 이 그림의 테두리 색 (가는 선들의 가운데 줄 색) 과 다른 색이고,
-  // 테두리 가장자리의 번진 한두 줄이 아니라 폭이 있는 덩어리면 칠하는 곳으로 돌린다
+  // 이 그림의 테두리 색: 가는 검은 선들의 가운데 줄 색
   let inkTone: number[] | null = null;
   {
     const first = distanceTo(light, width, height);
@@ -362,7 +362,7 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
         const i = y * width + x;
         const d = first[i];
         // 테두리 색은 진한 선에서만 잰다: 옅게 번진 가는 선의 색은 바탕색이 섞여 있어 테두리 색이 아니다
-        if (light[i] || luma[i] >= s.inkLuma || d < first[i - 1] || d < first[i + 1] || d < first[i - width] || d < first[i + width]) continue;
+        if (light[i] || !black[i] || d < first[i - 1] || d < first[i + 1] || d < first[i - width] || d < first[i + width]) continue;
         ridges.push(i);
       }
     }
@@ -380,36 +380,6 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
       }
       const inkColor = median(hist, 0, count);
       inkTone = inkColor;
-      // 테두리보다 어두운 픽셀은 색이 달라 보여도 테두리다 (칠한 색은 테두리보다 밝다)
-      const inkLevel = 0.299 * inkColor[0] + 0.587 * inkColor[1] + 0.114 * inkColor[2];
-      const other = new Uint8Array(n).fill(LINE);
-      const notOther = new Uint8Array(n);
-      const inkHue = [inkColor[0] - inkLevel, inkColor[1] - inkLevel, inkColor[2] - inkLevel];
-      for (let i = 0; i < n; i++) {
-        const r = colored[i * 4];
-        const g = colored[i * 4 + 1];
-        const b = colored[i * 4 + 2];
-        const far = Math.hypot(r - inkColor[0], g - inkColor[1], b - inkColor[2]) > s.inkColorDistance;
-        // 색조는 아주 어둡지 않은 픽셀에서만 본다: 색 위에 그은 검은 선은 가운데까지 그 색이 옅게 비쳐, 아주 어두운 곳의 색조는 믿을 수 없다
-        const hue = luma[i] > s.inkLuma / 2 && Math.hypot(r - luma[i] - inkHue[0], g - luma[i] - inkHue[1], b - luma[i] - inkHue[2]) > s.inkHueDistance;
-        if (!light[i] && luma[i] < s.inkLuma && luma[i] > inkLevel && (far || hue)) other[i] = 1;
-        else notOther[i] = 1;
-      }
-      const inside = distanceTo(notOther, width, height);
-      // 폭이 있는 곳만 (가운데에서 reach 만큼 되돌려 넓힌 곳): 테두리 가장자리의 번진 한두 줄은 그대로 테두리다
-      const reach = s.minHalfWidth * 2;
-      const core = new Uint8Array(n);
-      let anyCore = false;
-      for (let i = 0; i < n; i++) {
-        if (other[i] === 1 && inside[i] >= reach) {
-          core[i] = 1;
-          anyCore = true;
-        }
-      }
-      if (anyCore) {
-        const toCore = distanceTo(core, width, height);
-        for (let i = 0; i < n; i++) if (other[i] === 1 && toCore[i] <= reach) light[i] = 1;
-      }
     }
   }
   const depth = distanceTo(light, width, height);

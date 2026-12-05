@@ -82,15 +82,15 @@ describe('색칠본 한 장으로 그림 만들기', () => {
     expect(r.painting.lineColor).toEqual([0, 0, 0]);
   });
 
-  it('테두리와 색이 다른 어두운 색으로 넓게 칠한 곳은 칠하는 칸이다', () => {
+  it('어둡더라도 검정이 아닌 색(짙은 남색)으로 칠한 곳은 칠하는 칸이다', () => {
     const w = 300;
     const h = 200;
-    const NAVY: Rgb = [30, 45, 95];
+    const NAVY: Rgb = [2, 28, 63];
     // 가운데가 짙은 남색. 검은 테두리(굵기 1)는 초록과 분홍을 셋씩으로 나눈다
     const r = build(image(w, h, (x) => (x === 25 || x === 50 || x === 250 || x === 275 ? INK : x < 100 ? GREEN : x < 200 ? NAVY : PINK)), w, h);
     expect(r.cells).toBe(7);
     const p = r.painting;
-    expect(p.palette.find((e) => e.number === p.assignment[p.seg.ids[100 * w + 150] - 1])!.color).toBe('#1E2D5F');
+    expect(p.palette.find((e) => e.number === p.assignment[p.seg.ids[100 * w + 150] - 1])!.color).toBe('#021C3F');
   });
 
   it('테두리가 굵은 그림에서는 굵은 테두리도 선이다 (칠하는 칸이 되지 않는다)', () => {

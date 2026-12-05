@@ -21,5 +21,5 @@ export const COLOR_RECIPES: ColorRecipe[] = [
   { id: 'ocean-ichthyosaur', colored: 'docs/samples/ocean-ichthyosaur-colored-v2.webp' },
   { id: 'winter-cabin', colored: 'docs/samples/winter-cabin-colored-v2.webp' },
   { id: 'rose-peony', colored: 'docs/samples/rose-peony-colored-v2.webp' },
-  { id: 'cypress-wheat', colored: 'docs/samples/cypress-wheat-colored-v2.webp' },
+  { id: 'cypress-wheat', colored: 'docs/samples/cypress-wheat-colored-v3.webp' },
 ];
