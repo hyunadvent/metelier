@@ -1,4 +1,4 @@
-import { isPropCopy, MAX_PROP_COPIES, MAX_WALL_PICTURES, PICTURE_SLOTS, PLANT_SLOTS, PROP_IDS, UNLOCK_IDS, type AtelierDecor, type PropPlace, type WallPicture } from './decor';
+import { isPropCopy, MAX_ALIVE, MAX_PROP_COPIES, MAX_WALL_PICTURES, PICTURE_SLOTS, PLANT_SLOTS, PROP_IDS, UNLOCK_IDS, type AtelierDecor, type PropPlace, type WallPicture } from './decor';
 
 /** 두 꾸밈에 나오는 물건 열쇠 모두 (처음부터 있던 물건 + 양쪽의 복사본) */
 function propKeysOf(a: AtelierDecor, b: AtelierDecor): string[] {
@@ -11,7 +11,8 @@ function propKeysOf(a: AtelierDecor, b: AtelierDecor): string[] {
  * 이 기기에서 건 그림이 통째로 사라진다. 그래서 화분 자리, 액자 자리, 벽 그림 하나하나를 따로 맞춘다.
  *
  * 열쇠: "plant:<자리>", "picture:<자리>", "wall:<벽 그림 ID>", "exhibit:<전시관 그림 ID>", "palette:colors" (나만의 물감 전체),
- * "prop:<물건>" (옮긴 자리). 포인트로 연 것(unlocks)은 기록 없이 두 쪽을 합친다 (한 번 열면 닫히지 않는다).
+ * "prop:<물건>" (옮긴 자리), "alive:<그림 ID>" (숨결을 불어넣거나 거둔 때).
+ * 포인트로 연 것(unlocks)은 기록 없이 두 쪽을 합친다 (한 번 열면 닫히지 않는다).
  */
 export interface DecorStamps {
   /** 그 조각을 마지막으로 바꾼(걸거나 옮긴) 때 */
@@ -29,7 +30,7 @@ function stampMap(raw: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   if (typeof raw !== 'object' || raw === null) return out;
   for (const [key, value] of Object.entries(raw)) {
-    if (typeof value === 'number' && Number.isFinite(value) && value > 0 && /^(plant|picture|wall|exhibit|palette|prop|skin):[a-z0-9-]{1,41}$/.test(key)) out[key] = value;
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0 && /^(plant|picture|wall|exhibit|palette|prop|skin|alive):[a-z0-9-]{1,41}$/.test(key)) out[key] = value;
   }
   return out;
 }
@@ -58,6 +59,10 @@ export function stampChanges(prev: AtelierDecor, next: AtelierDecor, stamps: Dec
   for (const id of propKeysOf(prev, next)) {
     if (JSON.stringify(prev.props?.[id] ?? null) !== JSON.stringify(next.props?.[id] ?? null)) changed[`prop:${id}`] = now;
   }
+  // 숨결: 불어넣은 것도 거둔 것도 그림마다 때를 적는다 (거둔 것이 다른 기기에서 되살아나지 않게)
+  for (const id of aliveIdsOf(prev, next)) {
+    if ((prev.alive?.includes(id) ?? false) !== (next.alive?.includes(id) ?? false)) changed[`alive:${id}`] = now;
+  }
   for (const [prefix, prevWall, nextWall] of [
     ['wall', prev.wall, next.wall],
     ['exhibit', prev.exhibit ?? [], next.exhibit ?? []],
@@ -79,6 +84,11 @@ export function stampChanges(prev: AtelierDecor, next: AtelierDecor, stamps: Dec
     }
   }
   return { changed, removed };
+}
+
+/** 두 꾸밈에 나오는 숨결을 불어넣은 그림 모두 (앞 꾸밈의 차례대로) */
+function aliveIdsOf(a: AtelierDecor, b: AtelierDecor): string[] {
+  return [...new Set([...(a.alive ?? []), ...(b.alive ?? [])])];
 }
 
 export interface StampedDecor {
@@ -145,6 +155,10 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
   const earned: Record<string, number> = { ...first.decor.earned };
   for (const [id, times] of Object.entries(second.decor.earned ?? {})) earned[id] = Math.max(earned[id] ?? 0, times);
   const exhibitSmall = pick('skin:exhibit-size', first.decor.exhibitSmall, second.decor.exhibitSmall);
+  // 숨결: 그림마다 나중에 불어넣거나 거둔 쪽을 따른다
+  const alive = aliveIdsOf(first.decor, second.decor)
+    .filter((id) => pick(`alive:${id}`, first.decor.alive?.includes(id) ?? false, second.decor.alive?.includes(id) ?? false))
+    .slice(0, MAX_ALIVE);
   // 물건마다 나중에 바꾼 쪽을 따른다 (복사본은 지운 쪽이 나중이면 지운다)
   const props: Partial<Record<string, PropPlace>> = {};
   let copies = 0;
@@ -171,6 +185,7 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
       ...(exhibitSmall ? { exhibitSmall } : {}),
       ...(bonusPoints > 0 ? { bonusPoints } : {}),
       ...(Object.keys(earned).length ? { earned } : {}),
+      ...(alive.length ? { alive } : {}),
     },
     stamps: { changed, removed },
   };

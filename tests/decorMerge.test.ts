@@ -169,3 +169,30 @@ describe('포인트를 받은 횟수 합치기', () => {
     expect(mergeDecor(device(DEFAULT_DECOR, 500), device(DEFAULT_DECOR, 400), 'a', 600).decor.earned).toBeUndefined();
   });
 });
+
+describe('숨결 합치기', () => {
+  const withAlive = (alive: string[]): AtelierDecor => ({ ...DEFAULT_DECOR, ...(alive.length ? { alive } : {}) });
+
+  it('기기마다 따로 불어넣은 그림은 모두 남는다', () => {
+    const a = device(withAlive(['sunny-kitten']), 100);
+    const b = device(withAlive(['cloud-mountain']), 200);
+    expect(a.stamps.changed['alive:sunny-kitten']).toBe(100);
+    expect(mergeDecor(a, b, 'a', 300).decor.alive).toEqual(['sunny-kitten', 'cloud-mountain']);
+    expect(mergeDecor(b, a, 'a', 300).decor.alive).toEqual(['cloud-mountain', 'sunny-kitten']);
+  });
+
+  it('나중에 거둔 쪽을 따른다 (거둔 그림이 다른 기기에서 되살아나지 않는다)', () => {
+    const breathed = device(withAlive(['sunny-kitten']), 100);
+    const taken = device(withAlive([]), 200, breathed);
+    expect(taken.stamps.changed['alive:sunny-kitten']).toBe(200);
+    expect(mergeDecor(breathed, taken, 'a', 300).decor.alive).toBeUndefined();
+    expect(mergeDecor(taken, breathed, 'a', 300).decor.alive).toBeUndefined();
+    // 그 뒤에 다시 불어넣으면 다시 살아난다
+    const again = device(withAlive(['sunny-kitten']), 400, taken);
+    expect(mergeDecor(taken, again, 'a', 500).decor.alive).toEqual(['sunny-kitten']);
+  });
+
+  it('한 번도 불어넣지 않았으면 적지 않는다', () => {
+    expect(mergeDecor(device(DEFAULT_DECOR, 500), device(DEFAULT_DECOR, 400), 'a', 600).decor.alive).toBeUndefined();
+  });
+});

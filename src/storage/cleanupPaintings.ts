@@ -39,7 +39,7 @@ function pictureFor(slot: (typeof PICTURE_SLOTS)[number], known: ReadonlySet<str
 }
 
 /**
- * 꾸밈에서 없어진 그림을 뺀다 (벽에 건 작품, 전시관 작품, 액자에 끼운 그림).
+ * 꾸밈에서 없어진 그림을 뺀다 (벽에 건 작품, 전시관 작품, 액자에 끼운 그림, 포인트 횟수, 숨결).
  * @returns 뺀 것이 있으면 새 꾸밈, 없으면 null
  */
 export function decorWithoutRemoved(decor: AtelierDecor, known: ReadonlySet<string> = KNOWN): AtelierDecor | null {
@@ -62,10 +62,15 @@ export function decorWithoutRemoved(decor: AtelierDecor, known: ReadonlySet<stri
   // 포인트를 받은 횟수도 지운다 (완성작을 지우면 그 포인트도 없어지므로 함께 맞춘다)
   const earned = Object.fromEntries(Object.entries(decor.earned ?? {}).filter(([id]) => paintingExists(id, known)));
   if (Object.keys(earned).length !== Object.keys(decor.earned ?? {}).length) changed = true;
+  // 숨결을 불어넣은 기록도 지운다
+  const alive = (decor.alive ?? []).filter((id) => paintingExists(id, known));
+  if (alive.length !== (decor.alive ?? []).length) changed = true;
   if (!changed) return null;
   const next: AtelierDecor = { ...decor, pictures, wall };
   if (Object.keys(earned).length > 0) next.earned = earned;
   else delete next.earned;
+  if (alive.length > 0) next.alive = alive;
+  else delete next.alive;
   if (exhibit && exhibit.length > 0) next.exhibit = exhibit;
   else delete next.exhibit;
   return next;

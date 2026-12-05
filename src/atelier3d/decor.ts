@@ -216,6 +216,12 @@ export interface AtelierDecor {
    */
   earned?: Record<string, number>;
   /**
+   * 숨결을 불어넣은 그림 (그림 ID). 전시관에 걸면 그림 속이 움직인다 (atelier3d/alivePicture.ts).
+   * 빼면 원래의 움직이지 않는 그림으로 돌아간다. 그림 파일과 작품집은 건드리지 않는다.
+   * 어떻게 움직일지는 그림마다 ALIVE_RECIPES 에 적어 두며, 적어 두지 않은 그림은 들어 있어도 움직이지 않는다.
+   */
+  alive?: string[];
+  /**
    * 옮긴 물건의 바닥 위 자리. 옮기지 않은 물건은 적지 않는다 (처음 자리에 있다).
    * 가구 추가로 늘린 복사본은 "crate--k3f9a" 처럼 종류 뒤에 이름표를 붙인 열쇠로 적는다.
    */
@@ -742,6 +748,38 @@ export function parseEarned(raw: unknown): Record<string, number> {
   return out;
 }
 
+/** 숨결을 불어넣은 그림은 이만큼까지 적는다 */
+export const MAX_ALIVE = 200;
+
+export function parseAlive(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out = new Set<string>();
+  for (const id of raw) {
+    if (out.size >= MAX_ALIVE) break;
+    if (typeof id === 'string' && PAINTING_ID.test(id)) out.add(id);
+  }
+  return [...out];
+}
+
+/** 숨결을 불어넣은 그림인가 (전시관에 걸면 움직인다) */
+export function isPaintingAlive(decor: Pick<AtelierDecor, 'alive'>, paintingId: string): boolean {
+  return decor.alive?.includes(paintingId) ?? false;
+}
+
+/**
+ * 그림에 숨결을 불어넣거나(on) 거둔다(off). 거두면 움직이지 않는 그림으로 돌아간다.
+ * 바뀐 것이 없으면 받은 꾸밈을 그대로 돌려준다.
+ */
+export function setPaintingAlive(decor: AtelierDecor, paintingId: string, on: boolean): AtelierDecor {
+  const now = isPaintingAlive(decor, paintingId);
+  if (now === on || !PAINTING_ID.test(paintingId)) return decor;
+  const alive = on ? [...(decor.alive ?? []), paintingId] : (decor.alive ?? []).filter((id) => id !== paintingId);
+  if (alive.length > MAX_ALIVE) return decor;
+  const next: AtelierDecor = { ...decor, alive };
+  if (alive.length === 0) delete next.alive;
+  return next;
+}
+
 /** 그림을 완성해 포인트를 받았다고 적는다 (한 번 더 쌓는다) */
 export function addEarned(decor: AtelierDecor, paintingId: string, alreadyCounted = 0): AtelierDecor {
   const earned = { ...decor.earned };
@@ -824,6 +862,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
           exhibitSmall?: unknown;
           bonusPoints?: unknown;
           earned?: unknown;
+          alive?: unknown;
         })
       : {};
   const saved = source.pictures ?? {};
@@ -860,6 +899,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
     ...(source.exhibitSmall === true ? { exhibitSmall: true as const } : {}),
     ...(parseBonus(source.bonusPoints) ? { bonusPoints: parseBonus(source.bonusPoints) } : {}),
     ...(Object.keys(parseEarned(source.earned)).length ? { earned: parseEarned(source.earned) } : {}),
+    ...(parseAlive(source.alive).length ? { alive: parseAlive(source.alive) } : {}),
   };
 }
 

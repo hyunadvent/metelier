@@ -77,3 +77,15 @@ describe('없어진 그림의 포인트 기록', () => {
     expect(next?.earned).toBeUndefined();
   });
 });
+
+describe('없어진 그림의 숨결', () => {
+  it('없어진 그림에 불어넣은 숨결도 뺀다', () => {
+    const decor = { ...normalizeDecor(null), alive: ['sunny-kitten', 'swallows'] };
+    expect(decorWithoutRemoved(decor, known)?.alive).toEqual(['sunny-kitten']);
+    expect(decorWithoutRemoved({ ...normalizeDecor(null), alive: ['swallows'] }, known)?.alive).toBeUndefined();
+  });
+
+  it('남은 그림의 숨결뿐이면 건드리지 않는다', () => {
+    expect(decorWithoutRemoved({ ...normalizeDecor(null), alive: ['sunny-kitten'] }, known)).toBeNull();
+  });
+});

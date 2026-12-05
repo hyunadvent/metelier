@@ -55,7 +55,10 @@ export interface AliveLayer {
   stick?: number;
 }
 
-/** 지금은 시험으로 적어 둔 그림만 살아 있다. 퀘스트를 붙이면 계정에 적힌 그림만 살아난다. */
+/**
+ * 그림마다 어떻게 움직이는가. 움직이는 것은 숨결을 불어넣은 그림(화실 꾸밈의 alive)이고,
+ * 여기에 적어 두지 않은 그림은 숨결을 불어넣어도 움직이지 않는다.
+ */
 export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
   // 2·3·4·7: 산 아래 구름 바다의 크림색·회색 구름. 1 은 하늘, 5·6·8·9 는 산
   'cloud-mountain': { billow: [2, 3, 4, 7], mistFrom: 0.42 },

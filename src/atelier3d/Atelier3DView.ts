@@ -330,6 +330,8 @@ export class Atelier3DView {
   /** 화실 그림 벽의 그림과 전시관의 그림 */
   private atelierWall: WallPicture[] = [];
   private exhibitWall: WallPicture[] = [];
+  /** 숨결을 불어넣은 그림 (전시관에 걸면 움직인다) */
+  private aliveIds: ReadonlySet<string> = new Set();
   /** 지금 전시관에 있는가 */
   private inExhibit = false;
   /** 스크린샷용 포즈: 걷거나 앉기 전까지 이 자세로 있는다 */
@@ -446,6 +448,7 @@ export class Atelier3DView {
     this.renderer.shadowMap.autoUpdate = false;
     this.atelierWall = decor.wall;
     this.exhibitWall = decor.exhibit ?? [];
+    this.aliveIds = new Set(decor.alive ?? []);
     this.props = { ...(decor.props ?? {}) };
     this.applyStacking();
     // 벽 그림과 이젤 그림까지 올라와야 화실이 다 준비된 것이다 (로딩 화면이 이것을 기다린다)
@@ -605,6 +608,7 @@ export class Atelier3DView {
     this.atelierWall = decor.wall;
     this.setExhibitExpanded(exhibitExpandedOf(decor));
     this.exhibitWall = decor.exhibit ?? [];
+    this.aliveIds = new Set(decor.alive ?? []);
     this.room.setExhibitOpen(decor.unlocks?.includes('exhibition') ?? false);
     this.setSkins(decor);
     this.character.setOutfit(decor.outfit ?? {});
@@ -626,8 +630,8 @@ export class Atelier3DView {
     const wall = listOf();
     const [images, alive] = await Promise.all([
       Promise.all(wall.map((p) => this.wallImages.get(p.paintingId))),
-      // 그림 속이 움직이는 것은 전시관에 건 그림뿐이다
-      Promise.all(wall.map((p) => (area === 'exhibit' ? this.aliveMasks.get(p.paintingId) : null))),
+      // 그림 속이 움직이는 것은 숨결을 불어넣고 전시관에 건 그림뿐이다
+      Promise.all(wall.map((p) => (area === 'exhibit' && this.aliveIds.has(p.paintingId) ? this.aliveMasks.get(p.paintingId) : null))),
     ]);
     if (this.destroyed || wall !== listOf()) return;
     const views: WallPictureView[] = [];
