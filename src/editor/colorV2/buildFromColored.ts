@@ -21,27 +21,19 @@ export interface ColorBuildSettings {
   inkContrast: number;
   /** 가는 줄로 보는 굵기의 절반 (길이): 이보다 굵은 어두운 띠는 밝기(inkLuma)로만 테두리인지 본다 */
   inkThinWidth: number;
-  /** 어두운 곳의 폭(반지름)이 이보다 넓으면 선이 아니라 칠하는 면으로 본다 (길이) */
-  inkHalfWidth: number;
-  /**
-   * 어두운 곳의 폭이 이 그림의 가장 굵은 테두리의 이 배수보다 넓어야 면으로 본다.
-   * 테두리 두세 줄이 만나는 곳은 테두리보다 1.2~1.4배 넓다: 그런 곳이 칸이 되지 않게 그보다 크게 잡는다
-   */
-  inkWideRatio: number;
-  /** 가장 굵은 테두리는 보통 굵기의 이 배수를 넘지 않는다고 본다 (그보다 굵은 어두운 곳은 칠한 면) */
-  inkSpread: number;
   /** 어두운 픽셀이라도 색이 이 그림의 테두리 색에서 이 거리(RGB) 넘게 멀면 테두리가 아니라 어두운 색으로 칠한 곳으로 본다 */
   inkColorDistance: number;
+  /**
+   * 어두운 픽셀의 색조(밝기를 뺀 색)가 테두리의 색조에서 이 거리(RGB) 넘게 멀어도 어두운 색으로 칠한 곳으로 본다.
+   * 짙은 남색·짙은 갈색은 검정과 밝기는 비슷해도 색조가 다르다. 밝기가 inkLuma 의 절반을 넘는 픽셀에서만 본다
+   */
+  inkHueDistance: number;
   /** 색이 테두리 색에서 이 거리(RGB) 안인 덩어리는 번호가 들어가지 않으면 칸이 아니라 테두리로 본다 */
   inkSameDistance: number;
   /** 테두리에서 이 거리 안의 픽셀 가운데 둘레보다 어두운 것은 테두리가 번진 자리로 본다 (길이) */
   fringeWidth: number;
   /** 번진 자리로 보는 어두운 정도: 둘레(fringeWidth 안)의 가장 밝은 값보다 이만큼 넘게 어둡다 (밝기) */
   fringeContrast: number;
-  /** 어두운 면의 가장자리에서 이 거리 안에 남은 어두운 조각은 선이 아니라 그 면에 넣는다 (길이) */
-  faceRim: number;
-  /** 어두운 면에 붙은 테두리 조각의 넓이가 (면으로 보는 반지름 × 이 값)² 보다 작으면 선이 아니라 그 면에 넣는다 */
-  facePieceRatio: number;
   /** 칸 경계를 다듬을 때 보는 둘레의 반지름 (길이). 색 덩어리의 경계는 픽셀 잡음을 따라 울퉁불퉁하다 */
   borderSmooth: number;
   /** 색칠본 색을 처음에 몇 가지로 묶을지 (넉넉히 잡고, 비슷한 이웃은 joinDistance 로 다시 합친다) */
@@ -77,15 +69,11 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   inkSoftLuma: 110,
   inkContrast: 35,
   inkThinWidth: 6,
-  inkHalfWidth: 7,
-  inkWideRatio: 1.6,
-  inkSpread: 3,
   inkColorDistance: 70,
+  inkHueDistance: 14,
   inkSameDistance: 35,
   fringeWidth: 4,
   fringeContrast: 16,
-  faceRim: 3,
-  facePieceRatio: 3,
   borderSmooth: 3,
   colors: 48,
   smoothRadius: 1,
@@ -101,6 +89,8 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   labelPx: 13,
 };
 
+/** 선을 그리는 색: 색칠본의 테두리가 검정이 아니어도 검정으로 그린다 */
+export const INK_COLOR = [0, 0, 0] as const;
 /** 선으로 보는 어두운 정도 (그림 패키지의 선 그림 기준) */
 export const LINE_THRESHOLD = 110;
 /** 색칠본 색과 이보다 먼(RGB 거리) 픽셀을 "다르다" 로 센다 */
@@ -110,10 +100,8 @@ export function scaledColorSettings(settings: ColorBuildSettings, width: number,
   const k = Math.max(width, height) / REFERENCE_SIZE;
   return {
     ...settings,
-    inkHalfWidth: settings.inkHalfWidth * k,
     inkThinWidth: Math.max(1, Math.round(settings.inkThinWidth * k)),
     fringeWidth: Math.max(1, Math.round(settings.fringeWidth * k)),
-    faceRim: settings.faceRim * k,
     borderSmooth: Math.max(1, Math.round(settings.borderSmooth * k)),
     smoothRadius: Math.max(1, Math.round(settings.smoothRadius * k)),
     minArea: Math.max(1, Math.round(settings.minArea * k * k)),
@@ -288,7 +276,8 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   const s = scaledColorSettings(settings, width, height);
   const n = width * height;
 
-  // 1. 테두리: 어둡고 좁은 곳. 어두워도 넓은 곳(반지름 inkHalfWidth 의 원이 들어가는 곳)은 칠하는 면이다
+  // 1. 테두리: 어두운 곳은 폭과 관계없이 모두 선이다 (검은 눈동자처럼 넓게 칠한 검정도 선으로 처음부터 채워진다).
+  // 선과 면을 굵기로 가르면 선이 만나 굵어진 자리가 검은 칸이 되기 때문이다. 칠하는 칸이 되는 어두운 곳은 테두리와 색이 다른 곳뿐이다
   const luma = new Uint8Array(n);
   const light = new Uint8Array(n);
   for (let i = 0; i < n; i++) luma[i] = Math.round(0.299 * colored[i * 4] + 0.587 * colored[i * 4 + 1] + 0.114 * colored[i * 4 + 2]);
@@ -333,8 +322,15 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
       const inkLevel = 0.299 * inkColor[0] + 0.587 * inkColor[1] + 0.114 * inkColor[2];
       const other = new Uint8Array(n).fill(LINE);
       const notOther = new Uint8Array(n);
+      const inkHue = [inkColor[0] - inkLevel, inkColor[1] - inkLevel, inkColor[2] - inkLevel];
       for (let i = 0; i < n; i++) {
-        if (!light[i] && luma[i] < s.inkLuma && luma[i] > inkLevel && Math.hypot(colored[i * 4] - inkColor[0], colored[i * 4 + 1] - inkColor[1], colored[i * 4 + 2] - inkColor[2]) > s.inkColorDistance) other[i] = 1;
+        const r = colored[i * 4];
+        const g = colored[i * 4 + 1];
+        const b = colored[i * 4 + 2];
+        const far = Math.hypot(r - inkColor[0], g - inkColor[1], b - inkColor[2]) > s.inkColorDistance;
+        // 색조는 아주 어둡지 않은 픽셀에서만 본다: 색 위에 그은 검은 선은 가운데까지 그 색이 옅게 비쳐, 아주 어두운 곳의 색조는 믿을 수 없다
+        const hue = luma[i] > s.inkLuma / 2 && Math.hypot(r - luma[i] - inkHue[0], g - luma[i] - inkHue[1], b - luma[i] - inkHue[2]) > s.inkHueDistance;
+        if (!light[i] && luma[i] < s.inkLuma && luma[i] > inkLevel && (far || hue)) other[i] = 1;
         else notOther[i] = 1;
       }
       const inside = distanceTo(notOther, width, height);
@@ -355,9 +351,7 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     }
   }
   const depth = distanceTo(light, width, height);
-  // 그림마다 테두리 굵기가 다르다: 이 그림의 테두리 굵기를 재서, 그보다 훨씬 넓은 곳만 면으로 본다.
-  // 선의 가운데 줄(둘레보다 깊은 픽셀)에서 잰 깊이가 그 선의 반지름이다. 가운데 줄은 선의 길이만큼만 있으므로,
-  // 검게 칠한 넓은 면이 있어도 가운데 값은 길게 이어진 테두리의 굵기를 따른다
+  // 선의 가운데 줄(둘레보다 깊은 픽셀)에서 잰 깊이가 그 선의 반지름이다
   const depthHist = new Uint32Array(512);
   let ridge = 0;
   for (let y = 1; y < height - 1; y++) {
@@ -367,16 +361,6 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
       if (light[i] || d < depth[i - 1] || d < depth[i + 1] || d < depth[i - width] || d < depth[i + width]) continue;
       depthHist[Math.min(511, Math.round(d * 4))]++;
       ridge++;
-    }
-  }
-  // 한 그림에 가는 선과 굵은 테두리가 섞여 있다: 가장 굵은 테두리(가운데 줄의 위쪽 2% 를 뺀 가장 큰 반지름)를 기준으로 삼는다.
-  // 보통 굵기를 기준으로 하면 굵은 테두리가 서로 만나는 곳(조금 더 넓다)이 면으로 잡혀 검은 칸이 된다
-  let thickest = 0;
-  for (let b = 0, seen = 0; b < 512; b++) {
-    seen += depthHist[b];
-    if (seen >= ridge * 0.98) {
-      thickest = b / 4;
-      break;
     }
   }
   // 가장 가는 테두리: 가운데 줄의 아래쪽 5% 를 뺀 가장 작은 반지름 (선의 끝과 잡티는 더 가늘게 재어지므로 뺀다).
@@ -390,76 +374,8 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     }
   }
   const addedWidth = Math.max(s.lineWidth, Math.round(thinnest * 2 - 1));
-  // 어두운 색으로 칠한 좁은 칸이 많으면 (짙은 남색 잎처럼) 그 칸의 가운데 줄이 위쪽 2% 를 넘겨 "가장 굵은 테두리" 로 잡힌다.
-  // 한 그림의 테두리는 보통 굵기(가운데 값)의 inkSpread 배를 넘지 않는다고 보고, 그보다 굵게 재어지면 그만큼으로 낮춘다
-  let typical = 0;
-  for (let b = 0, seen = 0; b < 512 && ridge > 0; b++) {
-    seen += depthHist[b];
-    if (seen >= ridge * 0.5) {
-      typical = b / 4;
-      break;
-    }
-  }
-  const faceHalfWidth = Math.max(s.inkHalfWidth, Math.min(thickest, typical * s.inkSpread) * s.inkWideRatio);
-  const wide = new Uint8Array(n);
-  let anyWide = false;
-  for (let i = 0; i < n; i++) {
-    if (depth[i] > faceHalfWidth) {
-      wide[i] = 1;
-      anyWide = true;
-    }
-  }
-  const toWide = anyWide ? distanceTo(wide, width, height) : null;
   const line = new Uint8Array(n);
-  // 면은 넓은 곳에서 faceHalfWidth 만큼 되돌려 넓힌 곳이다. 면의 가장자리에 남는 얇은 조각(굴곡진 곳의 초승달 모양)까지
-  // 면에 넣는다 (faceRim): 그대로 두면 면 둘레에 굵기가 들쭉날쭉한 선으로 남는다
-  for (let i = 0; i < n; i++) if (!light[i] && (toWide === null || toWide[i] > faceHalfWidth + s.faceRim)) line[i] = 1;
-
-  // 면에 붙어 있는 작은 테두리 조각은 그 면의 일부다 (눈동자의 반짝이와 눈 가장자리 사이처럼 검은 곳이 가늘게 이어진 자리).
-  // 선으로 두면 그 면을 칠해도 그 자리만 선 색으로 남아 덜 칠한 것처럼 보인다. 길게 이어진 테두리는 조각이 크므로 선으로 남는다
-  if (anyWide) {
-    const lineLabel = new Uint8Array(n).fill(LINE);
-    for (let i = 0; i < n; i++) if (line[i]) lineLabel[i] = 1;
-    const pieces = components(lineLabel, width, height);
-    const pieceSize = new Int32Array(pieces.count + 1);
-    const isFace = (j: number) => !light[j] && !line[j];
-    // 조각이 붙어 있는 면과 색이 같아야 그 면의 일부다. 색이 다르면 (짙은 남색 면 사이를 지나는 검은 테두리처럼)
-    // 면과 면을 가르는 테두리이므로 선으로 둔다
-    const faceLabel = new Uint8Array(n).fill(LINE);
-    for (let i = 0; i < n; i++) if (isFace(i)) faceLabel[i] = 1;
-    const faces = components(faceLabel, width, height);
-    const pieceSum = new Float64Array((pieces.count + 1) * 3);
-    const faceSum = new Float64Array((faces.count + 1) * 4);
-    const touching = new Map<number, Set<number>>();
-    for (let i = 0; i < n; i++) {
-      const fc = faces.comp[i];
-      if (fc) {
-        for (let k2 = 0; k2 < 3; k2++) faceSum[fc * 4 + k2] += colored[i * 4 + k2];
-        faceSum[fc * 4 + 3]++;
-      }
-      const c = pieces.comp[i];
-      if (!c) continue;
-      pieceSize[c]++;
-      for (let k2 = 0; k2 < 3; k2++) pieceSum[c * 3 + k2] += colored[i * 4 + k2];
-      const x = i % width;
-      for (const j of [x > 0 ? i - 1 : -1, x + 1 < width ? i + 1 : -1, i - width, i + width]) {
-        if (j < 0 || j >= n || !faces.comp[j]) continue;
-        let set = touching.get(c);
-        if (!set) touching.set(c, (set = new Set()));
-        set.add(faces.comp[j]);
-      }
-    }
-    const limit = (faceHalfWidth * s.facePieceRatio) ** 2;
-    const rejoin = new Uint8Array(pieces.count + 1);
-    for (const [c, set] of touching) {
-      if (pieceSize[c] >= limit) continue;
-      for (const fc of set) {
-        const d = Math.hypot(pieceSum[c * 3] / pieceSize[c] - faceSum[fc * 4] / faceSum[fc * 4 + 3], pieceSum[c * 3 + 1] / pieceSize[c] - faceSum[fc * 4 + 1] / faceSum[fc * 4 + 3], pieceSum[c * 3 + 2] / pieceSize[c] - faceSum[fc * 4 + 2] / faceSum[fc * 4 + 3]);
-        if (d <= s.joinDistance) rejoin[c] = 1;
-      }
-    }
-    for (let i = 0; i < n; i++) if (rejoin[pieces.comp[i]]) line[i] = 0;
-  }
+  for (let i = 0; i < n; i++) if (!light[i]) line[i] = 1;
 
   // 2. 색을 넉넉한 가짓수로 묶고, 둘레의 흔한 색으로 다듬는다
   const sample: number[][] = [];
@@ -575,7 +491,7 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     }
   }
   // 테두리 색의 덩어리인데 번호가 들어가지 않을 만큼 좁으면 칸이 아니라 테두리다.
-  // (어두운 면에 붙은 검은 테두리는 면과 한 덩어리로 잡혔다가 색으로 갈라져 가느다란 검은 칸이 된다. 그대로 두면 선이 있을 자리가 빈 칸으로 남는다)
+  // (어두운 색으로 칠한 곳에 붙은 검은 테두리는 그 곳과 함께 칠하는 곳으로 잡혔다가 색으로 갈라져 가느다란 검은 칸이 된다. 그대로 두면 선이 있을 자리가 빈 칸으로 남는다)
   const inkPiece = new Uint8Array(first.count + 1);
   if (inkTone) {
     const tone = new Float64Array((first.count + 1) * 3);
@@ -947,7 +863,7 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     if ((colored[i * 4] - f[0]) ** 2 + (colored[i * 4 + 1] - f[1]) ** 2 + (colored[i * 4 + 2] - f[2]) ** 2 > limit) bad++;
   }
   return {
-    painting: { width, height, darkness, seg, regions, assignment: finalAssignment, palette },
+    painting: { width, height, darkness, seg, regions, assignment: finalAssignment, palette, lineColor: INK_COLOR },
     cells: count,
     paints: palette.length,
     smallCells,

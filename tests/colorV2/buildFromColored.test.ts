@@ -16,7 +16,7 @@ function image(width: number, height: number, paint: (x: number, y: number) => R
 
 /** 시험 그림은 작으므로 크기에 맞춰 줄이지 않은 값을 쓴다: 긴 쪽을 2048 로 본다 */
 const settings = { ...DEFAULT_COLOR_BUILD };
-const build = (data: Uint8ClampedArray, w: number, h: number) => buildFromColored(data, w, h, { ...settings, minArea: 60 * (2048 / Math.max(w, h)) ** 2, inkHalfWidth: 7 * (2048 / Math.max(w, h)), minHalfWidth: 1.5 * (2048 / Math.max(w, h)), labelScreen: 360 * (Math.max(w, h) / 2048) });
+const build = (data: Uint8ClampedArray, w: number, h: number) => buildFromColored(data, w, h, { ...settings, minArea: 60 * (2048 / Math.max(w, h)) ** 2, minHalfWidth: 1.5 * (2048 / Math.max(w, h)), labelScreen: 360 * (Math.max(w, h) / 2048) });
 
 describe('색칠본 한 장으로 그림 만들기', () => {
   it('테두리가 없어도 색이 다르면 칸을 나누고 그 경계에 얇은 선을 긋는다', () => {
@@ -72,14 +72,25 @@ describe('색칠본 한 장으로 그림 만들기', () => {
     expect(build(image(w, h, (x) => (x < 150 ? GREEN : PINK)), w, h).addedLineWidth).toBe(1);
   });
 
-  it('넓게 칠한 어두운 면은 선이 아니라 칠하는 칸이다', () => {
+  it('넓게 칠한 검정은 칸이 되지 않고 선으로 채워진다 (선은 검정으로 그린다)', () => {
     const w = 200;
     const h = 120;
     const r = build(image(w, h, (x) => (x < 100 ? INK : PINK)), w, h);
-    expect(r.cells).toBe(2);
+    expect(r.cells).toBe(1);
+    expect(r.paints).toBe(1);
+    expect(r.painting.darkness[60 * w + 30]).toBeGreaterThanOrEqual(200);
+    expect(r.painting.lineColor).toEqual([0, 0, 0]);
+  });
+
+  it('테두리와 색이 다른 어두운 색으로 넓게 칠한 곳은 칠하는 칸이다', () => {
+    const w = 300;
+    const h = 200;
+    const NAVY: Rgb = [30, 45, 95];
+    // 가운데가 짙은 남색. 검은 테두리(굵기 1)는 초록과 분홍을 셋씩으로 나눈다
+    const r = build(image(w, h, (x) => (x === 25 || x === 50 || x === 250 || x === 275 ? INK : x < 100 ? GREEN : x < 200 ? NAVY : PINK)), w, h);
+    expect(r.cells).toBe(7);
     const p = r.painting;
-    const colorAt = (x: number, y: number) => p.palette.find((e) => e.number === p.assignment[p.seg.ids[y * w + x] - 1])!.color;
-    expect(colorAt(30, 60)).toBe('#141416');
+    expect(p.palette.find((e) => e.number === p.assignment[p.seg.ids[100 * w + 150] - 1])!.color).toBe('#1E2D5F');
   });
 
   it('테두리가 굵은 그림에서는 굵은 테두리도 선이다 (칠하는 칸이 되지 않는다)', () => {
