@@ -279,7 +279,7 @@ export function buildExhibition(): ExhibitionRoom {
     const canvasMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: image.texture, roughness: 1 });
     trash.push(canvasMat);
     // 생명이 깃든 그림은 그림 속이 움직인다 (같은 그림을 여럿 걸어도 박자가 어긋나게)
-    if (alive) animatePicture(canvasMat, alive, aliveClock, index);
+    if (alive) trash.push(...animatePicture(canvasMat, alive, aliveClock, index, image.texture.image as CanvasImageSource));
     if (picture.frame === 'gallery-acrylic') {
       // 아크릴 액자: 흰 여백 없이 그림만, 그 앞을 덮는 투명한 판을 네 귀퉁이의 은색 나사로 벽에서 띄워 고정한다
       const sheetW = w + 0.06;

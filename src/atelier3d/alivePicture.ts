@@ -5,65 +5,174 @@ import type { PaintingMeta } from '../coloring/painting';
  * 생명이 깃든 그림: 전시관에 걸면 그림 속이 움직인다.
  *
  * 그림 전체를 흔들지 않고, 그림 패키지의 칸 지도(regions.png)로 "움직이는 칸" 만 골라 움직인다.
- * 아이가 어떤 색으로 칠했든 칸은 같으므로 움직임도 같다.
- * 움직이는 칸의 테두리 가까이는 움직임이 0 으로 잦아들어, 이웃한 산이나 하늘이 끌려 오지 않는다.
+ * 아이가 어떤 색으로 칠했든 칸은 같으므로 움직임도 같다. 움직이는 방법은 두 가지다.
+ *
+ * - 일렁이기(billow·mist): 구름 바다처럼 넓게 이어진 칸의 결이 제자리에서 일렁이고, 그 위로 안개가 흐른다.
+ *   움직이는 칸의 테두리 가까이는 움직임이 0 으로 잦아들어 이웃 칸이 끌려 오지 않는다.
+ * - 층(layers): 구름·해·꽃·고양이처럼 따로 노는 것을 칸 묶음째 떠다니게, 흔들리게, 숨 쉬게 한다.
+ *   층이 비켜난 자리에는 그 둘레의 색으로 메운 "뒤 배경" 이 드러난다.
  *
  * 머티리얼은 MeshStandardMaterial 그대로 두고 텍스처를 읽는 자리만 바꾼다 (onBeforeCompile).
  * 그래서 전시관 조명과 외곽선 효과가 그대로 먹는다.
  */
 export interface AliveRecipe {
   /** 구름처럼 일렁이는 칸의 물감 번호 (그림 패키지 meta.json 의 번호) */
-  billow: number[];
-  /**
-   * 그림 위로 흐르는 안개. 그림의 위에서부터 이 높이(0~1)보다 아래쪽에 낀다.
-   * 없으면 안개가 없다.
-   */
+  billow?: number[];
+  /** 그림 위로 흐르는 안개. 그림의 위에서부터 이 높이(0~1)보다 아래쪽에 낀다. 없으면 안개가 없다. */
   mistFrom?: number;
+  /** 칸 묶음째 움직이는 것들. 앞의 층이 칸을 먼저 가져가고, 뒤의 층이 위에 그려진다. */
+  layers?: AliveLayer[];
 }
 
-/** 지금은 시험으로 "구름 위의 산" 만 살아 있다. 퀘스트를 붙이면 계정에 적힌 그림만 살아난다. */
+/** 움직이는 모양 */
+export type AliveMotion =
+  /** 옆으로 둥실둥실 떠다닌다 (amount: 오가는 폭, 그림 너비 비율) */
+  | 'float'
+  /** 뿌리(pivot)를 축으로 좌우로 흔들린다 (amount: 기우는 각, 도) */
+  | 'sway'
+  /** 발밑(pivot)을 딛고 숨 쉬듯 부풀었다 돌아온다 (amount: 부푸는 비율) */
+  | 'breathe'
+  /** 가운데(pivot)를 축으로 갸웃거리며 살짝 커졌다 작아진다 (amount: 기우는 각, 도) */
+  | 'wiggle';
+
+export interface AliveLayer {
+  /** 이 네모 안에 통째로 들어가는 칸들이 한 층이다 (그림 좌표 0~1: 왼쪽, 위, 오른쪽, 아래) */
+  box: [number, number, number, number];
+  motion: AliveMotion;
+  amount: number;
+  /** 움직임의 축 (그림 좌표). 없으면 네모의 가운데 */
+  pivot?: [number, number];
+  /** 빠르기 (1 이 보통) */
+  speed?: number;
+  /** 박자를 어긋나게 (0~1) */
+  phase?: number;
+  /** 칸 둘레로 더 가져갈 배경의 폭 (그림 너비 비율). 해의 햇살처럼 칸 밖에 그린 선을 함께 움직인다 */
+  halo?: number;
+  /**
+   * 다른 층과 맞닿은 곳은 붙어 있고, 거기서 이만큼(그림 너비 비율) 멀어질수록 크게 움직인다.
+   * 고양이 몸에 붙은 꼬리처럼, 통째로 돌리면 맞닿은 선이 두 겹으로 벌어지는 것에 쓴다 (꼬리가 휘어진다).
+   */
+  stick?: number;
+}
+
+/** 지금은 시험으로 적어 둔 그림만 살아 있다. 퀘스트를 붙이면 계정에 적힌 그림만 살아난다. */
 export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
   // 2·3·4·7: 산 아래 구름 바다의 크림색·회색 구름. 1 은 하늘, 5·6·8·9 는 산
   'cloud-mountain': { billow: [2, 3, 4, 7], mistFrom: 0.42 },
+  // 구름 둘이 떠다니고, 해가 갸웃거리고, 튤립이 흔들리고, 고양이가 숨 쉬며 꼬리를 살랑인다
+  'sunny-kitten': {
+    layers: [
+      // 꼬리는 고양이 몸보다 먼저 가져가고, 몸 뒤로 그린다
+      { box: [0.225, 0.745, 0.41, 0.905], motion: 'sway', amount: 9, pivot: [0.3, 0.765], speed: 1.5, stick: 0.06 },
+      { box: [0.02, 0.02, 0.345, 0.25], motion: 'float', amount: 0.022 },
+      { box: [0.665, 0.02, 0.975, 0.24], motion: 'float', amount: 0.02, phase: 0.45, speed: 0.85 },
+      { box: [0.39, 0.04, 0.6, 0.245], motion: 'wiggle', amount: 6, pivot: [0.492, 0.141], halo: 0.06 },
+      { box: [0.02, 0.37, 0.215, 0.655], motion: 'sway', amount: 5, pivot: [0.152, 0.648], phase: 0.2 },
+      { box: [0.78, 0.345, 0.975, 0.63], motion: 'sway', amount: 5, pivot: [0.868, 0.62], phase: 0.7, speed: 0.9 },
+      { box: [0.22, 0.2, 0.79, 0.93], motion: 'breathe', amount: 0.012, pivot: [0.5, 0.9] },
+    ],
+  },
 };
 
 export function aliveRecipe(paintingId: string): AliveRecipe | null {
   return ALIVE_RECIPES[paintingId] ?? null;
 }
 
-/** 움직임 지도의 긴 변. 움직임은 부드럽게 퍼지므로 그림보다 훨씬 작아도 된다. */
+/** 일렁임 지도의 긴 변. 움직임은 부드럽게 퍼지므로 그림보다 훨씬 작아도 된다. */
 const MASK_SIZE = 512;
-/** 움직이는 칸의 테두리에서 움직임이 잦아드는 폭 (움직임 지도 픽셀) */
-const MASK_SOFTEN = 6;
-
 /**
- * 움직임 지도: R = 일렁이는 세기 (0~1, 테두리로 갈수록 0), G = 안개가 끼는 세기.
- * 그림과 같은 비율, 같은 방향이라 그림 텍스처와 같은 uv 로 읽는다.
+ * 층 지도의 긴 변. 층의 가장자리가 그대로 보이는 경계가 되므로 일렁임 지도보다 촘촘해야 한다
+ * (512 면 꼬리와 몸이 맞닿은 선이 계단처럼 깨진다).
  */
-export async function buildAliveMask(paintingId: string, recipe: AliveRecipe): Promise<THREE.Texture> {
-  const base = `${import.meta.env.BASE_URL}paintings/${paintingId}/`;
-  const [meta, regions] = await Promise.all([
-    fetch(`${base}meta.json`).then((r) => r.json() as Promise<PaintingMeta>),
-    fetch(`${base}regions.png`)
-      .then((r) => r.blob())
-      .then((b) => createImageBitmap(b)),
-  ]);
-  const billow = new Set(recipe.billow);
-  const moving = new Uint8Array(meta.regions.length + 1);
-  for (const r of meta.regions) if (billow.has(r.number)) moving[r.id] = 1;
+const LAYER_SIZE = 1024;
+/** 뒤 배경의 긴 변 (층이 비켜난 좁은 자리에만 보이므로 거칠어도 된다) */
+const BACK_SIZE = 512;
+/** 일렁이는 칸의 테두리에서 움직임이 잦아드는 폭 (움직임 지도 픽셀) */
+const MASK_SOFTEN = 6;
+/**
+ * 층을 칸 둘레로 넓히는 폭 (움직임 지도 픽셀).
+ * 칸 지도는 테두리 선을 이웃한 두 칸이 반씩 나눠 가지므로, 선 전체가 층과 함께 움직이게 바깥 반쪽까지 가져간다.
+ */
+const LAYER_GROW = 3;
+/** 층은 이만큼까지 (셰이더의 배열 크기) */
+const MAX_LAYERS = 8;
+/** 층 지도의 값: 층 번호 × 이 값 (가까운 값으로 읽는다) */
+const LAYER_STEP = 16;
 
+const MOTION_KIND: Record<AliveMotion, number> = { float: 0, sway: 1, breathe: 2, wiggle: 3 };
+
+/** 층 지도와 층마다의 움직임 */
+export interface AliveLayers {
+  /** 층 번호 (0 = 층 없음). 그림과 같은 방향, MASK_SIZE 크기 */
+  ids: Uint8Array;
+  width: number;
+  height: number;
+  texture: THREE.Texture;
+  /** 층마다 (종류, 세기, 빠르기, 박자) */
+  move: THREE.Vector4[];
+  /** 층마다 축 (텍스처 uv: 아래가 0) */
+  pivot: THREE.Vector2[];
+}
+
+/** 살아 있는 그림에 쓰는 지도들 */
+export interface AliveMaps {
+  /** R = 일렁이는 세기 (0~1, 테두리로 갈수록 0), G = 안개가 끼는 세기. 없으면 일렁이지 않는다 */
+  flow: THREE.Texture | null;
+  layers: AliveLayers | null;
+  /** 그림의 가로 / 세로 */
+  aspect: number;
+}
+
+interface RegionMap {
+  ids: Uint8ClampedArray;
+  width: number;
+  height: number;
+}
+
+async function loadRegions(base: string): Promise<RegionMap> {
+  const bitmap = await fetch(`${base}regions.png`)
+    .then((r) => r.blob())
+    .then((b) => createImageBitmap(b));
   // 칸 지도는 칸 ID 를 색으로 적어 두었으므로 섞지 않고 그대로 읽는다
   const src = document.createElement('canvas');
-  src.width = regions.width;
-  src.height = regions.height;
-  const sctx = src.getContext('2d', { willReadFrequently: true })!;
-  sctx.drawImage(regions, 0, 0);
-  regions.close();
-  const ids = sctx.getImageData(0, 0, src.width, src.height).data;
+  src.width = bitmap.width;
+  src.height = bitmap.height;
+  const ctx = src.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return { ids: ctx.getImageData(0, 0, src.width, src.height).data, width: src.width, height: src.height };
+}
 
-  const scale = MASK_SIZE / Math.max(src.width, src.height);
-  const w = Math.max(1, Math.round(src.width * scale));
-  const h = Math.max(1, Math.round(src.height * scale));
+const cellAt = (map: RegionMap, i: number) => map.ids[i * 4] | (map.ids[i * 4 + 1] << 8);
+
+/** 지도 크기 (그림 비율 그대로, 긴 변이 size) */
+function maskSize(map: RegionMap, size = MASK_SIZE): { w: number; h: number; scale: number } {
+  const scale = size / Math.max(map.width, map.height);
+  return { w: Math.max(1, Math.round(map.width * scale)), h: Math.max(1, Math.round(map.height * scale)), scale };
+}
+
+/** 움직임 지도의 한 칸이 가리키는 그림의 칸 */
+function sampleCell(map: RegionMap, x: number, y: number, scale: number): number {
+  const sx = Math.min(map.width - 1, Math.floor((x + 0.5) / scale));
+  const sy = Math.min(map.height - 1, Math.floor((y + 0.5) / scale));
+  return cellAt(map, sy * map.width + sx);
+}
+
+export async function buildAliveMaps(paintingId: string, recipe: AliveRecipe): Promise<AliveMaps> {
+  const base = `${import.meta.env.BASE_URL}paintings/${paintingId}/`;
+  const needsMeta = (recipe.billow?.length ?? 0) > 0;
+  const [map, meta] = await Promise.all([loadRegions(base), needsMeta ? (fetch(`${base}meta.json`).then((r) => r.json()) as Promise<PaintingMeta>) : null]);
+  const flow = recipe.billow?.length || recipe.mistFrom !== undefined ? buildFlow(map, recipe, meta) : null;
+  const layers = recipe.layers?.length ? buildLayers(map, recipe.layers) : null;
+  return { flow, layers, aspect: map.width / map.height };
+}
+
+function buildFlow(map: RegionMap, recipe: AliveRecipe, meta: PaintingMeta | null): THREE.Texture {
+  const billow = new Set(recipe.billow ?? []);
+  const moving = new Set<number>();
+  for (const r of meta?.regions ?? []) if (billow.has(r.number)) moving.add(r.id);
+
+  const { w, h, scale } = maskSize(map);
   const raw = document.createElement('canvas');
   raw.width = w;
   raw.height = h;
@@ -71,15 +180,11 @@ export async function buildAliveMask(paintingId: string, recipe: AliveRecipe): P
   const img = rctx.createImageData(w, h);
   const mistFrom = recipe.mistFrom ?? 2;
   for (let y = 0; y < h; y++) {
-    const sy = Math.min(src.height - 1, Math.floor((y + 0.5) / scale));
     // 안개: 정한 높이부터 조금씩 짙어진다
     const mist = Math.max(0, Math.min(1, (y / h - mistFrom) / 0.18));
     for (let x = 0; x < w; x++) {
-      const sx = Math.min(src.width - 1, Math.floor((x + 0.5) / scale));
-      const o = (sy * src.width + sx) * 4;
-      const id = ids[o] | (ids[o + 1] << 8);
       const k = (y * w + x) * 4;
-      img.data[k] = moving[id] ? 255 : 0;
+      img.data[k] = moving.has(sampleCell(map, x, y, scale)) ? 255 : 0;
       img.data[k + 1] = Math.round(mist * 255);
       img.data[k + 3] = 255;
     }
@@ -109,16 +214,259 @@ export async function buildAliveMask(paintingId: string, recipe: AliveRecipe): P
   return texture;
 }
 
+/** 칸마다 차지한 네모 (그림 픽셀) */
+function cellBoxes(map: RegionMap): { minX: Int32Array; minY: Int32Array; maxX: Int32Array; maxY: Int32Array } {
+  let top = 0;
+  for (let i = 0; i < map.width * map.height; i++) top = Math.max(top, cellAt(map, i));
+  const minX = new Int32Array(top + 1).fill(map.width);
+  const minY = new Int32Array(top + 1).fill(map.height);
+  const maxX = new Int32Array(top + 1).fill(-1);
+  const maxY = new Int32Array(top + 1).fill(-1);
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      const id = cellAt(map, y * map.width + x);
+      if (x < minX[id]) minX[id] = x;
+      if (x > maxX[id]) maxX[id] = x;
+      if (y < minY[id]) minY[id] = y;
+      if (y > maxY[id]) maxY[id] = y;
+    }
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+/** 층 지도를 만든다: 네모 안에 통째로 들어가는 칸을 층마다 가져가고, 둘레로 조금 넓힌다 */
+export function layerIdsFor(map: RegionMap, layers: AliveLayer[]): { ids: Uint8Array; weight: Uint8Array; width: number; height: number } {
+  const boxes = cellBoxes(map);
+  const owner = new Uint8Array(boxes.minX.length);
+  layers.slice(0, MAX_LAYERS).forEach((layer, k) => {
+    const [l, t, r, b] = layer.box;
+    for (let id = 1; id < owner.length; id++) {
+      if (owner[id] || boxes.maxX[id] < 0) continue;
+      const inside =
+        boxes.minX[id] >= l * map.width && boxes.maxX[id] <= r * map.width && boxes.minY[id] >= t * map.height && boxes.maxY[id] <= b * map.height;
+      if (inside) owner[id] = k + 1;
+    }
+  });
+
+  const { w, h, scale } = maskSize(map, LAYER_SIZE);
+  const ids = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) ids[y * w + x] = owner[sampleCell(map, x, y, scale)];
+
+  // 둘레로 넓힌다: 층이 없는 자리로만, 가장 가까운 층이 가져간다 (선의 바깥 반쪽과 햇살 같은 둘레의 선)
+  const reach = layers.slice(0, MAX_LAYERS).map((layer) => Math.round((LAYER_GROW * w) / MASK_SIZE) + Math.round((layer.halo ?? 0) * w));
+  const dist = new Int32Array(w * h).fill(-1);
+  let queue: number[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    if (ids[i]) {
+      dist[i] = 0;
+      queue.push(i);
+    }
+  }
+  for (let step = 1; queue.length; step++) {
+    const next: number[] = [];
+    for (const i of queue) {
+      const layer = ids[i];
+      if (step > reach[layer - 1]) continue;
+      const x = i % w;
+      const y = (i - x) / w;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const j = ny * w + nx;
+          if (dist[j] >= 0) continue;
+          dist[j] = step;
+          ids[j] = layer;
+          next.push(j);
+        }
+      }
+    }
+    queue = next;
+  }
+  return { ids, weight: stickWeights(ids, w, h, layers), width: w, height: h };
+}
+
+/** 거리 지도: from 인 자리에서 몇 칸 떨어졌는가 (limit 까지만 잰다. 그보다 멀면 limit) */
+function distanceFrom(from: (i: number) => boolean, w: number, h: number, limit: number): Int32Array {
+  const dist = new Int32Array(w * h).fill(limit);
+  let queue: number[] = [];
+  for (let i = 0; i < w * h; i++) {
+    if (from(i)) {
+      dist[i] = 0;
+      queue.push(i);
+    }
+  }
+  for (let step = 1; queue.length && step < limit; step++) {
+    const next: number[] = [];
+    for (const i of queue) {
+      const x = i % w;
+      const y = (i - x) / w;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const j = ny * w + nx;
+          if (dist[j] <= step) continue;
+          dist[j] = step;
+          next.push(j);
+        }
+      }
+    }
+    queue = next;
+  }
+  return dist;
+}
+
+/**
+ * 움직임의 무게 (0~255): 붙어 있는 층(stick)은 다른 층과 맞닿은 곳에서 0, 멀어질수록 255.
+ * 층이 옮겨 갈 수 있는 둘레까지 적는다 (셰이더는 지금 그리는 자리의 무게를 읽는다). 나머지는 255.
+ */
+function stickWeights(ids: Uint8Array, w: number, h: number, layers: AliveLayer[]): Uint8Array {
+  const weight = new Uint8Array(w * h).fill(255);
+  layers.slice(0, MAX_LAYERS).forEach((layer, k) => {
+    if (!layer.stick) return;
+    const id = k + 1;
+    const falloff = Math.max(1, Math.round(layer.stick * w));
+    const fromOthers = distanceFrom((i) => ids[i] !== 0 && ids[i] !== id, w, h, falloff);
+    const nearMe = distanceFrom((i) => ids[i] === id, w, h, falloff);
+    for (let i = 0; i < weight.length; i++) {
+      if (nearMe[i] < falloff) weight[i] = Math.round((255 * fromOthers[i]) / falloff);
+    }
+  });
+  return weight;
+}
+
+function buildLayers(map: RegionMap, layers: AliveLayer[]): AliveLayers {
+  const { ids, weight, width, height } = layerIdsFor(map, layers);
+  const data = new Uint8Array(width * height * 4);
+  // 텍스처는 아래 줄부터 올라가므로 위아래를 뒤집어 담는다 (그림 텍스처와 같은 uv 로 읽게)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const k = ((height - 1 - y) * width + x) * 4;
+      data[k] = ids[y * width + x] * LAYER_STEP;
+      data[k + 1] = weight[y * width + x];
+      data[k + 3] = 255;
+    }
+  }
+  // 층 번호는 섞이면 안 되므로 가까운 값으로 읽는다
+  const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.needsUpdate = true;
+  const used = layers.slice(0, MAX_LAYERS);
+  return {
+    ids,
+    width,
+    height,
+    texture,
+    // 붙어 있는 층은 종류에 4 를 더해 알린다
+    move: used.map((l) => new THREE.Vector4(MOTION_KIND[l.motion] + (l.stick ? 4 : 0), l.motion === 'sway' || l.motion === 'wiggle' ? THREE.MathUtils.degToRad(l.amount) : l.amount, l.speed ?? 1, (l.phase ?? 0) * Math.PI * 2)),
+    pivot: used.map((l) => {
+      const [x, y] = l.pivot ?? [(l.box[0] + l.box[2]) / 2, (l.box[1] + l.box[3]) / 2];
+      return new THREE.Vector2(x, 1 - y);
+    }),
+  };
+}
+
+/**
+ * 층을 걷어 낸 "뒤 배경": 층이 있던 자리를 그 층 밖의 가장 가까운 색으로 메운다.
+ * - 층마다 따로 메운다. 꼬리 뒤는 풀이 아니라 맞닿은 고양이 몸의 털 색으로 메워져야 하기 때문이다.
+ * - 선(어두운 색)은 옮기지 않는다. 선 색이 번지면 비켜난 자리에 검은 얼룩이 남는다.
+ * 아이가 칠한 색으로 만들어야 하므로 그림마다(걸 때마다) 만든다.
+ */
+export function backgroundBehind(image: CanvasImageSource, layers: AliveLayers): THREE.Texture {
+  // 층 지도를 뒤 배경 크기로 줄여 읽는다
+  const shrink = Math.max(1, Math.round(Math.max(layers.width, layers.height) / BACK_SIZE));
+  const w = Math.max(1, Math.floor(layers.width / shrink));
+  const h = Math.max(1, Math.floor(layers.height / shrink));
+  const ids = new Uint8Array(w * h);
+  // 줄인 한 칸에 층이 조금이라도 걸치면 층으로 본다 (층 가장자리에 원래 그림이 비쳐 남지 않게)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let id = 0;
+      for (let dy = 0; dy < shrink && !id; dy++) for (let dx = 0; dx < shrink && !id; dx++) id = layers.ids[(y * shrink + dy) * layers.width + x * shrink + dx];
+      ids[y * w + x] = id;
+    }
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(image, 0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h);
+  const px = img.data;
+  const original = px.slice();
+  const dark = new Uint8Array(w * h);
+  for (let i = 0; i < dark.length; i++) {
+    const o = i * 4;
+    dark[i] = 0.299 * original[o] + 0.587 * original[o + 1] + 0.114 * original[o + 2] < LINE_LUMA ? 1 : 0;
+  }
+  const from = new Int32Array(w * h);
+  for (let layer = 1; layer <= layers.move.length; layer++) {
+    // 이 층 밖의 밝은 자리가 색의 출처다. 거기서부터 한 겹씩 층 안으로 (선 자리는 지나가기만 한다)
+    from.fill(-1);
+    let queue: number[] = [];
+    for (let i = 0; i < ids.length; i++) {
+      if (ids[i] !== layer && !dark[i]) {
+        from[i] = i;
+        queue.push(i);
+      }
+    }
+    while (queue.length) {
+      const next: number[] = [];
+      for (const i of queue) {
+        const x = i % w;
+        const y = (i - x) / w;
+        for (const [dx, dy] of NEIGHBORS) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const j = ny * w + nx;
+          if (from[j] >= 0) continue;
+          from[j] = from[i];
+          next.push(j);
+        }
+      }
+      queue = next;
+    }
+    for (let i = 0; i < ids.length; i++) {
+      if (ids[i] !== layer || from[i] < 0) continue;
+      const o = from[i] * 4;
+      px[i * 4] = original[o];
+      px[i * 4 + 1] = original[o + 1];
+      px[i * 4 + 2] = original[o + 2];
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** 이보다 어두우면 선으로 본다 (뒤 배경에 옮기지 않는다) */
+const LINE_LUMA = 90;
+
+const NEIGHBORS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+
 /** 움직임 지도를 그림마다 한 번만 만든다. */
 export class AliveMaskCache {
-  private readonly cache = new Map<string, Promise<THREE.Texture | null>>();
+  private readonly cache = new Map<string, Promise<AliveMaps | null>>();
 
-  get(paintingId: string): Promise<THREE.Texture | null> {
+  get(paintingId: string): Promise<AliveMaps | null> {
     const recipe = aliveRecipe(paintingId);
     if (!recipe) return Promise.resolve(null);
     let entry = this.cache.get(paintingId);
     if (!entry) {
-      entry = buildAliveMask(paintingId, recipe).catch((e: unknown) => {
+      entry = buildAliveMaps(paintingId, recipe).catch((e: unknown) => {
         console.warn('살아 있는 그림의 움직임 지도를 만들지 못했습니다.', e);
         this.cache.delete(paintingId);
         return null;
@@ -129,7 +477,11 @@ export class AliveMaskCache {
   }
 
   dispose(): void {
-    for (const entry of this.cache.values()) void entry.then((t) => t?.dispose());
+    for (const entry of this.cache.values())
+      void entry.then((maps) => {
+        maps?.flow?.dispose();
+        maps?.layers?.texture.dispose();
+      });
     this.cache.clear();
   }
 }
@@ -141,27 +493,51 @@ export interface AliveClock {
 
 /**
  * 그림 머티리얼이 텍스처를 읽는 자리를 바꿔 그림 속을 움직인다.
- * - 구름 칸: 느린 물결처럼 안쪽 결이 일렁이고, 빛이 천천히 지나간다.
- * - 안개: 구름 바다 위로 옅은 안개가 옆으로 흘러간다.
+ * @param image 그림 텍스처의 원본 (층이 비켜난 자리를 메울 뒤 배경을 여기서 만든다)
+ * @returns 그림을 내릴 때 함께 치울 것들
  */
-export function animatePicture(material: THREE.MeshStandardMaterial, mask: THREE.Texture, clock: AliveClock, seed = 0): void {
+export function animatePicture(
+  material: THREE.MeshStandardMaterial,
+  maps: AliveMaps,
+  clock: AliveClock,
+  seed: number,
+  image: CanvasImageSource,
+): { dispose(): void }[] {
+  const trash: { dispose(): void }[] = [];
+  const back = maps.layers ? backgroundBehind(image, maps.layers) : null;
+  if (back) trash.push(back);
+  const defines: Record<string, string> = {};
+  if (maps.flow) defines.ALIVE_FLOW = '';
+  if (maps.layers) defines.ALIVE_LAYERS = String(maps.layers.move.length);
+  material.defines = { ...material.defines, ...defines };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uAliveTime = clock;
-    shader.uniforms.uAliveMask = { value: mask };
     shader.uniforms.uAliveSeed = { value: seed };
+    shader.uniforms.uAliveAspect = { value: maps.aspect };
+    if (maps.flow) shader.uniforms.uAliveMask = { value: maps.flow };
+    if (maps.layers && back) {
+      shader.uniforms.uAliveLayers = { value: maps.layers.texture };
+      shader.uniforms.uAliveBack = { value: back };
+      shader.uniforms.uLayerMove = { value: maps.layers.move };
+      shader.uniforms.uLayerPivot = { value: maps.layers.pivot };
+    }
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${ALIVE_GLSL}`)
       .replace('#include <map_fragment>', ALIVE_MAP_FRAGMENT);
   };
-  // 살아 있는 그림끼리는 같은 셰이더를 쓰고, 보통 그림과는 다른 셰이더를 쓴다
-  material.customProgramCacheKey = () => 'alive-picture-v1';
+  // 살아 있는 그림끼리는 같은 셰이더를 쓰고 (층 수 같은 차이는 defines 가 가른다), 보통 그림과는 다른 셰이더를 쓴다
+  material.customProgramCacheKey = () => 'alive-picture-v2';
   material.needsUpdate = true;
+  return trash;
 }
 
 const ALIVE_GLSL = /* glsl */ `
 uniform float uAliveTime;
-uniform sampler2D uAliveMask;
 uniform float uAliveSeed;
+uniform float uAliveAspect;
+
+#ifdef ALIVE_FLOW
+uniform sampler2D uAliveMask;
 
 float aliveHash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -187,35 +563,96 @@ float aliveFbm(vec2 p) {
   }
   return v;
 }
+#endif
+
+#ifdef ALIVE_LAYERS
+uniform sampler2D uAliveLayers;
+uniform sampler2D uAliveBack;
+uniform vec4 uLayerMove[ALIVE_LAYERS];
+uniform vec2 uLayerPivot[ALIVE_LAYERS];
+
+float aliveLayerAt(vec2 uv) {
+  return floor(texture2D(uAliveLayers, uv).r * 255.0 / ${LAYER_STEP.toFixed(1)} + 0.5);
+}
+
+vec2 aliveRotate(vec2 d, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return vec2(c * d.x - s * d.y, s * d.x + c * d.y);
+}
+
+/** 층이 지금 이 자리에 그리는 것은 원래 어디에 있던 것인가 (움직임을 거꾸로 되짚는다) */
+vec2 aliveSource(vec2 uv, vec4 move, vec2 pivot, float t, float weight) {
+  // 붙어 있는 층은 맞닿은 곳에서 움직임이 0 이 되도록 무게를 곱한다
+  float stuck = step(3.5, move.x);
+  float kind = move.x - 4.0 * stuck;
+  float amount = move.y * mix(1.0, weight, stuck);
+  float w = t * move.z + move.w + uAliveSeed * 1.7;
+  // 가로세로 비율을 맞춰 돌린다
+  vec2 d = (uv - pivot) * vec2(uAliveAspect, 1.0);
+  if (kind < 0.5) {
+    // 떠다니기: 옆으로 오가며 살짝 오르내린다
+    vec2 off = vec2(amount * sin(w * 0.45), amount * 0.35 * sin(w * 0.8 + 1.3));
+    return uv - off;
+  } else if (kind < 1.5) {
+    // 흔들리기: 뿌리를 축으로 기운다
+    return pivot + aliveRotate(d, -amount * sin(w * 1.1)) / vec2(uAliveAspect, 1.0);
+  } else if (kind < 2.5) {
+    // 숨쉬기: 발밑을 딛고 위로 부풀었다 돌아온다 (옆으로는 그 절반)
+    float s = amount * (0.5 + 0.5 * sin(w * 1.7));
+    return pivot + d / vec2(1.0 + s * 0.5, 1.0 + s) / vec2(uAliveAspect, 1.0);
+  }
+  // 갸웃거리기: 가운데를 축으로 기울고, 살짝 커졌다 작아진다
+  float grow = 1.0 + 0.035 * mix(1.0, weight, stuck) * (0.5 + 0.5 * sin(w * 2.1));
+  return pivot + aliveRotate(d, -amount * sin(w * 1.3)) / grow / vec2(uAliveAspect, 1.0);
+}
+#endif
 `;
 
 const ALIVE_MAP_FRAGMENT = /* glsl */ `
 #ifdef USE_MAP
   vec2 aliveUv = vMapUv;
   float aliveT = uAliveTime + uAliveSeed * 37.0;
-  float billow = texture2D(uAliveMask, aliveUv).r;
+  vec2 aliveRead = aliveUv;
 
-  // 구름: 서로 이어진 느린 물결로 결을 민다. 옮겨 간 자리도 구름일 때만 민다 (산이 끌려 오지 않게)
-  vec2 wave = vec2(
-    sin(aliveUv.y * 23.0 + aliveT * 0.9 + sin(aliveUv.x * 7.0 + aliveT * 0.35) * 1.6),
-    cos(aliveUv.x * 17.0 - aliveT * 0.7 + sin(aliveUv.y * 5.0 - aliveT * 0.3) * 1.4) * 0.6
-  ) * 0.0075;
-  vec2 shifted = aliveUv + wave * billow;
-  float landing = texture2D(uAliveMask, shifted).r;
-  shifted = aliveUv + wave * billow * landing;
+  #ifdef ALIVE_FLOW
+    float billow = texture2D(uAliveMask, aliveUv).r;
+    // 구름: 서로 이어진 느린 물결로 결을 민다. 옮겨 간 자리도 구름일 때만 민다 (산이 끌려 오지 않게)
+    vec2 wave = vec2(
+      sin(aliveUv.y * 23.0 + aliveT * 0.9 + sin(aliveUv.x * 7.0 + aliveT * 0.35) * 1.6),
+      cos(aliveUv.x * 17.0 - aliveT * 0.7 + sin(aliveUv.y * 5.0 - aliveT * 0.3) * 1.4) * 0.6
+    ) * 0.0075;
+    vec2 shifted = aliveUv + wave * billow;
+    float landing = texture2D(uAliveMask, shifted).r;
+    aliveRead = aliveUv + wave * billow * landing;
+  #endif
 
-  vec4 sampledDiffuseColor = texture2D(map, shifted);
+  vec4 sampledDiffuseColor = texture2D(map, aliveRead);
 
-  // 구름 위로 빛이 천천히 지나간다 (밝아졌다 살짝 그늘졌다)
-  float light = sin(aliveUv.x * 5.0 - aliveT * 0.32 + aliveUv.y * 2.5) * 0.5 + 0.5;
-  sampledDiffuseColor.rgb *= 1.0 + billow * (light * 0.12 - 0.04);
+  #ifdef ALIVE_LAYERS
+    // 층이 있던 자리는 우선 뒤 배경으로 두고, 층마다 지금 이 자리를 덮는지 본다 (뒤의 층이 위에 그려진다)
+    float aliveHere = step(0.5, aliveLayerAt(aliveUv));
+    float aliveWeight = texture2D(uAliveLayers, aliveUv).g;
+    sampledDiffuseColor = mix(sampledDiffuseColor, texture2D(uAliveBack, aliveUv), aliveHere);
+    for (int i = 0; i < ALIVE_LAYERS; i++) {
+      vec2 src = aliveSource(aliveUv, uLayerMove[i], uLayerPivot[i], aliveT, aliveWeight);
+      float inside = step(0.0, src.x) * step(src.x, 1.0) * step(0.0, src.y) * step(src.y, 1.0);
+      float mine = inside * (1.0 - step(0.5, abs(aliveLayerAt(src) - float(i + 1))));
+      sampledDiffuseColor = mix(sampledDiffuseColor, texture2D(map, src), mine);
+    }
+  #endif
 
-  // 안개: 옆으로 흐르는 옅은 흰 안개. 구름 위에서 조금 더 짙다
-  float mistBand = texture2D(uAliveMask, aliveUv).g;
-  float fog = aliveFbm(vec2(aliveUv.x * 3.2 - aliveT * 0.025, aliveUv.y * 7.0 + sin(aliveT * 0.11) * 0.25));
-  fog = smoothstep(0.42, 0.85, fog);
-  float mist = fog * mistBand * (0.22 + 0.18 * billow);
-  sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(1.0), mist);
+  #ifdef ALIVE_FLOW
+    // 구름 위로 빛이 천천히 지나간다 (밝아졌다 살짝 그늘졌다)
+    float light = sin(aliveUv.x * 5.0 - aliveT * 0.32 + aliveUv.y * 2.5) * 0.5 + 0.5;
+    sampledDiffuseColor.rgb *= 1.0 + billow * (light * 0.12 - 0.04);
+    // 안개: 옆으로 흐르는 옅은 흰 안개. 구름 위에서 조금 더 짙다
+    float mistBand = texture2D(uAliveMask, aliveUv).g;
+    float fog = aliveFbm(vec2(aliveUv.x * 3.2 - aliveT * 0.025, aliveUv.y * 7.0 + sin(aliveT * 0.11) * 0.25));
+    fog = smoothstep(0.42, 0.85, fog);
+    float mist = fog * mistBand * (0.22 + 0.18 * billow);
+    sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(1.0), mist);
+  #endif
 
   #ifdef DECODE_VIDEO_TEXTURE
     sampledDiffuseColor = sRGBTransferEOTF( sampledDiffuseColor );

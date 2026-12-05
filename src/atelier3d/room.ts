@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { AliveMaps } from './alivePicture';
 import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 import {
   clampOnWall,
@@ -52,7 +53,7 @@ export interface WallPictureView {
   picture: WallPicture;
   image: WallImage;
   /** 생명이 깃든 그림의 움직임 지도 (alivePicture.ts). 전시관에서만 쓴다 */
-  alive?: THREE.Texture | null;
+  alive?: AliveMaps | null;
 }
 
 /** 캐릭터가 자리를 잡고 하는 활동: 그림 그리기, 차 마시기, 책 읽기, 가구 추가로 놓은 의자·소파에서 쉬기 */
