@@ -16,6 +16,11 @@ import { clusterColors, describeLabelRegions, describeRegions, distanceTo } from
 export interface ColorBuildSettings {
   /** 이보다 어두운(밝기 0~255) 픽셀을 테두리 색으로 본다 */
   inkLuma: number;
+  /** 이보다 어둡고(밝기) 양옆보다 inkContrast 넘게 어두운 가는 줄도 테두리로 본다 */
+  inkSoftLuma: number;
+  inkContrast: number;
+  /** 가는 줄로 보는 굵기의 절반 (길이): 이보다 굵은 어두운 띠는 밝기(inkLuma)로만 테두리인지 본다 */
+  inkThinWidth: number;
   /** 어두운 곳의 폭(반지름)이 이보다 넓으면 선이 아니라 칠하는 면으로 본다 (길이) */
   inkHalfWidth: number;
   /**
@@ -23,6 +28,10 @@ export interface ColorBuildSettings {
    * 테두리 두세 줄이 만나는 곳은 테두리보다 1.2~1.4배 넓다: 그런 곳이 칸이 되지 않게 그보다 크게 잡는다
    */
   inkWideRatio: number;
+  /** 테두리에서 이 거리 안의 픽셀 가운데 둘레보다 어두운 것은 테두리가 번진 자리로 본다 (길이) */
+  fringeWidth: number;
+  /** 번진 자리로 보는 어두운 정도: 둘레(fringeWidth 안)의 가장 밝은 값보다 이만큼 넘게 어둡다 (밝기) */
+  fringeContrast: number;
   /** 어두운 면의 가장자리에서 이 거리 안에 남은 어두운 조각은 선이 아니라 그 면에 넣는다 (길이) */
   faceRim: number;
   /** 어두운 면에 붙은 테두리 조각의 넓이가 (면으로 보는 반지름 × 이 값)² 보다 작으면 선이 아니라 그 면에 넣는다 */
@@ -57,8 +66,13 @@ export const REFERENCE_SIZE = 2048;
 
 export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   inkLuma: 64,
+  inkSoftLuma: 110,
+  inkContrast: 35,
+  inkThinWidth: 6,
   inkHalfWidth: 7,
   inkWideRatio: 1.6,
+  fringeWidth: 4,
+  fringeContrast: 16,
   faceRim: 3,
   facePieceRatio: 3,
   borderSmooth: 3,
@@ -85,6 +99,8 @@ export function scaledColorSettings(settings: ColorBuildSettings, width: number,
   return {
     ...settings,
     inkHalfWidth: settings.inkHalfWidth * k,
+    inkThinWidth: Math.max(1, Math.round(settings.inkThinWidth * k)),
+    fringeWidth: Math.max(1, Math.round(settings.fringeWidth * k)),
     faceRim: settings.faceRim * k,
     borderSmooth: Math.max(1, Math.round(settings.borderSmooth * k)),
     smoothRadius: Math.max(1, Math.round(settings.smoothRadius * k)),
@@ -130,6 +146,47 @@ class Union {
       a = p[a];
     }
     return a;
+  }
+}
+
+/**
+ * 둘레의 밝기로 메운 밝기: 반지름 r 안의 가장 밝은 값을 구한 뒤(넓히기), 다시 반지름 r 안의 가장 어두운 값(좁히기).
+ * 폭이 2r 보다 좁은 어두운 줄은 메워져 둘레의 밝기가 되고, 넓은 어두운 면은 그대로 남는다.
+ */
+function closing(values: Uint8Array, width: number, height: number, r: number): Uint8Array {
+  return extreme(extreme(values, width, height, r, true), width, height, r, false);
+}
+
+/** 반지름 r (네모) 안의 가장 밝은 값(max) 또는 가장 어두운 값 */
+function extreme(src: Uint8Array, width: number, height: number, r: number, max: boolean): Uint8Array {
+  {
+    const tmp = new Uint8Array(src.length);
+    const out = new Uint8Array(src.length);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        let v = src[y * width + x];
+        const x0 = Math.max(0, x - r);
+        const x1 = Math.min(width - 1, x + r);
+        for (let xx = x0; xx <= x1; xx++) {
+          const w = src[y * width + xx];
+          if (max ? w > v : w < v) v = w;
+        }
+        tmp[y * width + x] = v;
+      }
+    }
+    for (let y = 0; y < height; y++) {
+      const y0 = Math.max(0, y - r);
+      const y1 = Math.min(height - 1, y + r);
+      for (let x = 0; x < width; x++) {
+        let v = tmp[y * width + x];
+        for (let yy = y0; yy <= y1; yy++) {
+          const w = tmp[yy * width + x];
+          if (max ? w > v : w < v) v = w;
+        }
+        out[y * width + x] = v;
+      }
+    }
+    return out;
   }
 }
 
@@ -220,9 +277,14 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   // 1. 테두리: 어둡고 좁은 곳. 어두워도 넓은 곳(반지름 inkHalfWidth 의 원이 들어가는 곳)은 칠하는 면이다
   const luma = new Uint8Array(n);
   const light = new Uint8Array(n);
+  for (let i = 0; i < n; i++) luma[i] = Math.round(0.299 * colored[i * 4] + 0.587 * colored[i * 4 + 1] + 0.114 * colored[i * 4 + 2]);
+  // 가는 선은 번져서 아주 어둡지는 않다 (회색빛 선, 색 위에 겹친 옅은 선). 그런 선도 테두리다:
+  // 양옆보다 뚜렷이 어두운 가는 줄 (둘레의 밝기로 메웠을 때보다 inkContrast 넘게 어둡고, 밝기가 inkSoftLuma 아래).
+  // 넓게 칠한 어두운 색은 한쪽만 밝으므로 여기에 걸리지 않는다
+  const around = closing(luma, width, height, s.inkThinWidth);
   for (let i = 0; i < n; i++) {
-    luma[i] = Math.round(0.299 * colored[i * 4] + 0.587 * colored[i * 4 + 1] + 0.114 * colored[i * 4 + 2]);
-    if (luma[i] >= s.inkLuma) light[i] = 1;
+    const ink = luma[i] < s.inkLuma || (luma[i] < s.inkSoftLuma && around[i] - luma[i] >= s.inkContrast);
+    if (!ink) light[i] = 1;
   }
   const depth = distanceTo(light, width, height);
   // 그림마다 테두리 굵기가 다르다: 이 그림의 테두리 굵기를 재서, 그보다 훨씬 넓은 곳만 면으로 본다.
@@ -347,6 +409,20 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   }
   cls = smooth;
 
+  // 테두리가 번진 자리 (테두리 바로 옆의, 둘레보다 어두운 픽셀) 는 제 색이 아니다: 덩어리로 세지 않고 둘레의 덩어리가 나눠 갖는다.
+  // 그대로 두면 가는 선을 따라 회색 띠가 칸이 되어 들쭉날쭉한 선이 생긴다
+  const blur = new Uint8Array(n);
+  const toInk = distanceTo(line, width, height);
+  {
+    const bright = extreme(luma, width, height, s.fringeWidth, true);
+    for (let i = 0; i < n; i++) {
+      if (cls[i] !== LINE && toInk[i] <= s.fringeWidth && bright[i] - luma[i] >= s.fringeContrast) {
+        blur[i] = 1;
+        cls[i] = LINE;
+      }
+    }
+  }
+
   // 3. 같은 색끼리 이어진 덩어리. 잡티(작은 덩어리)와 번진 띠(좁은 덩어리)는 둘레의 덩어리가 나눠 갖는다
   const first = components(cls, width, height);
   const size = new Int32Array(first.count + 1);
@@ -372,7 +448,7 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   for (let i = 0; i < n; i++) {
     const c = first.comp[i];
     // 선은 번지는 것을 막는다 (-1), 흡수될 덩어리는 비워 둔다 (0)
-    owner[i] = !c ? -1 : size[c] < s.minArea || halfWidth[c] < s.minHalfWidth ? 0 : c;
+    owner[i] = !c ? (blur[i] ? 0 : -1) : size[c] < s.minArea || halfWidth[c] < s.minHalfWidth ? 0 : c;
   }
   spread(owner, width);
   // 선에 갇혀 흡수해 줄 이웃이 없는 덩어리: 잡티만큼 작으면 칸으로 삼지 않고 (선 아래 픽셀처럼 가까운 칸에 들어간다),
@@ -380,10 +456,14 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   for (let i = 0; i < n; i++) if (owner[i] === 0) owner[i] = size[first.comp[i]] < s.minArea ? -1 : first.comp[i];
 
   // 4. 맞닿은 덩어리의 색이 비슷하면 한 칸으로 합친다 (가까운 쌍부터, 합친 뒤의 평균 색으로 다시 본다)
+  // 덩어리의 색은 테두리에서 떨어진 픽셀로 잰다 (그런 픽셀이 있는 덩어리만): 테두리 둘레에는 테두리 색이 옅게 번져 있어,
+  // 다 넣어 재면 테두리를 낀 덩어리가 실제보다 어둡게 나와 같은 색의 이웃과 합쳐지지 않는다
   const sums = new Float64Array((first.count + 1) * 4);
+  const away = new Uint8Array(first.count + 1);
+  for (let i = 0; i < n; i++) if (owner[i] > 0 && toInk[i] > s.fringeWidth * 2) away[owner[i]] = 1;
   for (let i = 0; i < n; i++) {
     const c = owner[i];
-    if (c <= 0) continue;
+    if (c <= 0 || (away[c] && toInk[i] <= s.fringeWidth * 2)) continue;
     sums[c * 4] += colored[i * 4];
     sums[c * 4 + 1] += colored[i * 4 + 1];
     sums[c * 4 + 2] += colored[i * 4 + 2];

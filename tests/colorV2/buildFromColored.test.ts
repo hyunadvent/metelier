@@ -46,6 +46,16 @@ describe('색칠본 한 장으로 그림 만들기', () => {
     expect(r.painting.darkness[60 * w + 100]).toBeGreaterThanOrEqual(200);
   });
 
+  it('아주 어둡지 않아도 양옆보다 뚜렷이 어두운 가는 줄은 테두리다', () => {
+    const w = 200;
+    const h = 120;
+    // 초록 바탕을 가르는 회갈색 가는 줄 (밝기 80쯤)
+    const r = build(image(w, h, (x) => (x === 100 ? [85, 80, 75] : GREEN)), w, h);
+    expect(r.cells).toBe(2);
+    expect(r.paints).toBe(1);
+    expect(r.painting.darkness[60 * w + 100]).toBeGreaterThanOrEqual(110);
+  });
+
   it('넓게 칠한 어두운 면은 선이 아니라 칠하는 칸이다', () => {
     const w = 200;
     const h = 120;

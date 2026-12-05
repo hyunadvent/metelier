@@ -28,12 +28,11 @@ export async function buildV2(ids?: string[], options: { save?: boolean; saveAs?
   const reports: ColorReport[] = [];
   for (const recipe of COLOR_RECIPES) {
     if (ids && !ids.includes(recipe.id)) continue;
-    const img = new Image();
-    img.src = `${import.meta.env.BASE_URL}${recipe.colored}`;
-    await img.decode();
-    const k = LONG_SIDE / Math.max(img.naturalWidth, img.naturalHeight);
-    const width = Math.round(img.naturalWidth * k);
-    const height = Math.round(img.naturalHeight * k);
+    // Image.decode() 는 화면에 보이지 않는 탭에서 끝나지 않을 때가 있다: 받아서 바로 비트맵으로 푼다
+    const img = await createImageBitmap(await (await fetch(`${import.meta.env.BASE_URL}${recipe.colored}`)).blob());
+    const k = LONG_SIDE / Math.max(img.width, img.height);
+    const width = Math.round(img.width * k);
+    const height = Math.round(img.height * k);
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
