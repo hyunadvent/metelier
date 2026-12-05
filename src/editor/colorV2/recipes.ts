@@ -19,5 +19,7 @@ export const COLOR_RECIPES: ColorRecipe[] = [
   { id: 'snow-cutie', colored: 'docs/samples/snow-cutie-colored-v2.jpg' },
   { id: 'goldfish-bowl', colored: 'docs/samples/goldfish-bowl-colored-v2.webp' },
   { id: 'ocean-ichthyosaur', colored: 'docs/samples/ocean-ichthyosaur-colored-v2.webp' },
+  { id: 'winter-cabin', colored: 'docs/samples/winter-cabin-colored-v2.webp' },
+  { id: 'rose-peony', colored: 'docs/samples/rose-peony-colored-v2.webp' },
   { id: 'cypress-wheat', colored: 'docs/samples/cypress-wheat-colored-v2.webp' },
 ];

@@ -39,6 +39,8 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('cloud-mountain', '구름 위의 산', 37),
   painting('goldfish-bowl', '뛰어오르는 금붕어', 97),
   painting('ocean-ichthyosaur', '바닷속 어룡', 162),
+  painting('winter-cabin', '눈 내리는 산장', 394),
+  painting('rose-peony', '장미모란', 858),
   painting('cypress-wheat', '사이프러스가 있는 밀밭', 540),
 ];
 
