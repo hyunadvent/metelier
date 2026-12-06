@@ -20,6 +20,8 @@ export interface AliveRecipe {
   billow?: number[];
   /** 주면 이 네모들(그림 좌표 0~1: 왼쪽, 위, 오른쪽, 아래) 안에서만 일렁인다. 다리나 꽃에 가린 강처럼, 같은 칸의 한쪽만 일렁이게 할 때 쓴다 */
   billowIn?: [number, number, number, number][];
+  /** 일렁이는 크기의 배수 (기본 1, 가장 크게 3). 큰 파도처럼 크게 출렁이게 할 때 준다 */
+  billowBy?: number;
   /** 그림 위로 흐르는 안개. 그림의 위에서부터 이 높이(0~1)보다 아래쪽에 낀다. 없으면 안개가 없다. */
   mistFrom?: number;
   /** 칸 묶음째 움직이는 것들. 앞의 층이 칸을 먼저 가져가고, 뒤의 층이 위에 그려진다. */
@@ -492,6 +494,17 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
     billow: [4, 6, 9, 10, 13, 19, 20, 7, 12, 21, 23, 39],
   },
   // 거북이가 살짝씩 위아래로 오르내리고(눈의 반짝임까지 통째로), 해(3)가 일렁인다
+  // 큰 파도가 크게 출렁인다 (물과 물거품만: 배, 후지산, 구름은 그대로)
+  // 물거품 그늘이 하늘과 같은 물감이라, 파도가 있는 자리 안에서만 일렁이게 한다
+  'great-wave': {
+    billow: [1, 2, 3, 4, 8, 12, 13, 18, 19, 25, 27],
+    billowBy: 2.2,
+    billowIn: [
+      [0, 0.06, 0.42, 1],
+      [0.42, 0.14, 0.73, 0.47],
+      [0.42, 0.57, 1, 1],
+    ],
+  },
   'sunny-turtle': {
     billow: [3],
     layers: [{ box: [0.03, 0.32, 1, 0.99], motion: 'leap', amount: 0.012, pivot: [0.5, 0.66], speed: 0.9, halo: 0.008 }],
@@ -549,6 +562,8 @@ export interface AliveLayers {
 export interface AliveMaps {
   /** R = 일렁이는 세기 (0~1, 테두리로 갈수록 0), G = 안개가 끼는 세기. 없으면 일렁이지 않는다 */
   flow: THREE.Texture | null;
+  /** 일렁이는 크기의 배수 */
+  billowBy: number;
   layers: AliveLayers | null;
   /** 그림의 가로 / 세로 */
   aspect: number;
@@ -601,12 +616,16 @@ export async function buildAliveMaps(paintingId: string, recipe: AliveRecipe): P
   const layers = recipe.layers?.length ? buildLayers(map, recipe.layers, meta) : null;
   return {
     flow,
+    billowBy: Math.max(0, Math.min(BILLOW_BY_MAX, recipe.billowBy ?? 1)),
     layers,
     aspect: map.width / map.height,
     snow: Math.max(0, Math.min(1, recipe.snow ?? 0)),
     petals: alivePetals(recipe),
   };
 }
+
+/** 일렁임을 가장 크게 키울 수 있는 배수 (더 키우면 칸의 결이 찢어져 보인다) */
+const BILLOW_BY_MAX = 3;
 
 /** 꽃잎의 수를 가장 많이 늘릴 수 있는 배수 (더 늘리면 그림이 꽃잎에 가려진다) */
 const PETALS_MANY_MAX = 3;
@@ -1057,7 +1076,10 @@ export function animatePicture(
       if (maps.petals.within.length) shader.uniforms.uAlivePetalIn = { value: maps.petals.within };
       shader.uniforms.uAlivePetalFrom = { value: maps.petals.from };
     }
-    if (maps.flow) shader.uniforms.uAliveMask = { value: maps.flow };
+    if (maps.flow) {
+      shader.uniforms.uAliveMask = { value: maps.flow };
+      shader.uniforms.uAliveBillowBy = { value: maps.billowBy };
+    }
     if (maps.layers && back) {
       shader.uniforms.uAliveLayers = { value: maps.layers.texture };
       shader.uniforms.uAliveBack = { value: back };
@@ -1082,6 +1104,7 @@ uniform float uAliveAspect;
 
 #ifdef ALIVE_FLOW
 uniform sampler2D uAliveMask;
+uniform float uAliveBillowBy;
 
 float aliveHash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -1283,7 +1306,7 @@ const ALIVE_MAP_FRAGMENT = /* glsl */ `
     vec2 wave = vec2(
       sin(aliveUv.y * 23.0 + aliveT * 0.9 + sin(aliveUv.x * 7.0 + aliveT * 0.35) * 1.6),
       cos(aliveUv.x * 17.0 - aliveT * 0.7 + sin(aliveUv.y * 5.0 - aliveT * 0.3) * 1.4) * 0.6
-    ) * 0.0075;
+    ) * 0.0075 * uAliveBillowBy;
     vec2 shifted = aliveUv + wave * billow;
     float landing = texture2D(uAliveMask, shifted).r;
     aliveRead = aliveUv + wave * billow * landing;
