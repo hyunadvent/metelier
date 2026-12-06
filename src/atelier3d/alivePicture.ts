@@ -185,7 +185,6 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       { box: [0.68, 0.695, 0.92, 0.87], numbers: [8, 13], motion: 'sway', amount: 5, pivot: [0.73, 0.855], speed: 0.68, phase: 0.8 },
     ],
   },
-  // BEGIN-LION-BIRDHOUSE
   // 구름 셋이 둥실둥실 일렁이고, 사자가 발밑을 딛고 천천히 숨 쉬며, 꼬리를 살랑인다.
   // 사자에 맞닿은 물총·호스·물줄기는 사자와 똑같이 움직여야 맞닿은 선이 어긋나지 않는다 (같은 축, 같은 박자의 숨쉬기)
   'water-lion': {
@@ -219,7 +218,7 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
     },
     layers: [
       // 왼쪽 위 큰 분홍 꽃 (꽃잎 2·3·31, 꽃술 33)
-      { box: [0.02, 0.08, 0.37, 0.34], numbers: [2, 3, 31, 33], motion: 'sway', amount: 2.5, pivot: [0.16, 0.32], speed: 0.5 },
+      { box: [0.02, 0.08, 0.37, 0.34], numbers: [2, 3, 31, 33], motion: 'sway', amount: 1.5, pivot: [0.16, 0.32], speed: 0.5 },
       // 왼쪽 아래 큰 빨강 꽃 (꽃잎 2·3, 꽃술 25·32·33)
       { box: [0.04, 0.6, 0.47, 0.925], numbers: [2, 3, 25, 32, 33], motion: 'sway', amount: 2, pivot: [0.25, 0.91], speed: 0.45, phase: 0.55 },
       // 가운데 노랑 꽃 (꽃잎 7, 꽃술 21)
@@ -232,7 +231,6 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       { box: [0.7, 0.335, 0.955, 0.585], numbers: [1, 14, 19, 20, 21, 34, 35], motion: 'sway', amount: 2.5, pivot: [0.78, 0.53], speed: 0.9, phase: 0.1 },
     ],
   },
-  // END-LION-BIRDHOUSE
   // 나비 둘이 팔랑이고, 고양이가 고개를 살짝살짝 움직이며(목은 리본과 몸에 붙어 있다), 꼬리를 살랑인다.
   // 나비를 먼저 가져가야 고양이 머리 네모 안에 든 나비 더듬이 끝이 머리에 딸려 가지 않는다
   'garden-kitten': {
