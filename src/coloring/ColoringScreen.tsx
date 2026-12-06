@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierLayout } from '../atelier/scene';
 import { EaselBackdrop, type ScreenRect } from '../atelier3d/EaselBackdrop';
-import { Brush, type BrushHandle } from './Brush';
+import { Brush, BrushPreview, type BrushHandle } from './Brush';
 import { StardustOverlay } from './StardustOverlay';
 import { AliveReference } from './AliveReference';
 import { PaintingPicker } from '../photo/PaintingPicker';
@@ -11,7 +11,7 @@ import { aliveRecipe } from '../atelier3d/alivePicture';
 import { listStoredPaintings, loadGalleryItem, type StoredPaintingSummary } from '../storage/db';
 import { pointsFor } from '../progress/points';
 
-import { BRUSH_SIZES, BRUSHES, loadBrushChoice, ownedBrushes, previousBrush, saveBrushChoice, SIZE_SCALE } from './brushes';
+import { BRUSH_SIZES, BRUSHES, chooseBrush, loadBrushChoice, ownedBrushes, previousBrush, saveBrushChoice, SIZE_SCALE, type BrushId } from './brushes';
 import { useHintsDone } from '../app/useHintsDone';
 import { useAuth } from '../auth/AuthContext';
 import { brushScale, onPaintBuff, paintBuffLeft } from '../app/paintBuff';
@@ -36,6 +36,12 @@ const SAVE_DELAY_MS = 1200;
  */
 const breathFor = (id: string): Exclude<BreathOutcome, 'breathed'> =>
   !aliveRecipe(id) ? 'cannot' : isPaintingAlive(loadDecor(), id) ? 'already' : 'ready';
+
+/** 지금 가진 붓 (화실 꾸밈에서 읽는다: 산 붓, 남은 숨결의 붓) */
+const ownedNow = (): BrushId[] => {
+  const decor = loadDecor();
+  return ownedBrushes(decor.unlocks, breathBrushesHeld(decor));
+};
 
 type DialogKind = 'complete' | 'painter' | 'gallery' | 'reset' | null;
 
@@ -109,8 +115,25 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   brushChoiceRef.current = brushChoice;
   /** 이번 완성에서 숨결의 붓이 한 일 (완성 창에 보인다) */
   const [breathOutcome, setBreathOutcome] = useState<BreathOutcome | null>(null);
-  /** 숨결의 붓을 쥐고 있으면 이 그림을 다 칠했을 때 어떻게 되는지 (위쪽 표시) */
-  const breathState = useMemo(() => (brushChoice.brush === 'breath' ? breathFor(paintingId) : null), [brushChoice.brush, paintingId]);
+  /** 숨결의 붓으로 이 그림을 다 칠하면 어떻게 되는지 (붓 바꾸기 목록과 위쪽 붓 표시) */
+  // 그릴 때마다 꾸밈에서 읽는다: 숨결의 붓으로 완성하면 이미 숨결이 깃든 그림이 되고, 다른 기기에서 바뀌기도 한다
+  const breathState = breathFor(paintingId);
+  /** 위쪽 붓 표시를 눌러 연 붓 바꾸기 목록 */
+  const [brushPickerOpen, setBrushPickerOpen] = useState(false);
+  usePopupClose(() => setBrushPickerOpen(false), brushPickerOpen);
+  /** 붓 바꾸기 목록에 보일 가진 붓 (열 때마다 다시 읽는다) */
+  const [owned, setOwned] = useState(ownedNow);
+  /**
+   * 가진 붓 가운데 다른 붓으로 바꾼다. 숨결의 붓으로 바꾸면 쓰던 붓을 기억해 두고,
+   * 숨결의 붓에서 다른 붓으로 바꾸면 아무 일도 없다 (숨결의 붓은 쓰지 않고 그대로 남는다)
+   */
+  const pickBrush = (id: BrushId) => {
+    setBrushPickerOpen(false);
+    if (id === brushChoice.brush || !ownedNow().includes(id)) return;
+    const next = chooseBrush(brushChoice, id);
+    setBrushChoice(next);
+    saveBrushChoice(next);
+  };
   const chooseSize = (size: number) => {
     if (!brushInfo.sizes.includes(size)) return;
     const next = { ...brushChoice, size };
@@ -552,7 +575,24 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
                 <span className="icon-button__label">화실</span>
               </button>
             )}
-            {breathState && !isComplete && <BreathPill state={breathState} />}
+            <button
+              type="button"
+              className={`pill pill--button pill--brush${brushChoice.brush === 'breath' ? ' pill--breath' : ''}`}
+              data-brush={brushChoice.brush}
+              data-state={brushChoice.brush === 'breath' ? breathState : undefined}
+              data-testid="brush-pill"
+              aria-expanded={brushPickerOpen}
+              aria-haspopup="menu"
+              aria-label={`${brushInfo.label} · 붓 바꾸기`}
+              title={brushChoice.brush === 'breath' ? BREATH_NOTE[breathState] : '눌러서 가진 붓 가운데 다른 붓으로 바꿔요'}
+              onClick={() => {
+                setOwned(ownedNow());
+                setSettingsOpen(false);
+                setBrushPickerOpen((v) => !v);
+              }}
+            >
+              {brushChoice.brush === 'breath' ? '🌙' : '🖌️'} {brushInfo.label} <span className="pill__caret" aria-hidden="true">▾</span>
+            </button>
             {buffLeft > 0 && (
               <div className="pill pill--buff" aria-label={`색칠 버프: 붓 범위 2배, ${buffLeft}초 남음`} title="차를 마셔서 붓이 2배로 넓게 칠해져요">
                 ✨ ×2 · {buffLeft}초
@@ -615,7 +655,10 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
               className="icon-button"
               aria-label="설정"
               aria-expanded={settingsOpen}
-              onClick={() => setSettingsOpen((v) => !v)}
+              onClick={() => {
+                setBrushPickerOpen(false);
+                setSettingsOpen((v) => !v);
+              }}
             >
               ⚙
             </button>
@@ -643,6 +686,37 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
               <AliveReference paintingId={paintingId} src={painting.referenceUrl} alt="완성 예시 크게 보기" />
               <span className="reference-big__hint">{aliveRecipe(paintingId) ? '✨ 숨결이 깃들면 이렇게 움직여요 · 누르면 닫혀요' : '누르면 닫혀요'}</span>
             </button>
+          )}
+
+          {brushPickerOpen && (
+            <div className="brush-picker" role="menu" aria-label="붓 바꾸기" data-testid="brush-picker">
+              {owned.map((id) => {
+                const info = BRUSHES[id];
+                const range = `색칠 범위 ${Math.min(...info.sizes)}~${Math.max(...info.sizes)}`;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={brushChoice.brush === id}
+                    className="brush-picker__item"
+                    data-brush={id}
+                    onClick={() => pickBrush(id)}
+                  >
+                    <BrushPreview kind={id} />
+                    <span className="brush-picker__text">
+                      <strong>
+                        {info.label}
+                        {info.consumable && <em className="brush-picker__count">{breathBrushesHeld(loadDecor())}개</em>}
+                        {brushChoice.brush === id && <em className="brush-picker__using">쓰는 중</em>}
+                      </strong>
+                      <span>{info.consumable ? `${BREATH_NOTE[breathState]} · ${range}` : range}</span>
+                    </span>
+                  </button>
+                );
+              })}
+              <p className="brush-picker__more">새 붓은 화실 메뉴의 '붓 교체'에서 색칠 포인트로 사요</p>
+            </div>
           )}
 
           {settingsOpen && (
@@ -830,16 +904,9 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   );
 }
 
-/** 숨결의 붓을 쥐고 있을 때 위쪽에 보이는 표시: 이 그림을 다 칠하면 어떻게 되는지 */
-function BreathPill({ state }: { state: Exclude<BreathOutcome, 'breathed'> }) {
-  const text = {
-    ready: ['🌙 숨결의 붓', '끝까지 칠하면 이 그림에 숨결이 깃들어 전시관에서 움직여요. 다 칠하면 숨결의 붓은 사라져요'],
-    already: ['🌙 이미 숨결이 깃든 그림', '이미 숨결이 깃든 그림이라 다 칠해도 숨결의 붓은 그대로 남아요'],
-    cannot: ['🌙 숨결을 받을 수 없는 그림', '이 그림은 아직 숨결을 받을 수 없어요. 다 칠해도 숨결의 붓은 그대로 남아요'],
-  }[state];
-  return (
-    <div className="pill pill--breath" data-state={state} data-testid="breath-pill" aria-label={text[1]} title={text[1]}>
-      {text[0]}
-    </div>
-  );
-}
+/** 숨결의 붓으로 이 그림을 다 칠하면 어떻게 되는지 */
+const BREATH_NOTE: Record<Exclude<BreathOutcome, 'breathed'>, string> = {
+  ready: '끝까지 칠하면 이 그림에 숨결이 깃들어 전시관에서 움직여요. 다 칠하면 숨결의 붓은 사라져요',
+  already: '이미 숨결이 깃든 그림이라, 다 칠해도 숨결의 붓은 그대로 남아요',
+  cannot: '이 그림은 아직 숨결을 받을 수 없어요. 다 칠해도 숨결의 붓은 그대로 남아요',
+};
