@@ -576,6 +576,11 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       within: [[0.45, 0.02, 1, 0.95]],
     },
   },
+  // 폭풍이 몰아치는 하늘과 빗줄기가 크게 일렁인다 (호랑이, 풀숲, 나무, 번개는 그대로)
+  'tiger-storm': {
+    billow: [5, 13, 14, 16, 18, 19, 25, 27, 29, 30, 32],
+    billowBy: 1.5,
+  },
   'sunny-turtle': {
     billow: [3],
     layers: [{ box: [0.03, 0.32, 1, 0.99], motion: 'leap', amount: 0.012, pivot: [0.5, 0.66], speed: 0.9, halo: 0.008 }],
