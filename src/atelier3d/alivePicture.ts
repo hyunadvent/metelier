@@ -22,6 +22,8 @@ export interface AliveRecipe {
   mistFrom?: number;
   /** 칸 묶음째 움직이는 것들. 앞의 층이 칸을 먼저 가져가고, 뒤의 층이 위에 그려진다. */
   layers?: AliveLayer[];
+  /** 그림 위로 함박눈이 내린다 (짙기 0~1). 없으면 내리지 않는다 */
+  snow?: number;
 }
 
 /** 움직이는 모양 */
@@ -40,7 +42,12 @@ export type AliveMotion =
    * 물방울처럼 위로 떠오르며 사라지고, 제자리에서 다시 피어난다 (amount: 떠오르는 높이, 그림 높이 비율).
    * 떠난 자리에는 둘레의 색으로 메운 뒤 배경이 보인다.
    */
-  | 'rise';
+  | 'rise'
+  /**
+   * 눈송이처럼 아래로 내려앉으며 사라지고, 제자리에서 다시 나타난다 (amount: 내려가는 높이, 그림 높이 비율).
+   * 내려가는 동안 좌우로 살랑이며 살짝 돈다
+   */
+  | 'fall';
 
 export interface AliveLayer {
   /** 이 네모 안에 통째로 들어가는 칸들이 한 층이다 (그림 좌표 0~1: 왼쪽, 위, 오른쪽, 아래) */
@@ -114,6 +121,24 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       },
     ],
   },
+  // 가운데 아이가 고개를 살짝살짝 갸웃하고(목은 목도리 5 에 붙어 있다), 눈송이와 그려 둔 눈(1)이 내려앉으며,
+  // 그림 위로 함박눈이 내린다. 고개를 먼저 가져가야 모자·털모자에 그린 눈이 고개와 함께 움직인다
+  'snow-cutie': {
+    snow: 0.85,
+    layers: [
+      // 모자, 방울, 털모자, 얼굴, 머리카락, 귀마개 방울 (목도리 위)
+      { box: [0.15, 0, 0.83, 0.625], motion: 'sway', amount: 3, pivot: [0.5, 0.6], speed: 0.7, stick: 0.12, stickTo: { numbers: [5], box: [0.25, 0.55, 0.75, 0.7] } },
+      // 왼쪽 위 눈송이
+      { box: [0.1, 0.06, 0.24, 0.17], motion: 'fall', amount: 0.06, speed: 0.6 },
+      // 오른쪽 위 눈송이와 그 옆의 눈
+      { box: [0.75, 0.05, 0.96, 0.15], numbers: [1], motion: 'fall', amount: 0.06, phase: 0.5, speed: 0.55 },
+      // 왼쪽, 오른쪽 언덕에 그린 눈 (나무는 빼고 흰 눈만)
+      { box: [0.13, 0.55, 0.19, 0.89], numbers: [1], motion: 'fall', amount: 0.04, phase: 0.25, speed: 0.7 },
+      { box: [0.78, 0.42, 0.96, 0.87], numbers: [1], motion: 'fall', amount: 0.04, phase: 0.75, speed: 0.65 },
+      // 발치에 그린 눈
+      { box: [0.475, 0.895, 0.72, 0.93], numbers: [1], motion: 'fall', amount: 0.03, phase: 0.4, speed: 0.6 },
+    ],
+  },
 };
 
 export function aliveRecipe(paintingId: string): AliveRecipe | null {
@@ -141,7 +166,7 @@ const MAX_LAYERS = 8;
 /** 층 지도의 값: 층 번호 × 이 값 (가까운 값으로 읽는다) */
 const LAYER_STEP = 16;
 
-const MOTION_KIND: Record<AliveMotion, number> = { float: 0, sway: 1, breathe: 2, wiggle: 3, leap: 4, rise: 5 };
+const MOTION_KIND: Record<AliveMotion, number> = { float: 0, sway: 1, breathe: 2, wiggle: 3, leap: 4, rise: 5, fall: 6 };
 /** 붙어 있는 층(stick)은 움직임 종류에 이 값을 더해 셰이더에 알린다 */
 const STICK_FLAG = 8;
 
@@ -165,6 +190,8 @@ export interface AliveMaps {
   layers: AliveLayers | null;
   /** 그림의 가로 / 세로 */
   aspect: number;
+  /** 그림 위로 내리는 함박눈의 짙기 (0 이면 내리지 않는다) */
+  snow: number;
 }
 
 interface RegionMap {
@@ -208,7 +235,7 @@ export async function buildAliveMaps(paintingId: string, recipe: AliveRecipe): P
   const [map, meta] = await Promise.all([loadRegions(base), needsMeta ? (fetch(`${base}meta.json`).then((r) => r.json()) as Promise<PaintingMeta>) : null]);
   const flow = recipe.billow?.length || recipe.mistFrom !== undefined ? buildFlow(map, recipe, meta) : null;
   const layers = recipe.layers?.length ? buildLayers(map, recipe.layers, meta) : null;
-  return { flow, layers, aspect: map.width / map.height };
+  return { flow, layers, aspect: map.width / map.height, snow: Math.max(0, Math.min(1, recipe.snow ?? 0)) };
 }
 
 function buildFlow(map: RegionMap, recipe: AliveRecipe, meta: PaintingMeta | null): THREE.Texture {
@@ -475,13 +502,28 @@ export function backgroundBehind(image: CanvasImageSource, layers: AliveLayers):
     const o = i * 4;
     dark[i] = 0.299 * original[o] + 0.587 * original[o + 1] + 0.114 * original[o + 2] < LINE_LUMA ? 1 : 0;
   }
+  // 선 바로 옆도 색의 출처로 쓰지 않는다: 선 가장자리의 흐린 회색이 옮겨 가면 비켜난 자리에 회색 줄무늬가 진다
+  const nearDark = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let near = 0;
+      for (let dy = -1; dy <= 1 && !near; dy++) {
+        for (let dx = -1; dx <= 1 && !near; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx >= 0 && ny >= 0 && nx < w && ny < h && dark[ny * w + nx]) near = 1;
+        }
+      }
+      nearDark[y * w + x] = near;
+    }
+  }
   const from = new Int32Array(w * h);
   for (let layer = 1; layer <= layers.move.length; layer++) {
     // 이 층 밖의 밝은 자리가 색의 출처다. 거기서부터 한 겹씩 층 안으로 (선 자리는 지나가기만 한다)
     from.fill(-1);
     let queue: number[] = [];
     for (let i = 0; i < ids.length; i++) {
-      if (ids[i] !== layer && !dark[i]) {
+      if (ids[i] !== layer && !nearDark[i]) {
         from[i] = i;
         queue.push(i);
       }
@@ -579,11 +621,13 @@ export function animatePicture(
   const defines: Record<string, string> = {};
   if (maps.flow) defines.ALIVE_FLOW = '';
   if (maps.layers) defines.ALIVE_LAYERS = String(maps.layers.move.length);
+  if (maps.snow > 0) defines.ALIVE_SNOW = '';
   material.defines = { ...material.defines, ...defines };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uAliveTime = clock;
     shader.uniforms.uAliveSeed = { value: seed };
     shader.uniforms.uAliveAspect = { value: maps.aspect };
+    if (maps.snow > 0) shader.uniforms.uAliveSnow = { value: maps.snow };
     if (maps.flow) shader.uniforms.uAliveMask = { value: maps.flow };
     if (maps.layers && back) {
       shader.uniforms.uAliveLayers = { value: maps.layers.texture };
@@ -635,6 +679,35 @@ float aliveFbm(vec2 p) {
 }
 #endif
 
+#ifdef ALIVE_SNOW
+uniform float uAliveSnow;
+
+float aliveSnowHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+/**
+ * 함박눈 한 겹: 그림을 정사각 칸으로 나눠 칸마다 눈송이 하나를 둘지 정하고, 세로줄마다 빠르기를 달리해 내린다.
+ * x = 눈송이 속 (흰색), y = 눈송이 둘레 (흰 바탕에서도 보이게 옅은 하늘색 테)
+ */
+vec2 aliveSnowLayer(vec2 uv, float scale, float speed, float t, float size, float density) {
+  vec2 p = vec2(uv.x * uAliveAspect, uv.y) * scale;
+  float col = floor(p.x);
+  p.y += t * speed * (0.75 + 0.5 * aliveSnowHash(vec2(col, scale))) + aliveSnowHash(vec2(col, 1.7)) * 13.0;
+  vec2 cell = floor(p);
+  vec2 f = fract(p);
+  float h = aliveSnowHash(cell + scale);
+  if (h > density) return vec2(0.0);
+  vec2 c = vec2(0.3 + 0.4 * aliveSnowHash(cell + 3.1), 0.3 + 0.4 * aliveSnowHash(cell + 7.7));
+  c.x += sin(t * 1.1 + h * 40.0) * 0.12;
+  float d = length(f - c);
+  float r = size * (0.7 + 0.6 * aliveSnowHash(cell + 5.3));
+  float core = 1.0 - smoothstep(r * 0.6, r, d);
+  float ring = smoothstep(r * 0.6, r, d) * (1.0 - smoothstep(r, r * 1.45, d));
+  return vec2(core, ring);
+}
+#endif
+
 #ifdef ALIVE_LAYERS
 uniform sampler2D uAliveLayers;
 uniform sampler2D uAliveBack;
@@ -664,7 +737,14 @@ vec2 aliveSource(vec2 uv, vec4 move, vec2 pivot, float t, float weight, out floa
   float w = t * move.z + move.w + uAliveSeed * 1.7;
   // 가로세로 비율을 맞춰 돌린다
   vec2 d = (uv - pivot) * vec2(uAliveAspect, 1.0);
-  if (kind > 4.5) {
+  if (kind > 5.5) {
+    // 내려앉기: 한 번 내려가는 동안 p 가 0 에서 1 로. 좌우로 살랑이며 살짝 돌고, 처음엔 나타나고 끝엔 녹듯이 사라진다
+    float p = fract(w * 0.14);
+    alpha = smoothstep(0.0, 0.15, p) * (1.0 - smoothstep(0.6, 1.0, p));
+    vec2 off = vec2(sin(w * 1.4) * 0.008, -amount * p);
+    vec2 q = (uv - off - pivot) * vec2(uAliveAspect, 1.0);
+    return pivot + aliveRotate(q, -0.35 * sin(w * 0.9)) / vec2(uAliveAspect, 1.0);
+  } else if (kind > 4.5) {
     // 떠오르기: 한 번 떠오르는 동안 p 가 0 에서 1 로. 좌우로 살짝 흔들리며 오르고, 처음엔 피어나고 끝엔 사라진다
     float p = fract(w * 0.16);
     alpha = smoothstep(0.0, 0.18, p) * (1.0 - smoothstep(0.55, 1.0, p));
@@ -738,6 +818,15 @@ const ALIVE_MAP_FRAGMENT = /* glsl */ `
     fog = smoothstep(0.42, 0.85, fog);
     float mist = fog * mistBand * (0.22 + 0.18 * billow);
     sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(1.0), mist);
+  #endif
+
+  #ifdef ALIVE_SNOW
+    // 큰 눈송이는 천천히, 작은 눈송이는 조금 빨리 (멀리서 내리는 눈)
+    vec2 snowNear = aliveSnowLayer(aliveUv, 7.0, 0.45, aliveT, 0.085, 0.42);
+    vec2 snowFar = aliveSnowLayer(aliveUv, 13.0, 0.8, aliveT + 17.0, 0.07, 0.5) * 0.75;
+    vec2 snowAll = max(snowNear, snowFar) * uAliveSnow;
+    sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(0.62, 0.74, 0.88), snowAll.y * 0.45);
+    sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(1.0), snowAll.x);
   #endif
 
   #ifdef DECODE_VIDEO_TEXTURE
