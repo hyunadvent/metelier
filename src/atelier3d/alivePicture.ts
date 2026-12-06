@@ -34,7 +34,14 @@ export interface AliveRecipe {
    * many 는 꽃잎의 수 (1 이 보통, 2 면 두 배쯤. 없으면 1).
    * within 을 주면 이 네모들(그림 좌표) 안에서만 날린다 (꽃이 핀 자리에서만 날릴 때)
    */
-  petals?: { from: [number, number][]; amount: number; many?: number; within?: [number, number, number, number][] };
+  petals?: {
+    from: [number, number][];
+    amount: number;
+    many?: number;
+    within?: [number, number, number, number][];
+    /** 날리는 것의 모양: 없으면 둥근 꽃잎, 'maple' 이면 다섯 갈래 단풍잎 */
+    shape?: 'maple';
+  };
 }
 
 /** 움직이는 모양 */
@@ -519,9 +526,11 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
   'lakeside-village': {
     billow: [2, 3, 4, 5, 8, 15, 18, 37, 38, 43, 47],
   },
-  // 가을 하늘의 결이 일렁이고, 길 위로 낙엽이 흩날린다 (나무, 돌길, 사람은 그대로)
+  // 하늘과 양옆의 나무가 함께 일렁이고, 단풍잎이 많이 흩날린다 (담, 돌길, 석관, 사람은 그대로)
+  // 나무와 하늘이 물감을 거의 다 쓰므로 물감을 모두 넣고, 담 위쪽까지만 일렁이게 한다
   'autumn-alyscamps': {
-    billow: [4, 6, 8, 11, 12, 25],
+    billow: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50],
+    billowIn: [[0, 0, 1, 0.6]],
     petals: {
       from: [
         [0.2551, 0.1348],
@@ -531,7 +540,8 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
         [0.4957, 0.5498],
       ],
       amount: 1,
-      many: 1.5,
+      many: 3,
+      shape: 'maple',
     },
   },
   'sunny-turtle': {
@@ -599,7 +609,7 @@ export interface AliveMaps {
   /** 그림 위로 내리는 함박눈의 짙기 (0 이면 내리지 않는다) */
   snow: number;
   /** 흩날리는 꽃잎: 색을 가져올 자리 (텍스처 uv: 아래가 0) 와 짙기. 없으면 날리지 않는다 */
-  petals: { from: THREE.Vector2[]; amount: number; many: number; within: THREE.Vector4[] } | null;
+  petals: { from: THREE.Vector2[]; amount: number; many: number; maple: boolean; within: THREE.Vector4[] } | null;
 }
 
 interface RegionMap {
@@ -667,6 +677,7 @@ export function alivePetals(recipe: AliveRecipe): AliveMaps['petals'] {
     from: p.from.map(([x, y]) => new THREE.Vector2(x, 1 - y)),
     amount: Math.min(1, p.amount),
     many: Math.max(0, Math.min(PETALS_MANY_MAX, p.many ?? 1)),
+    maple: p.shape === 'maple',
     // 네모도 텍스처 uv 로: (왼쪽, 아래, 오른쪽, 위)
     within: (p.within ?? []).map(([l, t, r, b]) => new THREE.Vector4(l, 1 - b, r, 1 - t)),
   };
@@ -1092,6 +1103,7 @@ export function animatePicture(
   if (maps.layers) defines.ALIVE_LAYERS = String(maps.layers.move.length);
   if (maps.snow > 0) defines.ALIVE_SNOW = '';
   if (maps.petals) defines.ALIVE_PETALS = String(maps.petals.from.length);
+  if (maps.petals?.maple) defines.ALIVE_PETAL_MAPLE = '';
   if (maps.petals?.within.length) defines.ALIVE_PETAL_IN = String(maps.petals.within.length);
   material.defines = { ...material.defines, ...defines };
   material.onBeforeCompile = (shader) => {
@@ -1223,10 +1235,22 @@ vec3 alivePetalLayer(vec2 uv, float scale, float speed, float t, float size, flo
   vec2 q = vec2(cos(a) * d.x + sin(a) * d.y, -sin(a) * d.x + cos(a) * d.y);
   float flip = 0.55 + 0.45 * abs(cos(t * (0.9 + h) + h * 17.0));
   float r = size * (0.8 + 0.4 * alivePetalHash(cell + 5.3)) * (0.75 + 0.25 * show);
-  // 둥근 꽃잎의 한쪽 끝(꽃에 붙어 있던 쪽)을 좁힌다
-  vec2 e = q / vec2(r, r * 0.6 * flip);
-  e.y *= 1.0 + 0.6 * max(e.x, 0.0);
-  float dist = length(e);
+  #ifdef ALIVE_PETAL_MAPLE
+    // 단풍잎: 가운데 갈래가 가장 길고 양옆으로 두 쌍의 갈래가 뾰족하게 뻗는다. 뒤쪽에는 잎자루가 붙는다
+    vec2 e = q / vec2(r * 1.35, r * 1.35 * (0.55 + 0.45 * flip));
+    float th = abs(atan(e.y, e.x));
+    float reach = 0.46;
+    reach = max(reach, pow(max(0.0, 1.0 - th / 0.62), 0.55));
+    reach = max(reach, 0.9 * pow(max(0.0, 1.0 - abs(th - 1.05) / 0.58), 0.55));
+    reach = max(reach, 0.66 * pow(max(0.0, 1.0 - abs(th - 2.0) / 0.5), 0.55));
+    float dist = length(e) / reach;
+    if (e.x < 0.0 && e.x > -0.95) dist = min(dist, abs(e.y) / 0.075);
+  #else
+    // 둥근 꽃잎의 한쪽 끝(꽃에 붙어 있던 쪽)을 좁힌다
+    vec2 e = q / vec2(r, r * 0.6 * flip);
+    e.y *= 1.0 + 0.6 * max(e.x, 0.0);
+    float dist = length(e);
+  #endif
   float body = 1.0 - smoothstep(0.74, 0.84, dist);
   float edge = (1.0 - smoothstep(0.92, 1.02, dist)) - body;
   return vec3(body, max(edge, 0.0), fract(h * 13.7)) * vec3(show, show, 1.0);
