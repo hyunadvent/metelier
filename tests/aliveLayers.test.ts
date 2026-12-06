@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ALIVE_RECIPES, alivePetals, layerIdsFor } from '../src/atelier3d/alivePicture';
 import { BUILTIN_PAINTINGS } from '../src/coloring/builtinPaintings';
@@ -71,6 +72,15 @@ describe('살아 있는 그림의 층', () => {
     expect(ALIVE_RECIPES['goldfish-bowl']).toBeDefined();
     expect(ALIVE_RECIPES['garden-kitten']).toBeDefined();
     expect(ALIVE_RECIPES['ocean-ichthyosaur']).toBeDefined();
+  });
+
+  it('움직임에 적은 물감 번호는 모두 그 그림에 있는 물감이다 (그림을 다시 만들어 번호가 바뀌면 잡는다)', () => {
+    for (const [id, recipe] of Object.entries(ALIVE_RECIPES)) {
+      const meta = JSON.parse(readFileSync(`public/paintings/${id}/meta.json`, 'utf8')) as { regions: { number: number }[] };
+      const used = new Set(meta.regions.map((r) => r.number));
+      const numbers = [...(recipe.billow ?? []), ...(recipe.layers ?? []).flatMap((l) => [...(l.numbers ?? []), ...(l.stickTo?.numbers ?? [])])];
+      for (const n of numbers) expect(used.has(n), `${id}: ${n}번 물감을 쓰는 칸이 없다`).toBe(true);
+    }
   });
 
   it('흩날리는 꽃잎은 색을 가져올 자리를 텍스처 uv(아래가 0)로 바꾸고, 자리가 없으면 날리지 않는다', () => {

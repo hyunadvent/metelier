@@ -101,8 +101,8 @@ export interface AliveLayer {
  * 여기에 적어 두지 않은 그림은 숨결을 불어넣어도 움직이지 않는다.
  */
 export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
-  // 2·3·4·7: 산 아래 구름 바다의 크림색·회색 구름. 1 은 하늘, 5·6·8·9 는 산
-  'cloud-mountain': { billow: [2, 3, 4, 7], mistFrom: 0.42 },
+  // 2·3: 산 아래 구름 바다의 크림색·회색 구름. 1 은 하늘, 4~9 는 산
+  'cloud-mountain': { billow: [2, 3], mistFrom: 0.42 },
   // 구름 둘이 떠다니고, 해가 갸웃거리고, 튤립이 흔들리고, 고양이가 숨 쉬며 꼬리를 살랑인다
   'sunny-kitten': {
     layers: [
@@ -116,28 +116,28 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       { box: [0.22, 0.2, 0.79, 0.93], motion: 'breathe', amount: 0.012, pivot: [0.5, 0.9] },
     ],
   },
-  // 물방울(6, 안의 흰 칸 1)이 무리마다 박자를 달리해 떠오르고, 금붕어(4·7·8·10~14)가 어항 위로 뛰어오르며,
+  // 물방울(5)이 무리마다 박자를 달리해 떠오르고, 금붕어(4·6·7·8·9)가 어항 위로 뛰어오르며,
   // 어항 물(2)에 빛이 일렁인다. 물방울을 먼저 가져가야 금붕어 네모 안의 물방울이 금붕어에 딸려 가지 않는다
   'goldfish-bowl': {
     billow: [2],
     layers: [
-      { box: [0.2, 0.08, 0.35, 0.22], numbers: [6, 1], motion: 'rise', amount: 0.07, speed: 0.9 },
-      { box: [0.69, 0.02, 0.87, 0.23], numbers: [6, 1], motion: 'rise', amount: 0.06, phase: 0.55, speed: 0.8 },
-      { box: [0.12, 0.38, 0.275, 0.545], numbers: [6, 1], motion: 'rise', amount: 0.09, phase: 0.3, speed: 0.75 },
-      { box: [0.76, 0.33, 0.88, 0.53], numbers: [6, 1], motion: 'rise', amount: 0.09, phase: 0.8, speed: 0.7 },
-      { box: [0.24, 0.72, 0.5, 0.92], numbers: [6, 1], motion: 'rise', amount: 0.022, phase: 0.15, speed: 0.6 },
-      { box: [0.5, 0.72, 0.76, 0.92], numbers: [6, 1], motion: 'rise', amount: 0.022, phase: 0.65, speed: 0.55 },
-      { box: [0.52, 0.48, 0.58, 0.53], numbers: [6, 1], motion: 'rise', amount: 0.05, phase: 0.4, speed: 0.85 },
-      // 꼬리 끝은 물보라(9)에 담근 채로 두고, 몸이 솟았다 내려앉는다 (꼬리가 휘어진다)
+      { box: [0.2, 0.08, 0.35, 0.22], numbers: [5], motion: 'rise', amount: 0.07, speed: 0.9 },
+      { box: [0.69, 0.02, 0.87, 0.23], numbers: [5], motion: 'rise', amount: 0.06, phase: 0.55, speed: 0.8 },
+      { box: [0.12, 0.38, 0.275, 0.545], numbers: [5], motion: 'rise', amount: 0.09, phase: 0.3, speed: 0.75 },
+      { box: [0.76, 0.33, 0.88, 0.53], numbers: [5], motion: 'rise', amount: 0.09, phase: 0.8, speed: 0.7 },
+      { box: [0.24, 0.72, 0.5, 0.92], numbers: [5], motion: 'rise', amount: 0.022, phase: 0.15, speed: 0.6 },
+      { box: [0.5, 0.72, 0.76, 0.92], numbers: [5], motion: 'rise', amount: 0.022, phase: 0.65, speed: 0.55 },
+      { box: [0.52, 0.48, 0.58, 0.53], numbers: [5], motion: 'rise', amount: 0.05, phase: 0.4, speed: 0.85 },
+      // 꼬리 끝은 물보라(3)에 담근 채로 두고, 몸이 솟았다 내려앉는다 (꼬리가 휘어진다)
       {
         box: [0.15, 0.11, 0.8, 0.57],
-        numbers: [4, 7, 8, 10, 11, 12, 13, 14],
+        numbers: [4, 6, 7, 8, 9],
         motion: 'leap',
         amount: 0.024,
         pivot: [0.55, 0.32],
         speed: 0.9,
         stick: 0.14,
-        stickTo: { numbers: [9], box: [0.2, 0.505, 0.8, 0.6] },
+        stickTo: { numbers: [3], box: [0.2, 0.505, 0.8, 0.6] },
       },
     ],
   },
