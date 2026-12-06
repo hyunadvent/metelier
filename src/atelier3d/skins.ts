@@ -98,11 +98,41 @@ export const WALL_PATTERN_LAYOUT_LABELS: Record<WallPatternLayout, string> = {
   scatter: '흩뿌림',
 };
 
-/** 벽지에 얹은 무늬와 그 색 (#rrggbb), 배치 (없으면 바둑판) */
+/** 벽지에 얹은 무늬와 그 색 (#rrggbb), 배치 (없으면 바둑판), 크기와 간격의 배율 (없으면 1) */
 export interface WallPattern {
   id: WallPatternId;
   color: string;
   layout?: WallPatternLayout;
+  size?: number;
+  gap?: number;
+}
+
+/** 무늬의 크기와 간격으로 고를 수 있는 배율 (0.1 씩) */
+export const PATTERN_SIZE_RANGE: [number, number] = [0.5, 1.8];
+export const PATTERN_GAP_RANGE: [number, number] = [0.6, 1.8];
+
+/** 무늬 모양을 뺀 나머지: 색, 배치, 크기, 간격 (무늬를 바꿔도 그대로 둔다) */
+export type WallPatternLook = Required<Omit<WallPattern, 'id'>>;
+
+export function patternLook(p: WallPattern | null | undefined): WallPatternLook {
+  return { color: p?.color ?? DEFAULT_PATTERN_COLOR, layout: p?.layout ?? 'grid', size: p?.size ?? 1, gap: p?.gap ?? 1 };
+}
+
+/** 범위 안으로, 0.1 단위로 */
+const step = (v: unknown, [lo, hi]: [number, number]): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 10) / 10 : 1;
+
+/** 무늬와 그 모양새로 저장할 값을 만든다: 처음 값(바둑판, 배율 1)은 적지 않는다 */
+export function patternOf(id: WallPatternId, look: WallPatternLook): WallPattern {
+  const size = step(look.size, PATTERN_SIZE_RANGE);
+  const gap = step(look.gap, PATTERN_GAP_RANGE);
+  return {
+    id,
+    color: look.color,
+    ...(look.layout !== 'grid' ? { layout: look.layout } : {}),
+    ...(size !== 1 ? { size } : {}),
+    ...(gap !== 1 ? { gap } : {}),
+  };
 }
 
 /** 무늬의 처음 색 */
@@ -115,14 +145,14 @@ export function isWallPatternId(v: unknown): v is WallPatternId {
 /** 저장한 무늬를 읽는다: 무늬 이름이 맞아야 하고, 색이 #rrggbb 가 아니면 처음 색으로 */
 export function parseWallPattern(v: unknown): WallPattern | undefined {
   if (!v || typeof v !== 'object') return undefined;
-  const { id, color, layout } = v as { id?: unknown; color?: unknown; layout?: unknown };
+  const { id, color, layout, size, gap } = v as { id?: unknown; color?: unknown; layout?: unknown; size?: unknown; gap?: unknown };
   if (!isWallPatternId(id)) return undefined;
-  return {
-    id,
+  return patternOf(id, {
     color: typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : DEFAULT_PATTERN_COLOR,
-    // 바둑판은 적지 않는다
-    ...((WALL_PATTERN_LAYOUTS as readonly unknown[]).includes(layout) && layout !== 'grid' ? { layout: layout as WallPatternLayout } : {}),
-  };
+    layout: (WALL_PATTERN_LAYOUTS as readonly unknown[]).includes(layout) ? (layout as WallPatternLayout) : 'grid',
+    size: size as number,
+    gap: gap as number,
+  });
 }
 
 export const FLOORS: Record<FloorId, FloorInfo> = {

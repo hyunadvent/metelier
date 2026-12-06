@@ -1,11 +1,14 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../coloring/dialogs';
 import { UNLOCK_COST } from '../progress/points';
 import {
-  DEFAULT_PATTERN_COLOR,
   FLOOR_IDS,
   FLOORS,
   ownsSkin,
+  PATTERN_GAP_RANGE,
+  PATTERN_SIZE_RANGE,
+  patternLook,
+  patternOf,
   WALL_PATTERN_IDS,
   WALL_PATTERN_LAYOUT_LABELS,
   WALL_PATTERN_LAYOUTS,
@@ -15,7 +18,7 @@ import {
   type FloorId,
   type WallPattern,
   type WallPatternId,
-  type WallPatternLayout,
+  type WallPatternLook,
   type WallpaperId,
 } from './skins';
 import { floorTexture, patternSwatch, skinSwatch, wallpaperTexture } from './skinTextures';
@@ -24,7 +27,7 @@ type Kind = 'wallpaper' | 'floor';
 
 /** 무늬 색을 빨리 고르는 몇 가지 (그 밖의 색은 색 고르기 창에서 아무 색이나) */
 const PATTERN_COLORS = ['#ffffff', '#f7b6c8', '#f9d65c', '#a8d8b0', '#9fc5e8', '#c9b3ec', '#f4a66a', '#8a6a55'];
-/** 무늬 색을 바꾸고 이만큼(밀리초) 지나면 벽에 입힌다 (색 고르기 창을 끄는 동안 벽을 자꾸 다시 그리지 않게) */
+/** 무늬 색·크기·간격을 바꾸고 이만큼(밀리초) 지나면 벽에 입힌다 (끄는 동안 벽을 자꾸 다시 그리지 않게) */
 const PATTERN_COLOR_DELAY = 200;
 
 interface SkinDialogProps {
@@ -140,31 +143,43 @@ interface PatternPanelProps {
   onBuy(id: WallPatternId): boolean;
 }
 
-/** 무늬 변경 탭: 무늬 없음과 무늬 10가지, 무늬 색 (처음은 흰색, 아무 색이나 고른다), 배치 (처음은 바둑판) */
+/** 무늬 변경 탭: 무늬 없음과 무늬 10가지, 배치 (처음은 바둑판), 무늬 색 (처음은 흰색, 아무 색이나 고른다), 크기와 간격 */
 function PatternPanel({ wall, unlocks, points, pattern, onChoose, onBuy }: PatternPanelProps) {
-  const [color, setColor] = useState(pattern?.color ?? DEFAULT_PATTERN_COLOR);
-  const [layout, setLayout] = useState<WallPatternLayout>(pattern?.layout ?? 'grid');
-  /** 바둑판은 적지 않는다 */
-  const make = (id: WallPatternId): WallPattern => ({ id, color, ...(layout !== 'grid' ? { layout } : {}) });
-  /** 무늬 그림은 색 고르기를 따라 조금 늦게 다시 그린다 (끄는 동안 멈칫하지 않게) */
-  const shownColor = useDeferredValue(color);
+  /** 무늬 모양을 뺀 나머지 (색, 배치, 크기, 간격): 무늬를 바꿔도 그대로 둔다 */
+  const [look, setLook] = useState<WallPatternLook>(() => patternLook(pattern));
+  const change = (part: Partial<WallPatternLook>) => setLook((l) => ({ ...l, ...part }));
+  const make = (id: WallPatternId): WallPattern => patternOf(id, look);
+  /** 무늬 그림은 끄는 것을 따라 조금 늦게 다시 그린다 (끄는 동안 멈칫하지 않게) */
+  const shownLook = useDeferredValue(look);
   const [asking, setAsking] = useState<WallPatternId | null>(null);
+  // 화실 화면이 다시 그려질 때마다 새로 오는 값을 따로 들고 있어, 벽에 입히기를 기다리는 동안 그 기다림이 끊기지 않게 한다
+  const chooseRef = useRef(onChoose);
+  const patternRef = useRef(pattern);
+  useEffect(() => {
+    chooseRef.current = onChoose;
+    patternRef.current = pattern;
+  });
 
   const base = useMemo(() => wallpaperTexture(wall), [wall]);
   useEffect(() => () => base.dispose(), [base]);
   const plain = useMemo(() => skinSwatch(base), [base]);
   const swatches = useMemo(() => {
     const out: Partial<Record<WallPatternId, string>> = {};
-    for (const id of WALL_PATTERN_IDS) out[id] = patternSwatch(base, { id, color: shownColor, layout });
+    for (const id of WALL_PATTERN_IDS) out[id] = patternSwatch(base, patternOf(id, shownLook));
     return out;
-  }, [base, shownColor, layout]);
+  }, [base, shownLook]);
 
-  // 무늬를 얹어 두었으면, 색이나 배치를 바꾸고 잠시 뒤 벽에도 입힌다
+  // 무늬를 얹어 두었으면, 색·배치·크기·간격을 바꾸고 잠시 뒤 벽에도 입힌다 (바뀐 것이 있을 때만)
   useEffect(() => {
-    if (!pattern || (pattern.color === color && (pattern.layout ?? 'grid') === layout)) return;
-    const timer = window.setTimeout(() => onChoose({ id: pattern.id, color, ...(layout !== 'grid' ? { layout } : {}) }), PATTERN_COLOR_DELAY);
+    const timer = window.setTimeout(() => {
+      const now = patternRef.current;
+      if (!now) return;
+      const next = patternOf(now.id, look);
+      if (JSON.stringify(next) !== JSON.stringify(now)) chooseRef.current(next);
+    }, PATTERN_COLOR_DELAY);
     return () => window.clearTimeout(timer);
-  }, [color, layout, pattern, onChoose]);
+  }, [look]);
+  const { color, layout } = look;
 
   const press = (id: WallPatternId) => {
     const info = WALL_PATTERNS[id];
@@ -183,12 +198,12 @@ function PatternPanel({ wall, unlocks, points, pattern, onChoose, onBuy }: Patte
   return (
     <>
       <p className="dialog__text">
-        벽지 색 위에 무늬를 놓아요. 새 무늬는 색칠 포인트로 사고, 색과 배치는 마음대로 바꿔요. (지금 {points}포인트)
+        벽지 색 위에 무늬를 놓아요. 새 무늬는 색칠 포인트로 사고, 배치·색·크기·간격은 마음대로 바꿔요. (지금 {points}포인트)
       </p>
       <div className="pattern-colors pattern-layouts" role="radiogroup" aria-label="무늬 배치" data-testid="pattern-layouts">
         <span className="pattern-colors__label">배치</span>
         {WALL_PATTERN_LAYOUTS.map((l) => (
-          <button key={l} type="button" role="radio" className="pattern-layouts__chip" aria-checked={layout === l} data-layout={l} onClick={() => setLayout(l)}>
+          <button key={l} type="button" role="radio" className="pattern-layouts__chip" aria-checked={layout === l} data-layout={l} onClick={() => change({ layout: l })}>
             {WALL_PATTERN_LAYOUT_LABELS[l]}
           </button>
         ))}
@@ -203,13 +218,50 @@ function PatternPanel({ wall, unlocks, points, pattern, onChoose, onBuy }: Patte
             style={{ background: c }}
             aria-label={`무늬 색 ${c}`}
             aria-pressed={color === c}
-            onClick={() => setColor(c)}
+            onClick={() => change({ color: c })}
           />
         ))}
         <label className="pattern-colors__any" title="아무 색이나 골라요">
-          <input type="color" value={color} aria-label="무늬 색 고르기" data-testid="pattern-color-input" onChange={(e) => setColor(e.target.value.toLowerCase())} />
+          <input type="color" value={color} aria-label="무늬 색 고르기" data-testid="pattern-color-input" onChange={(e) => change({ color: e.target.value.toLowerCase() })} />
           <span>🎨 다른 색</span>
         </label>
+      </div>
+      <div className="pattern-sliders">
+        <label className="pattern-slider">
+          <span className="pattern-colors__label">크기</span>
+          <span className="pattern-slider__end">작게</span>
+          <input
+            type="range"
+            min={PATTERN_SIZE_RANGE[0]}
+            max={PATTERN_SIZE_RANGE[1]}
+            step={0.1}
+            value={look.size}
+            aria-label="무늬 크기"
+            data-testid="pattern-size"
+            onChange={(e) => change({ size: Number(e.target.value) })}
+          />
+          <span className="pattern-slider__end">크게</span>
+        </label>
+        <label className="pattern-slider">
+          <span className="pattern-colors__label">간격</span>
+          <span className="pattern-slider__end">좁게</span>
+          <input
+            type="range"
+            min={PATTERN_GAP_RANGE[0]}
+            max={PATTERN_GAP_RANGE[1]}
+            step={0.1}
+            value={look.gap}
+            aria-label="무늬 간격"
+            data-testid="pattern-gap"
+            onChange={(e) => change({ gap: Number(e.target.value) })}
+          />
+          <span className="pattern-slider__end">넓게</span>
+        </label>
+        {(look.size !== 1 || look.gap !== 1) && (
+          <button type="button" className="pattern-layouts__chip" onClick={() => change({ size: 1, gap: 1 })}>
+            처음 크기로
+          </button>
+        )}
       </div>
       <ul className="skin-list" data-testid="skin-wall-pattern">
         <li>

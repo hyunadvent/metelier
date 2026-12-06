@@ -39,6 +39,9 @@ describe('꾸밈 합치기', () => {
     expect(normalizeDecor({ wallPattern: { id: 'pattern-paws', color: '#ffffff', layout: 'scatter' } }).wallPattern?.layout).toBe('scatter');
     expect(normalizeDecor({ wallPattern: { id: 'pattern-paws', color: '#ffffff', layout: 'grid' } }).wallPattern).toEqual({ id: 'pattern-paws', color: '#ffffff' });
     expect(normalizeDecor({ wallPattern: { id: 'pattern-paws', color: '#ffffff', layout: 'zigzag' } }).wallPattern).toEqual({ id: 'pattern-paws', color: '#ffffff' });
+    // 크기와 간격: 범위 안으로 0.1 단위, 1 은 적지 않는다
+    expect(normalizeDecor({ wallPattern: { id: 'pattern-paws', color: '#ffffff', size: 1.43, gap: 9 } }).wallPattern).toEqual({ id: 'pattern-paws', color: '#ffffff', size: 1.4, gap: 1.8 });
+    expect(normalizeDecor({ wallPattern: { id: 'pattern-paws', color: '#ffffff', size: 1, gap: 'x' } }).wallPattern).toEqual({ id: 'pattern-paws', color: '#ffffff' });
   });
 
   it('전시관 그림도 그림마다 합치고, 같은 작품은 화실 벽과 전시관에 한 번만 건다', () => {

@@ -28,7 +28,7 @@ import {
 } from './decor';
 import type { WallImage } from './wallImages';
 import { WALLPAPERS, type FloorId, type WallPattern, type WallpaperId } from './skins';
-import { FLOOR_TILE, floorTexture, WALLPAPER_TILE, wallpaperTexture } from './skinTextures';
+import { FLOOR_TILE, floorTexture, patternTileScale, WALLPAPER_TILE, wallpaperTexture } from './skinTextures';
 import type { Box3D, Ground, WalkArea } from './movement';
 import { curtainGeometry, lathe, roundedBox, smoothProfile } from './shapes';
 import {
@@ -371,7 +371,8 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   /** 벽지를 바꾼다: 네 벽 모두 같은 색과 무늬, 천장도 같은 색 계열로 (무늬 한 장의 크기는 미터로 정한다) */
   const setWallpaper = (id: WallpaperId, pattern?: WallPattern | null) => {
     const t = wallpaperTexture(id, pattern);
-    const [tw, th] = WALLPAPER_TILE;
+    const k = patternTileScale(pattern);
+    const [tw, th] = [WALLPAPER_TILE[0] * k, WALLPAPER_TILE[1] * k];
     ceilingMat.color.setHex(WALLPAPERS[id].ceiling);
     t.repeat.set(1 / tw, 1 / th);
     for (const m of [wallMat, sideWallMat] as THREE.MeshStandardMaterial[]) {

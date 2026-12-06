@@ -40,16 +40,34 @@ export function skinSwatch(texture: THREE.CanvasTexture): string {
   return c.toDataURL('image/png');
 }
 
-/** 무늬를 고르는 창에 보여 줄 작은 그림: 벽지 한 장(base)에 무늬를 얹는다 (벽지를 다시 그리지 않아 빠르다) */
+/**
+ * 무늬를 고르는 창에 보여 줄 작은 그림: 벽지 한 장(base)에 무늬를 얹는다 (벽지를 다시 그리지 않아 빠르다).
+ * 간격을 바꾸면 벽에서처럼 한 장의 크기가 바뀌므로, 작은 그림에도 한 장을 그만큼 줄이거나 늘려 되풀이해 깐다
+ */
 export function patternSwatch(base: THREE.CanvasTexture, pattern: WallPattern): string {
   const src = base.image as HTMLCanvasElement;
+  const tileSize = 256;
+  const tile = document.createElement('canvas');
+  tile.width = tileSize;
+  tile.height = tileSize;
+  const t = tile.getContext('2d')!;
+  t.drawImage(src, 0, 0, src.width, src.height, 0, 0, tileSize, tileSize);
+  drawPattern(t, tileSize, pattern);
   const c = document.createElement('canvas');
   c.width = 160;
   c.height = 160;
   const ctx = c.getContext('2d')!;
-  ctx.drawImage(src, 0, 0, src.width, src.height, 0, 0, 160, 160);
-  drawPattern(ctx, 160, pattern);
+  const fill = ctx.createPattern(tile, 'repeat')!;
+  const k = (160 * (pattern.gap ?? 1)) / tileSize;
+  fill.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0]));
+  ctx.fillStyle = fill;
+  ctx.fillRect(0, 0, 160, 160);
   return c.toDataURL('image/png');
+}
+
+/** 벽에 깔 때 한 장의 크기 배율: 간격을 넓히면 한 장이 커져 무늬 사이가 벌어진다 */
+export function patternTileScale(pattern: WallPattern | null | undefined): number {
+  return pattern?.gap ?? 1;
 }
 
 /** 무늬 하나를 놓는 자리: 한 장에서의 비율 (0~1), 크기 배율, 돌린 각도 */
@@ -119,7 +137,8 @@ function drawPattern(ctx: CanvasRenderingContext2D, size: number, pattern: WallP
   layer.width = size;
   layer.height = size;
   const g = layer.getContext('2d')!;
-  const r = (size / PATTERN_GRID) * PATTERN_SIZE;
+  // 간격을 넓히면 한 장이 그만큼 커지므로, 무늬는 한 장 안에서 그만큼 작게 그려 벽 위의 크기는 크기 배율만 따르게 한다
+  const r = ((size / PATTERN_GRID) * PATTERN_SIZE * (pattern.size ?? 1)) / (pattern.gap ?? 1);
   for (const spot of motifSpots(pattern.layout ?? 'grid')) {
     // 가장자리에 걸친 무늬는 반대쪽에도 그려 이음매를 없앤다
     for (const dx of [-size, 0, size]) {
