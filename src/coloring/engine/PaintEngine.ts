@@ -19,6 +19,8 @@ const COVERED_ALPHA = 128;
  * 마지막 한두 군데를 찾아 헤매지 않게 한다.
  */
 const REGION_AUTOFILL = 0.98;
+/** 채워 주는 비율은 이보다 낮게 잡지 않는다 (톡 한 번에 칸이 채워지지 않게) */
+const MIN_AUTOFILL = 0.3;
 // 그림 전체를 대신 채워 끝내는 일은 하지 않는다: 그림은 모든 칸을 칠해야 완성된다.
 
 /** 되돌릴 수 있는 스트로크 수와, 기록 전체가 담을 수 있는 픽셀 수의 상한. */
@@ -216,7 +218,13 @@ export class PaintEngine {
   private autofillActive(): void {
     const region = this.activeRegion;
     if (region === 0 || this.brush?.kind !== 'paint' || this.isFilled(region)) return;
-    if (this.coverage(region) >= REGION_AUTOFILL) this.fillRemaining(region);
+    if (this.coverage(region) >= this.autofillAt) this.fillRemaining(region);
+  }
+
+  /** 칸을 이만큼 칠하면 남은 곳을 채운다 (0~1). 색칠 버프가 걸린 동안 낮춘다. null 이면 평소대로(98%) */
+  private autofillAt = REGION_AUTOFILL;
+  setAutofill(ratio: number | null): void {
+    this.autofillAt = ratio === null ? REGION_AUTOFILL : Math.min(REGION_AUTOFILL, Math.max(MIN_AUTOFILL, ratio));
   }
 
   /** 스트로크를 끝내고, 바뀐 픽셀이 있으면 되돌리기 기록에 남긴다. */
@@ -225,7 +233,7 @@ export class PaintEngine {
     this.activeRegion = 0;
     // 붓을 떼면, 거의 다 칠한 칸은 남은 곳과 반투명한 붓 가장자리까지 빈틈없이 채운다.
     // 붓으로 끝까지 문질러 이미 "다 칠한" 칸이어도 한다 (반 넘게 진하면 칠한 것으로 쳐서, 옅은 가장자리가 남는다)
-    if (region !== 0 && this.brush?.kind === 'paint' && this.coverage(region) >= REGION_AUTOFILL) this.fillRemaining(region);
+    if (region !== 0 && this.brush?.kind === 'paint' && this.coverage(region) >= this.autofillAt) this.fillRemaining(region);
 
     const len = this.logLen;
     if (len === 0) return;

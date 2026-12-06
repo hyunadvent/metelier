@@ -59,6 +59,8 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
   /** 화실이 다 지어졌는가 (미리 그려 두기를 시작할 때 쓴다) */
   const [viewReady, setViewReady] = useState(false);
   const [activity, setActivity] = useState<Activity | null>(startSeated ? 'paint' : null);
+  /** 쉬는 동안 소파에 누워 있는가 (안내 문구가 달라진다) */
+  const [lying, setLying] = useState(false);
   const viewRef = useRef<Atelier3DView | null>(null);
   const [decor, setDecor] = useState(loadDecor);
   /** 화분을 고르는 중인 자리. 고르는 창이 닫혀 있으면 null. */
@@ -279,13 +281,14 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
         view = new Atelier3DView(
           host,
           {
-            onActivityChange: (next) => {
+            onActivityChange: (next, lying) => {
               if (next === null && (lastActivity.current === 'tea' || lastActivity.current === 'read' || lastActivity.current === 'rest')) markRef.current('standUp');
               lastActivity.current = next;
               setActivity(next);
+              setLying(lying === true);
             },
             onControl: (kind) => markRef.current(kind),
-            onPaintBuff: () => setToast('✨ 색칠 버프! 1분 동안 붓이 2배로 넓게 칠해져요'),
+            onPaintBuff: () => setToast('✨ 색칠 버프! 1분 동안 칸을 반만 칠해도 나머지가 채워져요'),
             onEasel: () => {
               markRef.current('pick');
               // 사진으로 만든 그림이 있으면 고르게 하고, 없으면 기본 그림을 바로 연다
@@ -528,7 +531,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const hints = hintItems({ activity, touch, easelPainting: easelPainting !== null && area === 'atelier', firstPerson }, hintsDone);
+  const hints = hintItems({ activity, lying, touch, easelPainting: easelPainting !== null && area === 'atelier', firstPerson }, hintsDone);
 
   return (
     <div className="atelier atelier3d" data-seated={activity === 'paint'} data-activity={activity ?? 'none'} data-touch={touch} data-area={area}>

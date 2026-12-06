@@ -120,7 +120,7 @@ export class ColoringView {
   private lowContrast = false;
   /** 잘 안 보이는 색을 칠하는 동안 칠한 곳 둘레에 그리는 테두리 (WebGL 이 아니면 없다) */
   private outlineFilter: Filter | null = null;
-  /** 붓 범위 배율 (색칠 버프가 걸리면 2) */
+  /** 붓 범위 배율 (고른 색칠 범위) */
   private brushScale = 1;
   /** 다음 화면 그리기 전에 화면에 옮길 것이 있는가 (붓을 움직일 때마다가 아니라 한 프레임에 한 번만 옮긴다) */
   private flushPending = false;
@@ -361,7 +361,6 @@ export class ColoringView {
     this.zoomAt(rect.left + (avail.left + avail.right) / 2, rect.top + (avail.top + avail.bottom) / 2, factor);
   }
 
-  /** 붓이 칠하는 범위의 배율을 바꾼다 (색칠 버프) */
   /**
    * 붓 굵기를 그림 픽셀로 바꿔 엔진에 알린다 (화면 배율이 바뀌어도 화면 위 굵기는 같다).
    * 어느 기기에서든 붓 굵기만큼의 원으로 칠한다 (테두리 가까이에서 더 넓게 칠하지 않는다).

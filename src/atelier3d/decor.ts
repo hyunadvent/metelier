@@ -333,6 +333,8 @@ export interface PropInfo {
   area?: 'exhibit';
   /** 앉을 수 있는 가구 (가구 추가로 놓은 것): 물건 안쪽 좌표의 앉는 자리와 높이, 자세 */
   seat?: PropSeat;
+  /** 옆으로 누울 수 있는 가구 (소파): 물건 안쪽 좌표의 몸 가운데 자리와 누울 면의 높이. 앉기 표시 옆에 눕기 표시가 하나 더 뜬다 */
+  lie?: PropLie;
   /** 켜고 끌 수 있는 조명 */
   light?: boolean;
   /** 평평한 윗면: 높이 y 와 물건 안쪽 좌표의 반 너비·반 깊이. 작은 물건을 올려놓을 수 있다. */
@@ -343,7 +345,13 @@ export interface PropSeat {
   x: number;
   z: number;
   y: number;
-  pose: 'rest' | 'lounge';
+  pose: 'rest' | 'lounge' | 'lie';
+}
+/** 눕는 자리: 물건 안쪽 좌표 (x, z) 와 누울 면의 높이 y. 앞(+z)을 보고 머리를 -x 쪽에 두고 옆으로 눕는다 */
+export interface PropLie {
+  x: number;
+  z: number;
+  y: number;
 }
 const ROUND = (r: number): PropCircle[] => [{ x: 0, z: 0, r }];
 /** 가구 추가로만 놓는 것: 늘 늘릴 수 있고, 처음 자리는 없다 */
@@ -402,6 +410,8 @@ export const PROP_INFO: Record<PropKind, PropInfo> = {
       { x: 0.5, z: 0, r: 0.5 },
     ]),
     seat: { x: 0.42, z: 0.05, y: 0.45, pose: 'rest' },
+    // 방석 위에 옆으로 누워 노란 쿠션 쪽(-x)에 머리를 둔다
+    lie: { x: 0, z: 0.06, y: 0.445 },
   },
   'side-table': { ...extra('사이드 테이블', 'furniture', [0.3, 0.3], ROUND(0.36)), surface: { y: 0.56, half: [0.22, 0.22] } },
   'book-stack': extra('책 더미', 'small', [0.22, 0.18], ROUND(0.28)),

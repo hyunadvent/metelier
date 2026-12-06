@@ -324,6 +324,28 @@ describe('거의 다 칠하면 나머지를 채운다', () => {
     expect(engine.isFilled(1)).toBe(false);
   });
 
+  it('색칠 버프가 걸린 동안에는 반만 칠해도 채우고, 풀리면 평소대로 돌아온다', () => {
+    const engine = bigEngine();
+    prepaint(engine, 95); // 칸 1 의 약 47% 가 빈다 (53% 칠함)
+    engine.setAutofill(0.5);
+    touch(engine, BLUE, 150, 50);
+    expect(engine.isFilled(1)).toBe(true);
+    expect(at(engine, 0, 30)).toEqual([...BLUE, 255]);
+
+    const other = bigEngine();
+    prepaint(other, 105); // 반이 조금 못 되게 칠했다
+    other.setAutofill(0.5);
+    touch(other, BLUE, 150, 50);
+    expect(other.isFilled(1)).toBe(false);
+    // 버프가 풀리면 다시 98% 를 넘어야 채운다
+    const after = bigEngine();
+    prepaint(after, 95);
+    after.setAutofill(0.5);
+    after.setAutofill(null);
+    touch(after, BLUE, 150, 50);
+    expect(after.isFilled(1)).toBe(false);
+  });
+
   it('98% 에 못 미치면 채우지 않는다', () => {
     const engine = bigEngine();
     prepaint(engine, 7); // 약 3.5% 가 빈다 (예전 기준 95% 로는 채워지던 정도)

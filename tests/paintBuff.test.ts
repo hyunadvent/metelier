@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  brushScale,
+  buffAutofill,
   clearPaintBuff,
   grantPaintBuff,
   onPaintBuff,
@@ -18,12 +18,12 @@ describe('색칠 버프', () => {
     expect(teaBuffReached(5.01, 5.03)).toBe(false);
   });
 
-  it('1분 동안 붓 범위가 2배이고, 지나면 돌아온다', () => {
-    expect(brushScale(1000)).toBe(1);
+  it('1분 동안 칸을 반만 칠해도 채워 주고, 지나면 평소대로 돌아온다', () => {
+    expect(buffAutofill(1000)).toBeNull();
     grantPaintBuff(1000);
-    expect(brushScale(1000 + PAINT_BUFF_MS - 1)).toBe(2);
+    expect(buffAutofill(1000 + PAINT_BUFF_MS - 1)).toBe(0.5);
     expect(paintBuffLeft(1000 + 30_000)).toBe(30_000);
-    expect(brushScale(1000 + PAINT_BUFF_MS)).toBe(1);
+    expect(buffAutofill(1000 + PAINT_BUFF_MS)).toBeNull();
   });
 
   it('다시 걸면 다시 1분이고, 걸릴 때 알린다', () => {

@@ -14,7 +14,7 @@ import { pointsFor } from '../progress/points';
 import { BRUSH_SIZES, BRUSHES, chooseBrush, loadBrushChoice, ownedBrushes, previousBrush, saveBrushChoice, SIZE_SCALE, type BrushId } from './brushes';
 import { useHintsDone } from '../app/useHintsDone';
 import { useAuth } from '../auth/AuthContext';
-import { brushScale, onPaintBuff, paintBuffLeft } from '../app/paintBuff';
+import { buffAutofill, onPaintBuff, paintBuffLeft } from '../app/paintBuff';
 import { CompleteDialog, ConfirmDialog, GalleryDialog, PainterDialog, type BreathOutcome } from './dialogs';
 import { clearHabits, HabitRecorder, judgePainter, loadHabits, saveHabits, savedPainter, type PainterResult } from './habits';
 import { hexToRgb, isCustomTool, loadPainting, type LoadedPainting, type PaintingMeta, type Tool } from './painting';
@@ -475,15 +475,14 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   const brushSizeRef = useRef(brushChoice.size);
   brushSizeRef.current = brushChoice.size;
   useEffect(() => {
-    view?.setBrushScale(brushScale() * (SIZE_SCALE[brushChoice.size] ?? 1));
+    view?.setBrushScale(SIZE_SCALE[brushChoice.size] ?? 1);
   }, [view, brushChoice.size]);
 
-  // ── 색칠 버프: 걸려 있는 동안 붓 범위 2배, 남은 시간 표시 ──
+  // ── 색칠 버프: 걸려 있는 동안 칸을 반만 칠해도 다 채워진다, 남은 시간 표시 ──
   useEffect(() => {
     const tick = () => {
       setBuffLeft(Math.ceil(paintBuffLeft() / 1000));
-      // 고른 색칠 범위에 색칠 버프(2배)를 곱한다
-      view?.setBrushScale(brushScale() * (SIZE_SCALE[brushSizeRef.current] ?? 1));
+      view?.engine.setAutofill(buffAutofill());
     };
     tick();
     const timer = window.setInterval(tick, 500);
@@ -652,8 +651,8 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
               {brushChoice.brush === 'breath' ? '🌙' : '🖌️'} {brushInfo.label} <span className="pill__caret" aria-hidden="true">▾</span>
             </button>
             {buffLeft > 0 && (
-              <div className="pill pill--buff" aria-label={`색칠 버프: 붓 범위 2배, ${buffLeft}초 남음`} title="차를 마셔서 붓이 2배로 넓게 칠해져요">
-                ✨ ×2 · {buffLeft}초
+              <div className="pill pill--buff" aria-label={`색칠 버프: 칸을 반만 칠해도 다 채워져요, ${buffLeft}초 남음`} title="차를 마셔서 칸을 반만 칠해도 나머지가 채워져요">
+                ✨ 반만 칠해도 · {buffLeft}초
               </div>
             )}
             <div className="pill" aria-label="칠한 칸 수">

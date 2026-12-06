@@ -3,18 +3,19 @@ import { lathe, smoothProfile } from './shapes';
 import type { Outfit } from './outfits';
 
 /** 자세: 서 있기, 걷기, 앉기, 앉아서 차 마시기, 앉아서 책 읽기 */
-/** rest: 의자·소파에 앉아 쉬기, lounge: 빈백에 살짝 누워 기대기 */
+/** rest: 의자·소파에 앉아 쉬기, lounge: 빈백에 살짝 누워 기대기, lie: 소파에 옆으로 눕기 */
 /** 귀요미 포즈에서 고개를 기울이는 각도 (라디안, 약 8도) */
 const CUTE_TILT = 0.14;
-/** 그랜절로 허리를 숙이는 각도 (라디안) */
-const BOW_LEAN = 1.22;
+/** 엎드려 뻗쳐: 몸을 앞으로 눕히는 각도 (라디안, 직각보다 조금 덜 눕혀 머리 쪽이 높다)와 몸을 띄우는 높이 (m) */
+const PLANK_TILT = 1.4;
+const PLANK_LIFT = 0.3;
 
-/** 스크린샷용 포즈: bow 그랜절, crane 비둘기 쫓는 학, cute 귀요미 */
-export type Pose3D = 'idle' | 'walk' | 'sit' | 'tea' | 'read' | 'rest' | 'lounge' | 'bow' | 'crane' | 'cute';
+/** 스크린샷용 포즈: plank 엎드려 뻗쳐, crane 비둘기 쫓는 학, cute 귀요미 */
+export type Pose3D = 'idle' | 'walk' | 'sit' | 'tea' | 'read' | 'rest' | 'lounge' | 'lie' | 'plank' | 'crane' | 'cute';
 
 /** 스크린샷용 포즈 (머리 위의 포즈 아이콘에서 고른다) */
-export const PHOTO_POSES: { id: 'bow' | 'crane' | 'cute'; label: string; icon: string }[] = [
-  { id: 'bow', label: '그랜절', icon: '🙇' },
+export const PHOTO_POSES: { id: 'plank' | 'crane' | 'cute'; label: string; icon: string }[] = [
+  { id: 'plank', label: '엎드려 뻗쳐', icon: '💪' },
   { id: 'crane', label: '비둘기 쫓는 학', icon: '🦩' },
   { id: 'cute', label: '귀요미', icon: '🥰' },
 ];
@@ -39,6 +40,12 @@ const LOUNGE_LEAN = 0.85;
 /** 엉덩이 높이 (모델 단위). 앉을 때 이 높이가 의자 위에 온다. */
 const HIP = 0.4;
 const SCALE = 0.72;
+/**
+ * 옆으로 누울 때 (m): 발에서 몸 가운데까지 (머리는 -x 쪽), 누운 면에서 몸 가운데까지의 높이.
+ * 눕는 자리(seat)는 몸 가운데이고, 그 높이는 누울 면이다.
+ */
+const LIE_FEET = 0.56;
+const LIE_LIFT = 0.2;
 
 /**
  * 임시 3D 캐릭터 (토끼). 곡면과 도형을 조합해 코드로 만들었으며, 뼈대가 없어 팔다리를 축으로 흔드는 동작만 한다.
@@ -232,7 +239,7 @@ export class Character3D {
 
   setPose(pose: Pose3D): void {
     this.pose = pose;
-    const sitting = pose === 'sit' || pose === 'tea' || pose === 'read' || pose === 'rest' || pose === 'lounge';
+    const sitting = pose === 'sit' || pose === 'tea' || pose === 'read' || pose === 'rest' || pose === 'lounge' || pose === 'lie';
     // 앉으면 다리를 앞으로 뻗고 손을 무릎 쪽에 둔다.
     this.legs.forEach((leg) => (leg.rotation.x = sitting ? -Math.PI / 2 : 0));
     this.arms.forEach((arm, k) => {
@@ -243,7 +250,7 @@ export class Character3D {
     // 빈백에 기댈 때: 엉덩이를 축으로 몸을 뒤로 젖히고, 다리는 조금 들고, 두 손은 머리 뒤로
     const lean = pose === 'lounge' ? LOUNGE_LEAN : 0;
     const hip = HIP * SCALE;
-    this.model.rotation.x = -lean;
+    this.model.rotation.set(-lean, 0, 0);
     this.model.position.set(0, hip - hip * Math.cos(lean), hip * Math.sin(lean));
     if (pose === 'lounge') {
       this.legs.forEach((leg) => (leg.rotation.x = -Math.PI / 2 + lean * 0.55));
@@ -258,16 +265,22 @@ export class Character3D {
     this.upper.rotation.set(0, 0, 0);
     this.head.rotation.set(0, 0, 0);
     this.legs.forEach((leg) => (leg.rotation.z = 0));
-    if (pose === 'bow') {
-      // 그랜절: 무릎을 꿇고 앉아, 엉덩이를 축으로 몸을 깊이 숙이고 두 손을 바닥 앞에 모은다
-      this.legs.forEach((leg) => (leg.rotation.x = 1.45));
-      this.model.position.set(0, -(HIP - 0.13) * SCALE, 0);
-      this.bendAtHip(BOW_LEAN);
+    [...this.legs, ...this.arms].forEach((limb) => limb.scale.set(1, 1, 1));
+    if (pose === 'plank') {
+      // 엎드려 뻗쳐: 몸을 앞으로 눕혀 배가 바닥을 보게 띄우고, 두 팔을 쭉 뻗어 바닥을 짚고, 다리는 뒤로 뻗어 발끝으로 버틴다.
+      // 고개는 들어 앞을 본다 (팔다리가 짧아 조금 늘인다)
+      this.model.rotation.set(PLANK_TILT, 0, 0);
+      this.model.position.set(0, PLANK_LIFT, 0);
       this.arms.forEach((arm, k) => {
-        arm.rotation.x = -1.5;
-        arm.rotation.z = (k === 1 ? 1 : -1) * 0.18;
+        arm.rotation.x = -PLANK_TILT;
+        arm.rotation.z = (k === 1 ? 1 : -1) * 0.12;
+        arm.scale.set(1, 1.35, 1);
       });
-      this.head.rotation.x = 0.35;
+      this.legs.forEach((leg) => {
+        leg.rotation.x = 0.55 - PLANK_TILT;
+        leg.scale.set(1, 1.15, 1);
+      });
+      this.head.rotation.x = -0.85;
     } else if (pose === 'crane') {
       // 비둘기 쫓는 학: 한 발로 서서 다른 무릎을 들고, 두 팔을 날개처럼 펼친 채 앞으로 살짝 숙인다
       this.legs[0].rotation.x = 0;
@@ -278,6 +291,18 @@ export class Character3D {
         arm.rotation.z = (k === 1 ? 1 : -1) * 1.9;
       });
       this.head.rotation.x = 0.12;
+    } else if (pose === 'lie') {
+      // 소파에 옆으로 눕기: 몸 전체를 옆으로 눕혀 머리를 -x 쪽에 두고, 앞(+z)을 보며 오른쪽 옆구리를 바닥에 댄다.
+      // 무릎을 살짝 구부리고, 아래 팔은 얼굴 앞에, 위 팔은 몸 위에 얹는다
+      this.model.rotation.set(0, 0, Math.PI / 2);
+      this.model.position.set(LIE_FEET, hip + LIE_LIFT, 0);
+      this.legs.forEach((leg, k) => (leg.rotation.x = k === 0 ? -0.55 : -0.4));
+      this.arms[0].rotation.x = -1.35;
+      this.arms[0].rotation.z = -0.15;
+      this.arms[1].rotation.x = -0.55;
+      this.arms[1].rotation.z = 0.05;
+      // 고개를 아래(쿠션) 쪽으로 살짝 기울인다
+      this.head.rotation.z = -0.12;
     } else if (pose === 'cute') {
       // 귀요미: 두 손을 볼에 대고 고개를 갸웃한다
       this.arms.forEach((arm, k) => {
@@ -695,6 +720,13 @@ export class Character3D {
       const tap = Math.max(0, Math.sin(t * 1.4)) ** 3 * 0.12;
       this.legs[0].rotation.x = -Math.PI / 2 + LOUNGE_LEAN * 0.55 - tap;
       this.ears.forEach((ear, k) => (ear.rotation.x = 0.2 + Math.sin(t * 0.9 + k) * 0.05));
+    } else if (this.pose === 'lie') {
+      // 누워서 천천히 숨 쉬고 (옆구리가 오르내린다), 가끔 위쪽 발을 까딱이며, 귀가 팔걸이에 늘어져 살랑인다
+      this.upper.position.x = Math.sin(t * 1.3) * 0.012;
+      this.head.rotation.z = -0.12 + Math.sin(t * 0.45) * 0.03;
+      const tap = Math.max(0, Math.sin(t * 1.1)) ** 4 * 0.18;
+      this.legs[1].rotation.x = -0.4 - tap;
+      this.ears.forEach((ear, k) => (ear.rotation.x = -0.25 + Math.sin(t * 0.8 + k) * 0.06));
     } else if (this.pose === 'rest') {
       // 손을 무릎에 얹고 쉬며, 다리를 번갈아 살랑살랑 흔든다
       this.upper.position.y = Math.sin(t * 2.2) * 0.006;
@@ -713,10 +745,12 @@ export class Character3D {
       this.head.rotation.y = Math.sin(t * 0.35) * 0.12;
       this.upper.position.y = Math.sin(t * 2.2) * 0.006;
       this.ears.forEach((ear, k) => (ear.rotation.x = Math.sin(t * 0.9 + k) * 0.04));
-    } else if (this.pose === 'bow') {
-      // 그랜절: 숙인 채로 천천히 숨 쉬고, 귀가 앞으로 늘어진다
-      this.upper.rotation.x = BOW_LEAN + (this.still ? 0 : Math.sin(t * 1.4) * 0.02);
-      this.ears.forEach((ear, k) => (ear.rotation.x = 0.55 + Math.sin(t * 1.2 + k) * 0.04));
+    } else if (this.pose === 'plank') {
+      // 엎드려 뻗쳐: 버티느라 팔이 바들바들 떨리고, 몸이 가끔 살짝 처졌다가 다시 올라온다. 귀는 앞으로 늘어진다
+      const sag = this.still ? 0 : Math.max(0, Math.sin(t * 0.8)) ** 6 * 0.025;
+      const shake = this.still ? 0 : Math.sin(t * 31) * 0.004;
+      this.model.position.y = PLANK_LIFT - sag + shake;
+      this.ears.forEach((ear, k) => (ear.rotation.x = 0.45 + Math.sin(t * 1.4 + k) * 0.04));
     } else if (this.pose === 'crane') {
       // 비둘기 쫓는 학: 날개(팔)를 퍼덕이며 들린 발을 까딱이고 고개를 앞으로 내민다
       const flap = Math.sin(t * 7);

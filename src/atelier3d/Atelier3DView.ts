@@ -128,6 +128,10 @@ const IN_USE: Record<Activity, PropId[]> = { paint: ['stool', 'easel'], tea: ['t
 const ACTIVITY_SPOT: Partial<Record<Activity, Hotspot3DId>> = { paint: 'stool', tea: 'window', read: 'bookshelf' };
 /** 앉을 수 있는 가구 위에 뜨는 표시 */
 const SEAT_ICON: Partial<Record<PropKind, string>> = { stool: '🪑', pouf: '🪑', 'tea-cushion': '🪑', armchair: '🛋️', sofa: '🛋️', 'bean-bag': '😌' };
+/** 누울 수 있는 가구(소파) 위에 앉기 표시와 나란히 뜨는 눕기 표시 */
+const LIE_ICON = '😴';
+/** 눕기 표시의 이름표: 앉기 표시는 가구 이름표, 눕기 표시는 이 꼬리를 붙인다 */
+const LIE_SPOT = '#lie';
 /** 원래 있던 의자·방석에 앉는 활동 표시: 이젤 앞 의자(그림), 찻상 방석(차), 노란 방석(책) */
 const SEAT_OF_SPOT: Partial<Record<Hotspot3DId, PropId>> = { stool: 'stool', window: 'tea-cushion', bookshelf: 'pouf' };
 /**
@@ -183,8 +187,8 @@ export type RoomArea = 'atelier' | 'exhibit';
 const EXHIBIT_SPOTS = new Set<Hotspot3DId>(['exhibit-back']);
 
 export interface Atelier3DEvents {
-  /** 자리를 잡고 하는 활동이 바뀌었을 때. 일어나면 null. */
-  onActivityChange(activity: Activity | null): void;
+  /** 자리를 잡고 하는 활동이 바뀌었을 때. 일어나면 null. lying 은 쉬는 동안 소파에 누워 있는가 */
+  onActivityChange(activity: Activity | null, lying?: boolean): void;
   /** 의자에 앉은 채로 이젤을 눌렀을 때 */
   onEasel(): void;
   /** 이젤 캔버스에 올라 있는 그림을 눌렀을 때: 의자에 앉은 뒤 그 그림을 이어서 칠한다 */
@@ -272,7 +276,8 @@ export class Atelier3DView {
   private removeArmed = false;
   private removeStyle = '';
   /** 가구 추가로 놓은 앉을 수 있는 가구마다 위에 늘 떠 있는 앉기 표시 (누르면 가서 앉는다) */
-  private readonly seatSpots = new Map<string, { el: HTMLButtonElement; top: number; style: string }>();
+  /** 이름표는 가구 이름표 (눕기 표시는 LIE_SPOT 을 붙인다). prop 은 그 가구, side 는 앉기·눕기 표시를 나란히 놓을 때 왼쪽(-1)·오른쪽(1) */
+  private readonly seatSpots = new Map<string, { el: HTMLButtonElement; prop: string; side: -1 | 0 | 1; top: number; style: string }>();
   /** 다른 가구 위에 올려 둔 물건 → 그 가구 */
   private readonly parentOf = new Map<string, string>();
   /** 쉬려고 앉은 가구 (앉아 있는 동안 옮기지 않는다) */
@@ -599,7 +604,7 @@ export class Atelier3DView {
       }
     }
     for (const [key, spot] of this.seatSpots) {
-      if (!isLampProp(key)) continue;
+      if (!isLampProp(spot.prop)) continue;
       const on = this.room.isPropLightOn(key);
       spot.el.classList.toggle('atelier3d__spot--off', !on);
     }
@@ -1458,7 +1463,7 @@ export class Atelier3DView {
     this.character.setPose('walk');
   }
 
-  private sitDown(activity: Activity): void {
+  private sitDown(activity: Activity, lying = false): void {
     this.releasePhotoPose();
     this.target = null;
     this.activity = activity;
@@ -1470,7 +1475,7 @@ export class Atelier3DView {
       this.cameraBefore = this.cameraGoal ?? { azimuth: this.azimuth, polar: this.polar, distance: this.distance };
       this.cameraGoal = view;
     }
-    this.events.onActivityChange(activity);
+    this.events.onActivityChange(activity, lying);
   }
 
   private standUp(): void {
@@ -1486,9 +1491,10 @@ export class Atelier3DView {
     this.events.onActivityChange(null);
   }
 
-  /** 가구 추가로 놓은 의자·소파·빈백으로 걸어가서 앉아 쉰다 (빈백은 살짝 누워 기댄다) */
-  private sitOnProp(id: string): void {
-    const seat = PROP_INFO[propKind(id)!].seat;
+  /** 가구 추가로 놓은 의자·소파·빈백으로 걸어가서 앉아 쉰다 (빈백은 살짝 누워 기댄다). lie 면 소파에 옆으로 눕는다 */
+  private sitOnProp(id: string, lie = false): void {
+    const info = PROP_INFO[propKind(id)!];
+    const seat = lie ? (info.lie ? { ...info.lie, pose: 'lie' as const } : undefined) : info.seat;
     if (!seat) return;
     const at = this.room.propPosition(id);
     const spot = propLocalToRoom(at.x, at.z, at.r, seat.x, seat.z);
@@ -1501,7 +1507,7 @@ export class Atelier3DView {
     this.selectProp(null);
     this.walkTo(rest.approach, () => {
       this.restProp = id;
-      this.sitDown('rest');
+      this.sitDown('rest', seat.pose === 'lie');
       this.character.setPose(seat.pose);
     });
   }
@@ -2370,7 +2376,10 @@ export class Atelier3DView {
 
   /** 앉을 수 있는 가구의 앉기 표시를 지금 화실의 가구에 맞춘다 (늘거나 줄었을 때 부른다) */
   private syncSeatSpots(): void {
-    const keys = new Set(this.room.propKeys().filter((key) => canSitOnProp(key) || isLampProp(key)));
+    const props = this.room.propKeys().filter((key) => canSitOnProp(key) || isLampProp(key));
+    const keys = new Set(props);
+    // 누울 수 있는 가구는 눕기 표시가 하나 더 있다
+    for (const key of props) if (canSitOnProp(key) && PROP_INFO[propKind(key)!].lie) keys.add(key + LIE_SPOT);
     for (const [key, spot] of this.seatSpots) {
       if (keys.has(key)) continue;
       spot.el.remove();
@@ -2378,6 +2387,23 @@ export class Atelier3DView {
     }
     for (const key of keys) {
       if (this.seatSpots.has(key)) continue;
+      if (key.endsWith(LIE_SPOT)) {
+        const prop = key.slice(0, -LIE_SPOT.length);
+        const el = document.createElement('button');
+        el.className = 'atelier3d__spot';
+        el.type = 'button';
+        el.style.display = 'none';
+        el.textContent = LIE_ICON;
+        el.setAttribute('aria-label', `${PROP_INFO[propKind(prop)!].label}에 눕기`);
+        el.dataset.lieSpot = prop;
+        el.addEventListener('click', () => {
+          this.releaseSelection(prop);
+          this.sitOnProp(prop, true);
+        });
+        this.spotLayer.appendChild(el);
+        this.seatSpots.set(key, { el, prop, side: 1, top: this.propTop(prop), style: 'none' });
+        continue;
+      }
       const kind = propKind(key)!;
       const el = document.createElement('button');
       el.className = 'atelier3d__spot';
@@ -2410,7 +2436,9 @@ export class Atelier3DView {
         });
       }
       this.spotLayer.appendChild(el);
-      this.seatSpots.set(key, { el, top: this.propTop(key), style: 'none' });
+      // 눕기 표시가 함께 뜨면 앉기 표시는 왼쪽에 둔다
+      const side = canSitOnProp(key) && PROP_INFO[kind].lie ? -1 : 0;
+      this.seatSpots.set(key, { el, prop: key, side, top: this.propTop(key), style: 'none' });
     }
   }
 
@@ -2434,14 +2462,17 @@ export class Atelier3DView {
 
   /** 앉기 표시를 가구 위에 놓는다. 앉아 있는 가구나 고른 가구(돌리기·치우기 버튼이 뜬다)는 숨긴다. */
   private placeSeatSpots(width: number, height: number): void {
-    for (const [key, spot] of this.seatSpots) {
+    for (const spot of this.seatSpots.values()) {
+      const key = spot.prop;
       const g = this.room.propObjects.find((o) => o.userData.propId === key);
       let transform = 'none';
       // 위에 물건을 올려 둔 의자·방석에는 앉지 않는다
       const busy = this.inExhibit || key === this.restProp || key === this.selectedProp || !g?.visible || (canSitOnProp(key) && this.hasChildren(key));
       if (g && !busy) {
         const p = new THREE.Vector3(g.position.x, spot.top + 0.28, g.position.z).project(this.camera);
-        if (p.z <= 1) transform = `translate(${Math.round((p.x * 0.5 + 0.5) * width)}px, ${Math.round((-p.y * 0.5 + 0.5) * height)}px) translate(-50%, -50%)`;
+        // 앉기·눕기 표시를 나란히 놓을 때는 틈을 조금 두고 왼쪽·오른쪽으로 비켜 놓는다
+        const shiftX = spot.side < 0 ? '-108%' : spot.side > 0 ? '8%' : '-50%';
+        if (p.z <= 1) transform = `translate(${Math.round((p.x * 0.5 + 0.5) * width)}px, ${Math.round((-p.y * 0.5 + 0.5) * height)}px) translate(${shiftX}, -50%)`;
       }
       if (g && !busy) this.setSpotNear(spot.el, this.isNearProp(key));
       if (transform === spot.style) continue;
