@@ -13,13 +13,12 @@ export const LONG_SIDE = 2048;
 
 export const COLOR_RECIPES: ColorRecipe[] = [
   { id: 'sunny-kitten', colored: 'docs/samples/sunny-kitten-colored.webp' },
-  // 받은 색칠본이 남아 있지 않아, 예전 그림 패키지의 칸 색과 테두리로 색칠본을 되살려 쓴다
-  { id: 'cloud-mountain', colored: 'docs/samples/cloud-mountain-colored.png' },
+  { id: 'cloud-mountain', colored: 'docs/samples/cloud-mountain-colored-v2.webp' },
   { id: 'garden-kitten', colored: 'docs/samples/garden-kitten-colored.webp' },
   { id: 'snow-cutie', colored: 'docs/samples/snow-cutie-colored-v2.jpg' },
   { id: 'goldfish-bowl', colored: 'docs/samples/goldfish-bowl-colored-v2.webp' },
   { id: 'ocean-ichthyosaur', colored: 'docs/samples/ocean-ichthyosaur-colored-v2.webp' },
-  { id: 'winter-cabin', colored: 'docs/samples/winter-cabin-colored-v2.webp' },
-  { id: 'rose-peony', colored: 'docs/samples/rose-peony-colored-v2.webp' },
+  { id: 'winter-cabin', colored: 'docs/samples/winter-cabin-colored-v3.webp' },
+  { id: 'rose-peony', colored: 'docs/samples/rose-peony-colored-v3.webp' },
   { id: 'cypress-wheat', colored: 'docs/samples/cypress-wheat-colored-v3.webp' },
 ];
