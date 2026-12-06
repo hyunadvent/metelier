@@ -35,6 +35,10 @@ describe('꾸밈 합치기', () => {
     expect(normalizeDecor({ wallPattern: { id: 'pattern-paws', color: 'red' } }).wallPattern).toEqual({ id: 'pattern-paws', color: '#ffffff' });
     expect(normalizeDecor({ wallPattern: { id: 'nope', color: '#ffffff' } }).wallPattern).toBeUndefined();
     expect(normalizeDecor({ wallpaper: 'wall-cloud' }).wallpaper).toBe('wall-cloud');
+    // 배치: 바둑판은 적지 않고, 모르는 배치는 바둑판으로
+    expect(normalizeDecor({ wallPattern: { id: 'pattern-paws', color: '#ffffff', layout: 'scatter' } }).wallPattern?.layout).toBe('scatter');
+    expect(normalizeDecor({ wallPattern: { id: 'pattern-paws', color: '#ffffff', layout: 'grid' } }).wallPattern).toEqual({ id: 'pattern-paws', color: '#ffffff' });
+    expect(normalizeDecor({ wallPattern: { id: 'pattern-paws', color: '#ffffff', layout: 'zigzag' } }).wallPattern).toEqual({ id: 'pattern-paws', color: '#ffffff' });
   });
 
   it('전시관 그림도 그림마다 합치고, 같은 작품은 화실 벽과 전시관에 한 번만 건다', () => {

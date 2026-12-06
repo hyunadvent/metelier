@@ -1233,3 +1233,22 @@
   background: none;
   cursor: pointer;
 }
+
+/* 무늬 배치: 바둑판, 엇갈림, 사선, 촘촘히, 갸우뚱, 흩뿌림 */
+.pattern-layouts__chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 2px solid #ecd9c2;
+  background: #fff;
+  color: #8a735f;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pattern-layouts__chip[aria-checked='true'] {
+  border-color: #f4a24c;
+  background: #fff6ea;
+  color: #5b4636;
+}

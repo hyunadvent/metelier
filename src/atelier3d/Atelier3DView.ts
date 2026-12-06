@@ -183,7 +183,7 @@ function newWallId(): string {
 /** 벽지의 색과 무늬를 한 줄로 (바뀌었을 때만 벽지를 다시 그린다) */
 function wallpaperKey(decor: Pick<AtelierDecor, 'wallpaper' | 'wallPattern'>): string {
   const p = decor.wallPattern;
-  return `${decor.wallpaper ?? 'plaster'}|${p ? `${p.id}${p.color}` : ''}`;
+  return `${decor.wallpaper ?? 'plaster'}|${p ? `${p.id}${p.color}${p.layout ?? 'grid'}` : ''}`;
 }
 
 /** 지금 있는 방: 화실, 전시관 */

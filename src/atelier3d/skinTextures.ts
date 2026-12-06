@@ -1,16 +1,16 @@
-// 벽지와 바닥: 이어 붙여도 끊기지 않는 한 장을 캔버스에 그린다. 벽지에는 무늬를 바둑판처럼 얹을 수 있다.
+// 벽지와 바닥: 이어 붙여도 끊기지 않는 한 장을 캔버스에 그린다. 벽지에는 무늬를 여러 가지 배치로 얹을 수 있다.
 import * as THREE from 'three';
 import { plasterTexture, woodFloorTexture } from './textures';
-import { FLOORS, WALLPAPERS, type FloorId, type WallPattern, type WallPatternId, type WallpaperId } from './skins';
+import { FLOORS, WALLPAPERS, type FloorId, type WallPattern, type WallPatternId, type WallPatternLayout, type WallpaperId } from './skins';
 
 /** 벽지 한 장이 벽 위에서 차지하는 크기 (미터) */
 export const WALLPAPER_TILE: [number, number] = [8 / 3, 3.3 / 1.2];
 /** 바닥 한 장이 차지하는 크기 (미터) */
 export const FLOOR_TILE: [number, number] = [2, 4.5];
 
-/** 벽지 한 장에 무늬를 가로·세로 몇 개씩 놓는가 (칸 한가운데에 놓아 이어 붙여도 끊기지 않는다) */
+/** 바둑판 배치에서 벽지 한 장에 무늬를 가로·세로 몇 개씩 놓는가 */
 const PATTERN_GRID = 4;
-/** 무늬 하나의 반지름 (칸 크기에 대한 비율) */
+/** 무늬 하나의 반지름 (바둑판 한 칸에 대한 비율). 배치마다 이 크기에 배율을 곱한다 */
 const PATTERN_SIZE = 0.21;
 /** 무늬를 바탕에 얹는 진하기 */
 const PATTERN_ALPHA = 0.92;
@@ -52,22 +52,90 @@ export function patternSwatch(base: THREE.CanvasTexture, pattern: WallPattern): 
   return c.toDataURL('image/png');
 }
 
-/** 한 장(size × size)에 무늬를 바둑판처럼 놓는다. 무늬를 따로 그린 뒤 얹어, 무늬 속의 구멍(꽃술, 잎맥)으로 바탕이 보인다 */
+/** 무늬 하나를 놓는 자리: 한 장에서의 비율 (0~1), 크기 배율, 돌린 각도 */
+interface MotifSpot {
+  x: number;
+  y: number;
+  scale: number;
+  rotate: number;
+}
+
+/** 늘 같은 흩뿌림이 나오는 난수 */
+function seeded(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 2 ** 32;
+  };
+}
+
+/**
+ * 배치마다 무늬를 놓을 자리. 한 장을 이어 붙여도 끊기지 않게, 줄 수와 비켜 놓는 거리가 한 장에 딱 맞는다.
+ * - grid 바둑판, brick 엇갈림(한 줄 걸러 반 칸 비킨다), diagonal 사선(줄마다 4분의 1칸씩 비켜 비스듬한 줄이 된다),
+ *   dense 촘촘히(작게 6줄), tilt 갸우뚱(바둑판에서 이웃끼리 반대로 기울인다), scatter 흩뿌림(크기와 각도를 조금씩 달리해 흩어 놓는다)
+ */
+export function motifSpots(layout: WallPatternLayout): MotifSpot[] {
+  const spots: MotifSpot[] = [];
+  const lattice = (n: number, shift: (row: number) => number, each: (row: number, col: number) => Partial<MotifSpot> = () => ({})) => {
+    for (let row = 0; row < n; row++) {
+      for (let col = 0; col < n; col++) spots.push({ x: (col + 0.5 + shift(row)) / n, y: (row + 0.5) / n, scale: 1, rotate: 0, ...each(row, col) });
+    }
+  };
+  switch (layout) {
+    case 'brick':
+      lattice(PATTERN_GRID, (row) => (row % 2) * 0.5);
+      break;
+    case 'diagonal':
+      lattice(PATTERN_GRID, (row) => row * 0.25);
+      break;
+    case 'dense':
+      lattice(6, (row) => (row % 2) * 0.5, () => ({ scale: 0.72 }));
+      break;
+    case 'tilt':
+      lattice(PATTERN_GRID, () => 0, (row, col) => ({ rotate: ((row + col) % 2 ? 1 : -1) * 0.42 }));
+      break;
+    case 'scatter': {
+      // 5 × 5 칸마다 하나씩, 칸 안에서 자리를 흔들어 놓아 겹치지 않으면서 흩어진 듯 보이게 한다
+      const random = seeded(7);
+      const n = 5;
+      lattice(n, () => 0, () => ({}));
+      for (const s of spots) {
+        s.x += ((random() - 0.5) * 0.5) / n;
+        s.y += ((random() - 0.5) * 0.5) / n;
+        s.scale = 0.7 + random() * 0.35;
+        s.rotate = (random() - 0.5) * 1.3;
+      }
+      break;
+    }
+    default:
+      lattice(PATTERN_GRID, () => 0);
+  }
+  return spots;
+}
+
+/** 한 장(size × size)에 무늬를 배치대로 놓는다. 무늬를 따로 그린 뒤 얹어, 무늬 속의 구멍(꽃술, 잎맥)으로 바탕이 보인다 */
 function drawPattern(ctx: CanvasRenderingContext2D, size: number, pattern: WallPattern): void {
   const layer = document.createElement('canvas');
   layer.width = size;
   layer.height = size;
   const g = layer.getContext('2d')!;
-  const cell = size / PATTERN_GRID;
-  const r = cell * PATTERN_SIZE;
-  for (let row = 0; row < PATTERN_GRID; row++) {
-    for (let col = 0; col < PATTERN_GRID; col++) {
-      g.save();
-      g.translate((col + 0.5) * cell, (row + 0.5) * cell);
-      g.fillStyle = pattern.color;
-      g.strokeStyle = pattern.color;
-      drawMotif(g, pattern.id, r);
-      g.restore();
+  const r = (size / PATTERN_GRID) * PATTERN_SIZE;
+  for (const spot of motifSpots(pattern.layout ?? 'grid')) {
+    // 가장자리에 걸친 무늬는 반대쪽에도 그려 이음매를 없앤다
+    for (const dx of [-size, 0, size]) {
+      for (const dy of [-size, 0, size]) {
+        const x = spot.x * size + dx;
+        const y = spot.y * size + dy;
+        const reach = r * spot.scale * 1.6;
+        if (x < -reach || x > size + reach || y < -reach || y > size + reach) continue;
+        g.save();
+        g.translate(x, y);
+        g.rotate(spot.rotate);
+        g.fillStyle = pattern.color;
+        g.strokeStyle = pattern.color;
+        drawMotif(g, pattern.id, r * spot.scale);
+        g.restore();
+      }
     }
   }
   ctx.save();

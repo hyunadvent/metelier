@@ -7,12 +7,15 @@ import {
   FLOORS,
   ownsSkin,
   WALL_PATTERN_IDS,
+  WALL_PATTERN_LAYOUT_LABELS,
+  WALL_PATTERN_LAYOUTS,
   WALL_PATTERNS,
   WALLPAPER_IDS,
   WALLPAPERS,
   type FloorId,
   type WallPattern,
   type WallPatternId,
+  type WallPatternLayout,
   type WallpaperId,
 } from './skins';
 import { floorTexture, patternSwatch, skinSwatch, wallpaperTexture } from './skinTextures';
@@ -137,9 +140,12 @@ interface PatternPanelProps {
   onBuy(id: WallPatternId): boolean;
 }
 
-/** 무늬 변경 탭: 무늬 없음과 무늬 10가지, 무늬 색 (처음은 흰색, 아무 색이나 고른다) */
+/** 무늬 변경 탭: 무늬 없음과 무늬 10가지, 무늬 색 (처음은 흰색, 아무 색이나 고른다), 배치 (처음은 바둑판) */
 function PatternPanel({ wall, unlocks, points, pattern, onChoose, onBuy }: PatternPanelProps) {
   const [color, setColor] = useState(pattern?.color ?? DEFAULT_PATTERN_COLOR);
+  const [layout, setLayout] = useState<WallPatternLayout>(pattern?.layout ?? 'grid');
+  /** 바둑판은 적지 않는다 */
+  const make = (id: WallPatternId): WallPattern => ({ id, color, ...(layout !== 'grid' ? { layout } : {}) });
   /** 무늬 그림은 색 고르기를 따라 조금 늦게 다시 그린다 (끄는 동안 멈칫하지 않게) */
   const shownColor = useDeferredValue(color);
   const [asking, setAsking] = useState<WallPatternId | null>(null);
@@ -149,21 +155,21 @@ function PatternPanel({ wall, unlocks, points, pattern, onChoose, onBuy }: Patte
   const plain = useMemo(() => skinSwatch(base), [base]);
   const swatches = useMemo(() => {
     const out: Partial<Record<WallPatternId, string>> = {};
-    for (const id of WALL_PATTERN_IDS) out[id] = patternSwatch(base, { id, color: shownColor });
+    for (const id of WALL_PATTERN_IDS) out[id] = patternSwatch(base, { id, color: shownColor, layout });
     return out;
-  }, [base, shownColor]);
+  }, [base, shownColor, layout]);
 
-  // 무늬를 얹어 두었으면, 색을 바꾸고 잠시 뒤 벽에도 입힌다
+  // 무늬를 얹어 두었으면, 색이나 배치를 바꾸고 잠시 뒤 벽에도 입힌다
   useEffect(() => {
-    if (!pattern || pattern.color === color) return;
-    const timer = window.setTimeout(() => onChoose({ id: pattern.id, color }), PATTERN_COLOR_DELAY);
+    if (!pattern || (pattern.color === color && (pattern.layout ?? 'grid') === layout)) return;
+    const timer = window.setTimeout(() => onChoose({ id: pattern.id, color, ...(layout !== 'grid' ? { layout } : {}) }), PATTERN_COLOR_DELAY);
     return () => window.clearTimeout(timer);
-  }, [color, pattern, onChoose]);
+  }, [color, layout, pattern, onChoose]);
 
   const press = (id: WallPatternId) => {
     const info = WALL_PATTERNS[id];
     if (ownsSkin(info, unlocks)) {
-      onChoose({ id, color });
+      onChoose(make(id));
       return;
     }
     if (asking !== id) {
@@ -171,14 +177,22 @@ function PatternPanel({ wall, unlocks, points, pattern, onChoose, onBuy }: Patte
       return;
     }
     setAsking(null);
-    if (onBuy(id)) onChoose({ id, color });
+    if (onBuy(id)) onChoose(make(id));
   };
 
   return (
     <>
       <p className="dialog__text">
-        벽지 색 위에 무늬를 바둑판처럼 놓아요. 새 무늬는 색칠 포인트로 사요. (지금 {points}포인트)
+        벽지 색 위에 무늬를 놓아요. 새 무늬는 색칠 포인트로 사고, 색과 배치는 마음대로 바꿔요. (지금 {points}포인트)
       </p>
+      <div className="pattern-colors pattern-layouts" role="radiogroup" aria-label="무늬 배치" data-testid="pattern-layouts">
+        <span className="pattern-colors__label">배치</span>
+        {WALL_PATTERN_LAYOUTS.map((l) => (
+          <button key={l} type="button" role="radio" className="pattern-layouts__chip" aria-checked={layout === l} data-layout={l} onClick={() => setLayout(l)}>
+            {WALL_PATTERN_LAYOUT_LABELS[l]}
+          </button>
+        ))}
+      </div>
       <div className="pattern-colors" data-testid="pattern-colors">
         <span className="pattern-colors__label">무늬 색</span>
         {PATTERN_COLORS.map((c) => (

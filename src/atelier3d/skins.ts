@@ -86,10 +86,23 @@ export const WALL_PATTERNS: Record<WallPatternId, SkinInfo> = {
   'pattern-paws': { label: '발자국', description: '콩콩 고양이 발자국', unlock: 'pattern-paws' },
 };
 
-/** 벽지에 얹은 무늬와 그 색 (#rrggbb) */
+/** 무늬를 놓는 배치 (바꾸는 데 포인트가 들지 않는다) */
+export const WALL_PATTERN_LAYOUTS = ['grid', 'brick', 'diagonal', 'dense', 'tilt', 'scatter'] as const;
+export type WallPatternLayout = (typeof WALL_PATTERN_LAYOUTS)[number];
+export const WALL_PATTERN_LAYOUT_LABELS: Record<WallPatternLayout, string> = {
+  grid: '바둑판',
+  brick: '엇갈림',
+  diagonal: '사선',
+  dense: '촘촘히',
+  tilt: '갸우뚱',
+  scatter: '흩뿌림',
+};
+
+/** 벽지에 얹은 무늬와 그 색 (#rrggbb), 배치 (없으면 바둑판) */
 export interface WallPattern {
   id: WallPatternId;
   color: string;
+  layout?: WallPatternLayout;
 }
 
 /** 무늬의 처음 색 */
@@ -102,9 +115,14 @@ export function isWallPatternId(v: unknown): v is WallPatternId {
 /** 저장한 무늬를 읽는다: 무늬 이름이 맞아야 하고, 색이 #rrggbb 가 아니면 처음 색으로 */
 export function parseWallPattern(v: unknown): WallPattern | undefined {
   if (!v || typeof v !== 'object') return undefined;
-  const { id, color } = v as { id?: unknown; color?: unknown };
+  const { id, color, layout } = v as { id?: unknown; color?: unknown; layout?: unknown };
   if (!isWallPatternId(id)) return undefined;
-  return { id, color: typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : DEFAULT_PATTERN_COLOR };
+  return {
+    id,
+    color: typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : DEFAULT_PATTERN_COLOR,
+    // 바둑판은 적지 않는다
+    ...((WALL_PATTERN_LAYOUTS as readonly unknown[]).includes(layout) && layout !== 'grid' ? { layout: layout as WallPatternLayout } : {}),
+  };
 }
 
 export const FLOORS: Record<FloorId, FloorInfo> = {
