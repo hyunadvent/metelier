@@ -257,11 +257,10 @@ function PatternPanel({ wall, unlocks, points, pattern, onChoose, onBuy }: Patte
           />
           <span className="pattern-slider__end">넓게</span>
         </label>
-        {(look.size !== 1 || look.gap !== 1) && (
-          <button type="button" className="pattern-layouts__chip" onClick={() => change({ size: 1, gap: 1 })}>
-            처음 크기로
-          </button>
-        )}
+        {/* 늘 보인다: 끄는 동안 나타났다 사라지면 아래 무늬 목록이 들썩인다 */}
+        <button type="button" className="pattern-layouts__chip" data-testid="pattern-reset-size" onClick={() => change({ size: 1, gap: 1 })}>
+          처음 크기로
+        </button>
       </div>
       <ul className="skin-list" data-testid="skin-wall-pattern">
         <li>
