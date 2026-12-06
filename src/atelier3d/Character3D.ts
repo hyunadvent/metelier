@@ -37,6 +37,12 @@ const ARM_SPREAD = 0.32;
 /** 빈백에 기대어 누울 때 몸을 뒤로 젖히는 각도 */
 const LOUNGE_LEAN = 0.85;
 
+/** 얼굴 공의 반지름과, 그 위에 쓰는 우비 모자의 반지름 (모델 단위) */
+const HEAD_RADIUS = 0.33;
+const HOOD_RADIUS = 0.375;
+/** 우비 모자의 얼굴 구멍: 앞(+z)에서 이 각도(라디안)까지 열려 눈, 볼, 입이 보인다 */
+const HOOD_OPENING = 0.98;
+
 /** 엉덩이 높이 (모델 단위). 앉을 때 이 높이가 의자 위에 온다. */
 const HIP = 0.4;
 const SCALE = 0.72;
@@ -71,7 +77,7 @@ export class Character3D {
   /** 의상에 따라 색이 바뀌는 원피스와, 기본 원피스에만 있는 앞치마 */
   private dressMat!: THREE.MeshStandardMaterial;
   private readonly apronParts: THREE.Object3D[] = [];
-  /** 목의 분홍 리본 (우비를 입으면 깃에 가려 숨긴다) */
+  /** 목의 분홍 리본 (우비와 세일러복을 입으면 숨긴다: 우비 깃, 세일러 스카프가 대신한다) */
   private readonly neckBow: THREE.Object3D[] = [];
   /** 원피스 몸통과 치맛단 (바지 의상을 입으면 숨긴다) */
   private readonly dressParts: THREE.Object3D[] = [];
@@ -205,7 +211,7 @@ export class Character3D {
     this.head.position.y = 1.24;
     this.upper.add(this.head);
     // 얼굴은 동그란 공 하나로 단순하게 둔다.
-    mesh(new THREE.SphereGeometry(0.33, 32, 24), fur, this.head);
+    mesh(new THREE.SphereGeometry(HEAD_RADIUS, 32, 24), fur, this.head);
     const nose = mesh(new THREE.SphereGeometry(0.03, 10, 8), pink, this.head);
     nose.position.set(0, -0.045, 0.325);
     nose.scale.set(1.2, 0.8, 0.6);
@@ -355,14 +361,26 @@ export class Character3D {
       part(new THREE.SphereGeometry(r, 14, 10), material, parent, x, y, z);
 
     // ── 머리 ──
+    // 우비 모자를 쓰면 머리 의상은 모자 겉에 얹는다 (머리보다 조금 크게 단다)
+    const body = outfit.body ?? 'apron';
+    const hooded = body === 'raincoat';
+    let crown: THREE.Object3D = this.head;
+    if (hooded) {
+      crown = new THREE.Group();
+      crown.scale.setScalar(HOOD_RADIUS / HEAD_RADIUS);
+      this.head.add(crown);
+      this.outfitParts.push(crown);
+    }
+    // 우비 모자를 쓰면 귀는 모자 속에 들어가 보이지 않는다
+    this.ears.forEach((ear) => (ear.visible = !hooded));
     if (outfit.head === 'ribbon') {
       const red = mat(0xff6f91, { roughness: 0.45 });
       for (const side of [-1, 1]) {
-        const loop = ball(0.085, red, this.head, side * 0.1, 0.31, 0.12);
+        const loop = ball(0.085, red, crown, side * 0.1, 0.31, 0.12);
         loop.scale.set(1.25, 0.8, 0.5);
         loop.rotation.z = side * 0.35;
       }
-      ball(0.04, mat(0xe24d73), this.head, 0, 0.31, 0.15);
+      ball(0.04, mat(0xe24d73), crown, 0, 0.31, 0.15);
     } else if (outfit.head === 'flower-crown') {
       const leaf = mat(0x7cb86a);
       const petals = [0xffffff, 0xf9c5d8, 0xfff3a0, 0xc9b6f5];
@@ -370,16 +388,16 @@ export class Character3D {
         const a = (k / 10) * Math.PI * 2;
         const x = Math.sin(a) * 0.29;
         const z = Math.cos(a) * 0.29;
-        ball(0.048, mat(petals[k % petals.length]), this.head, x, 0.2, z);
-        ball(0.02, mat(0xf6c445), this.head, x * 1.07, 0.21, z * 1.07);
-        if (k % 2 === 0) ball(0.03, leaf, this.head, Math.sin(a + 0.3) * 0.3, 0.19, Math.cos(a + 0.3) * 0.3).scale.set(1.4, 0.5, 0.8);
+        ball(0.048, mat(petals[k % petals.length]), crown, x, 0.2, z);
+        ball(0.02, mat(0xf6c445), crown, x * 1.07, 0.21, z * 1.07);
+        if (k % 2 === 0) ball(0.03, leaf, crown, Math.sin(a + 0.3) * 0.3, 0.19, Math.cos(a + 0.3) * 0.3).scale.set(1.4, 0.5, 0.8);
       }
     } else if (outfit.head === 'beret') {
       const red = mat(0xd2453c, { roughness: 0.8 });
-      const cap = ball(0.3, red, this.head, 0.06, 0.25, -0.02);
+      const cap = ball(0.3, red, crown, 0.06, 0.25, -0.02);
       cap.scale.set(1.05, 0.32, 1.05);
       cap.rotation.z = -0.32;
-      part(new THREE.CylinderGeometry(0.012, 0.018, 0.05, 8), red, this.head, 0.0, 0.36, -0.02).rotation.z = -0.32;
+      part(new THREE.CylinderGeometry(0.012, 0.018, 0.05, 8), red, crown, 0.0, 0.36, -0.02).rotation.z = -0.32;
     } else if (outfit.head === 'santa-hat') {
       // 산타 모자: 흰 털 테두리, 끝이 한쪽으로 늘어진 빨간 고깔, 끝의 흰 방울
       const red = mat(0xd8282f, { roughness: 0.75 });
@@ -387,7 +405,7 @@ export class Character3D {
       const hat = new THREE.Group();
       hat.position.set(0, 0.24, -0.02);
       hat.rotation.z = -0.15;
-      this.head.add(hat);
+      crown.add(hat);
       this.outfitParts.push(hat);
       const band = part(new THREE.TorusGeometry(0.27, 0.06, 12, 32), fur, hat, 0, 0, 0);
       band.rotation.x = Math.PI / 2;
@@ -403,7 +421,7 @@ export class Character3D {
       const hat = new THREE.Group();
       hat.position.set(0, 0.27, -0.02);
       hat.rotation.z = -0.12;
-      this.head.add(hat);
+      crown.add(hat);
       this.outfitParts.push(hat);
       const brim = part(new THREE.CylinderGeometry(0.36, 0.36, 0.022, 32), black, hat, 0, 0, 0);
       brim.scale.set(1, 1, 0.92);
@@ -482,15 +500,15 @@ export class Character3D {
     }
 
     // ── 몸 ──
-    const body = outfit.body ?? 'apron';
     this.apronParts.forEach((p) => (p.visible = body === 'apron'));
-    this.neckBow.forEach((p) => (p.visible = body !== 'raincoat'));
+    this.neckBow.forEach((p) => (p.visible = body !== 'raincoat' && body !== 'sailor'));
     // 바지 의상은 원피스 몸통을 숨기고 바지·윗옷을 따로 입힌다
     this.dressParts.forEach((p) => (p.visible = body !== 'overalls'));
     const dressColor: Record<string, number> = {
       apron: 0xf7b6c8,
       raincoat: 0xffd54f,
-      sailor: 0x34508f,
+      // 세일러복: 흰 윗옷 (치마와 깃은 남색으로 따로 입힌다)
+      sailor: 0xfbfaf5,
       strawberry: 0xe8505b,
       'black-tuxedo': 0x1e1d21,
       // 멜빵 청바지: 소매는 노란 줄무늬 티셔츠 색
@@ -505,7 +523,7 @@ export class Character3D {
       return ball(r, material, this.upper, Math.sin(a) * R, y, Math.cos(a) * R);
     };
     if (body === 'raincoat') {
-      // 노란 우비: 반들반들한 노란 비옷에 등 뒤로 넘긴 둥근 모자(안감이 보인다), 뾰족한 깃, 앞섶을 여미는 띠와 남색 떡볶이 단추,
+      // 노란 우비: 반들반들한 노란 비옷에 머리에 쓴 둥근 모자(얼굴 둘레로 안감이 보인다), 뾰족한 깃, 앞섶을 여미는 띠와 남색 떡볶이 단추,
       // 덮개 달린 주머니 둘, 소맷부리와 밑단의 진한 노란 띠, 깃 아래로 늘어진 흰 모자 끈
       const coat = mat(0xffd54f, { roughness: 0.22 });
       const trim = mat(0xf2b51f, { roughness: 0.3 });
@@ -545,16 +563,22 @@ export class Character3D {
         lapel.scale.set(1.1, 0.5, 0.35);
         lapel.rotation.set(-0.5, 0, side * -0.55);
       }
-      // 등 뒤로 넘긴 둥근 모자: 바깥은 노랗고, 위로 열린 쪽에 연한 안감이 보인다
-      const hood = ball(0.21, coat, this.upper, 0, 0.97, -0.2);
-      hood.scale.set(1.15, 0.72, 0.8);
-      hood.rotation.x = -0.35;
-      const inside = ball(0.17, lining, this.upper, 0, 1.03, -0.18);
-      inside.scale.set(1.05, 0.35, 0.7);
-      inside.rotation.x = -0.35;
-      const rim = part(new THREE.TorusGeometry(0.19, 0.022, 8, 28), trim, this.upper, 0, 1.03, -0.18);
-      rim.scale.set(1.05, 0.7, 1);
-      rim.rotation.x = Math.PI / 2 - 0.35;
+      // 머리에 쓴 둥근 모자: 머리를 감싸고 얼굴 쪽만 동그랗게 열린다. 안쪽은 연한 안감, 얼굴 둘레는 진한 테두리.
+      // 머리 묶음에 달아 고개를 기울이면 함께 움직인다
+      const open = HOOD_OPENING;
+      const shell = () => {
+        const g = new THREE.SphereGeometry(HOOD_RADIUS, 36, 24, 0, Math.PI * 2, open, Math.PI - open);
+        // 구의 꼭대기(+y)가 얼굴 쪽(+z)을 보게 눕힌다: 꼭대기 둘레가 얼굴 구멍이 된다
+        g.rotateX(Math.PI / 2);
+        return g;
+      };
+      part(shell(), coat, this.head, 0, 0, 0);
+      lining.side = THREE.BackSide;
+      part(shell(), lining, this.head, 0, 0, 0).castShadow = false;
+      const faceRim = part(new THREE.TorusGeometry(HOOD_RADIUS * Math.sin(open), 0.03, 10, 36), trim, this.head, 0, 0, HOOD_RADIUS * Math.cos(open));
+      faceRim.castShadow = false;
+      // 정수리의 작은 꼭지
+      ball(0.035, trim, this.head, 0, HOOD_RADIUS - 0.005, -0.02).scale.set(1, 0.6, 1);
       // 모자 끈: 깃 아래로 늘어진 흰 끈과 끝의 작은 매듭
       for (const side of [-1, 1]) {
         const x = side * 0.05;
@@ -569,14 +593,65 @@ export class Character3D {
         cuff.rotation.x = Math.PI / 2;
       }
     } else if (body === 'sailor') {
-      // 흰 세일러 깃과 빨간 스카프
+      // 세일러복: 흰 윗옷에 남색 주름치마(흰 줄 하나), 등을 덮는 네모난 남색 깃과 앞으로 내려와 V 를 이루는 깃(흰 줄 둘),
+      // V 끝에 묶은 빨간 스카프와 늘어진 두 자락, 소매 끝의 남색 띠
+      const navy = mat(0x22355f, { roughness: 0.6, side: THREE.DoubleSide });
       const white = mat(0xffffff, { roughness: 0.5 });
-      const collar = ball(0.2, white, this.upper, 0, 0.9, 0.06);
-      collar.scale.set(1.25, 0.32, 1.1);
-      const red = mat(0xe24d4d, { roughness: 0.5 });
-      ball(0.05, red, this.upper, 0, 0.86, 0.2).scale.set(1.2, 0.8, 0.5);
-      ball(0.035, red, this.upper, -0.03, 0.79, 0.215).scale.set(0.8, 1.3, 0.5);
-      ball(0.035, red, this.upper, 0.03, 0.79, 0.215).scale.set(0.8, 1.3, 0.5);
+      const red = mat(0xe0393e, { roughness: 0.5 });
+      // 주름치마: 원뿔꼴 통의 둘레를 물결치게 접는다
+      const skirtGeo = new THREE.CylinderGeometry(0.325, 0.36, 0.22, 96, 1, true);
+      const pos = skirtGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const z = pos.getZ(i);
+        const a = Math.atan2(z, x);
+        const k = 1 + 0.035 * Math.abs(Math.sin(a * 8));
+        pos.setXYZ(i, x * k, pos.getY(i), z * k);
+      }
+      skirtGeo.computeVertexNormals();
+      part(skirtGeo, navy, this.upper, 0, 0.45, 0);
+      const skirtLine = part(new THREE.TorusGeometry(0.365, 0.009, 6, 48), white, this.upper, 0, 0.375, 0);
+      skirtLine.rotation.x = Math.PI / 2;
+      // 깃과 줄을 몸 겉에 붙이는 판 하나: a 에서 b 까지, 몸 바깥을 향한 면으로
+      const Y = new THREE.Vector3(0, 1, 0);
+      const plate = (a: THREE.Vector3, b: THREE.Vector3, width: number, material: THREE.Material, thick = 0.016) => {
+        const d = b.clone().sub(a);
+        const piece = part(new THREE.BoxGeometry(width, d.length() + 0.01, thick), material, this.upper, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+        piece.quaternion.setFromUnitVectors(Y, d.normalize());
+        return piece;
+      };
+      // 등을 덮는 네모난 깃: 어깨 뒤에서 등 가운데까지, 아래 가장자리에 흰 줄 둘
+      const backTop = new THREE.Vector3(0, 0.97, -0.13);
+      const backLow = new THREE.Vector3(0, 0.74, -dressRadius(0.74) - 0.012);
+      plate(backTop, backLow, 0.42, navy, 0.02);
+      for (const [k, y] of [0.765, 0.79].entries()) {
+        const z = -dressRadius(y) - 0.024 - k * 0.002;
+        plate(new THREE.Vector3(-0.2, y, z), new THREE.Vector3(0.2, y, z), 0.012, white, 0.006).rotation.z = Math.PI / 2;
+      }
+      // 앞깃: 어깨에서 가슴 가운데로 내려와 V 를 이룬다 (흰 줄 둘을 얹는다)
+      const tip = new THREE.Vector3(0, 0.75, dressRadius(0.75) + 0.012);
+      for (const side of [-1, 1]) {
+        const shoulder = new THREE.Vector3(side * 0.15, 0.97, 0.1);
+        plate(shoulder, tip, 0.085, navy, 0.018);
+        for (const off of [0.022, 0.04]) {
+          const s2 = shoulder.clone().add(new THREE.Vector3(side * off, 0, 0.006));
+          const t2 = tip.clone().add(new THREE.Vector3(side * off * 0.9, 0.012, 0.01));
+          plate(s2, t2, 0.008, white, 0.005);
+        }
+      }
+      // 빨간 스카프: V 끝의 매듭과 아래로 늘어진 두 자락
+      const knot = ball(0.042, red, this.upper, 0, 0.755, tip.z + 0.02);
+      knot.scale.set(1.25, 0.9, 0.6);
+      for (const side of [-1, 1]) {
+        const tail = part(new THREE.ConeGeometry(0.036, 0.13, 3), red, this.upper, side * 0.03, 0.68, dressRadius(0.68) + 0.03);
+        tail.rotation.set(-0.15, 0, Math.PI + side * 0.2);
+        tail.scale.set(1, 1, 0.35);
+      }
+      // 소매 끝의 남색 띠
+      for (const arm of this.arms) {
+        const cuff = part(new THREE.TorusGeometry(0.068, 0.016, 8, 20), navy, arm, 0, -0.055, 0);
+        cuff.rotation.x = Math.PI / 2;
+      }
     } else if (body === 'overalls') {
       // 멜빵 청바지: 노란 티셔츠 위에 청바지 바지통 둘과 가슴받이, 어깨끈, 금단추
       const tee = mat(0xffe082, { roughness: 0.8 });
