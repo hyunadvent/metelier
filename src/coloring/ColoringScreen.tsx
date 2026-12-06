@@ -145,6 +145,18 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   /** 숨결의 붓을 쓰는 다른 그림 (목록에 고를 수 없는 숨결의 붓으로 보인다. 열 때마다 다시 읽는다) */
   const [breathLockedTo, setBreathLockedTo] = useState(() => breathElsewhere(paintingId));
   /**
+   * 그림 바꾸기로 다른 그림을 열면 이 화면은 그대로 두고 그림만 바뀐다: 붓을 그 그림에 맞게 다시 고른다.
+   * 숨결의 붓을 다른 그림에 쓰는 중이면 그 전에 쓰던 붓으로 (없으면 기본 붓)
+   */
+  const [brushPainting, setBrushPainting] = useState(paintingId);
+  if (brushPainting !== paintingId) {
+    setBrushPainting(paintingId);
+    setBrushChoice(loadBrushChoice(ownedIn(paintingId)));
+    setOwned(ownedIn(paintingId));
+    setBreathLockedTo(breathElsewhere(paintingId));
+    setBrushPickerOpen(false);
+  }
+  /**
    * 가진 붓 가운데 다른 붓으로 바꾼다. 숨결의 붓으로 바꾸면 쓰던 붓을 기억해 두고,
    * 숨결의 붓에서 다른 붓으로 바꿔도 붓은 그대로 이 그림에 남는다 (이 그림을 완성하면 숨결이 깃든다)
    */
@@ -511,6 +523,10 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   );
   /** 이 화면에서 숨결의 붓을 이 그림에 묶었다 (칠할 때마다 꾸밈을 읽지 않게) */
   const breathStartedRef = useRef(false);
+  // 다른 그림을 열면 그 그림에서 다시 셈한다
+  useEffect(() => {
+    breathStartedRef.current = false;
+  }, [paintingId]);
   const onPaint = useCallback(() => {
     if (tool !== 'eraser') markHint('paint');
     // 숨결의 붓으로 칠하기 시작한 순간 이 그림에 묶는다: 이제 이 그림에만 쓸 수 있다.

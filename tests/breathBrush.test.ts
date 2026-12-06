@@ -128,5 +128,8 @@ describe('숨결의 붓', () => {
     saveBrushChoice(chooseBrush({ brush: 'good', size: 1 }, 'breath'));
     expect(loadBrushChoice(['basic', 'good', 'breath'])).toEqual({ brush: 'breath', size: 2, previous: { brush: 'good', size: 1 } });
     expect(loadBrushChoice(['basic', 'good'])).toEqual({ brush: 'good', size: 1 });
+    // 쓰던 붓이 없으면 (처음부터 숨결의 붓) 기본 붓으로
+    saveBrushChoice({ brush: 'breath', size: 2 });
+    expect(loadBrushChoice(['basic', 'good']).brush).toBe('basic');
   });
 });
