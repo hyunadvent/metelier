@@ -45,7 +45,6 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('flower-teapot', '꽃밭의 찻주전자', 155),
   painting('water-lion', '물놀이하는 아기 사자', 128),
   painting('flower-birdhouse', '꽃밭의 새집', 299),
-  painting('singing-hippo', '노래하는 아기 하마', 38),
   painting('baby-orca', '얼음 바다의 아기 범고래', 39),
   painting('fruit-flower-basket', '꽃과 과일 바구니', 385),
   painting('pastel-flowers', '파스텔 꽃무늬', 722),
