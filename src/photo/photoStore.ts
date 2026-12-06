@@ -1,7 +1,6 @@
 import { PHOTO_PAINTING_PREFIX, type PaintingMeta } from '../coloring/painting';
-import { buildPackage } from '../editor/exportPainting';
+import { buildPackage, type EditorPainting } from '../editor/exportPainting';
 import { saveStoredPainting, type StoredPainting } from '../storage/db';
-import type { PhotoPainting } from './photoToPainting';
 
 /** 사진 파일 이름에서 그림 제목을 만든다. */
 export function titleFromFileName(name: string): string {
@@ -29,7 +28,7 @@ async function makeThumbnail(reference: string, size = 320): Promise<string> {
 }
 
 /** 변환한 그림을 게임이 읽는 그림 패키지로 만든다. 아직 저장하지는 않는다. */
-export async function packPhotoPainting(title: string, painting: PhotoPainting): Promise<StoredPainting> {
+export async function packPhotoPainting(title: string, painting: Omit<EditorPainting, 'id' | 'title'>): Promise<StoredPainting> {
   const id = newPhotoPaintingId();
   const files = buildPackage({ id, title, ...painting });
   const meta = JSON.parse(files['meta.json']) as PaintingMeta;

@@ -5,7 +5,8 @@ import { LoginNudge } from '../auth/UserButton';
 import type { PaintingMeta } from '../coloring/painting';
 import type { StoredPainting } from '../storage/db';
 import { packPhotoPainting, storePhotoPainting, titleFromFileName } from './photoStore';
-import { DEFAULT_PHOTO_OPTIONS, photoToPainting, type PhotoStage } from './photoToPainting';
+import { DEFAULT_PHOTO_COLOR_OPTIONS, photoToColorPainting } from './photoToColorPainting';
+import type { PhotoStage } from './photoToPainting';
 import { readPhoto, type Photo } from './readPhoto';
 import './photoDialog.css';
 
@@ -19,19 +20,16 @@ const STAGE_LABEL: Record<PhotoStage | 'read' | 'pack', string> = {
 };
 const STAGE_ORDER: (PhotoStage | 'read' | 'pack')[] = ['read', 'smooth', 'colors', 'regions', 'lines', 'pack'];
 
-/** 그림의 난이도: 칸과 색이 많을수록 원본에 가깝지만 칠하기 어렵다. */
+/**
+ * 그림의 난이도: 칸과 색이 많을수록 원본에 가깝지만 칠하기 어렵다.
+ * 칸을 나누는 로직은 기본 그림과 같고 (colorV2), 난이도는 "같은 색으로 보는 폭" 만 다르게 준다.
+ * sameDeltaE: 이 안의 색 차이는 한 칸으로 합친다. paintDeltaE: 이 안의 색 차이는 같은 물감으로 묶는다. 쉬울수록 넓게 합친다.
+ */
 export const PHOTO_LEVELS = {
-  // narrowStrip: 이 폭(긴 변에 대한 비율, 절반 폭)보다 좁은 띠는 선 한 줄로 합친다. 쉬울수록 넓은 띠까지 합친다.
-  // shadeMerge: 그늘·하이라이트를 합치는 세기. 쉬울수록 많이 합친다.
-  easy: { label: '쉽게', colors: 10, maxRegions: 80, narrowStrip: 1 / 95, shadeMerge: 1.3 },
-  normal: {
-    label: '보통',
-    colors: DEFAULT_PHOTO_OPTIONS.colors,
-    maxRegions: DEFAULT_PHOTO_OPTIONS.maxRegions,
-    narrowStrip: DEFAULT_PHOTO_OPTIONS.narrowStrip,
-    shadeMerge: DEFAULT_PHOTO_OPTIONS.shadeMerge,
-  },
-  fine: { label: '세밀하게', colors: 18, maxRegions: 260, narrowStrip: 1 / 260, shadeMerge: 0.6 },
+  easy: { label: '쉽게', settings: { sameDeltaE: 16, paintDeltaE: 10 } },
+  normal: { label: '보통', settings: { sameDeltaE: 13, paintDeltaE: 7 } },
+  // 기본 그림을 만들 때와 같은 값
+  fine: { label: '세밀하게', settings: {} },
 } as const;
 export type PhotoLevel = keyof typeof PHOTO_LEVELS;
 
@@ -88,17 +86,10 @@ export function PhotoDialog({ onClose, onSaved }: PhotoDialogProps) {
     };
     const timer = window.setTimeout(async () => {
       try {
-        const { colors, maxRegions, narrowStrip, shadeMerge } = PHOTO_LEVELS[level];
-        const painting = await photoToPainting(
-          photo.rgba,
-          photo.width,
-          photo.height,
-          { ...DEFAULT_PHOTO_OPTIONS, colors, maxRegions, narrowStrip, shadeMerge },
-          pause,
-          photo.detail,
-        );
+        // 만화풍으로 다듬은 그림에서 색과 칸을 나누는 일은 기본 그림과 같은 로직이 한다
+        const built = await photoToColorPainting(photo.rgba, photo.width, photo.height, { ...DEFAULT_PHOTO_COLOR_OPTIONS, settings: PHOTO_LEVELS[level].settings }, pause);
         await pause('pack');
-        const packed = await packPhotoPainting(titleFromFileName(photo.name), painting);
+        const packed = await packPhotoPainting(titleFromFileName(photo.name), built.painting);
         if (cancelled) return;
         if (packed.meta && (packed.meta as PaintingMeta).regions.length === 0) throw new Error('이 사진에서는 칠할 칸을 찾지 못했습니다. 다른 사진을 골라 주세요.');
         setResult(packed);
