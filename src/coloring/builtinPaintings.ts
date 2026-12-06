@@ -56,6 +56,7 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('the-scream', '절규', 129),
   painting('sunny-turtle', '햇살 아래 아기 거북이', 30),
   painting('great-wave', '가나가와 해변의 큰 파도', 348),
+  painting('lakeside-village', '호숫가 마을', 583),
 ];
 
 /**

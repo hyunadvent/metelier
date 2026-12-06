@@ -515,6 +515,10 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       [0.42, 0.57, 1, 1],
     ],
   },
+  // 호수의 물결이 일렁인다 (마을, 배, 나무, 하늘은 그대로)
+  'lakeside-village': {
+    billow: [2, 3, 4, 5, 8, 15, 18, 37, 38, 43, 47],
+  },
   'sunny-turtle': {
     billow: [3],
     layers: [{ box: [0.03, 0.32, 1, 0.99], motion: 'leap', amount: 0.012, pivot: [0.5, 0.66], speed: 0.9, halo: 0.008 }],
