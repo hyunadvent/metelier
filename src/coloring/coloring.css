@@ -410,6 +410,28 @@ button.pill {
   box-shadow: 0 10px 30px rgb(0 0 0 / 35%);
 }
 
+/* 움직이는 완성 예시: 완성 예시 그림 위에 같은 크기로 얹는다 (움직일 준비가 되면 보인다) */
+.reference-big__frame {
+  position: relative;
+  display: block;
+  line-height: 0;
+}
+
+.reference-big__alive {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+
+.reference-big__alive[data-moving] {
+  opacity: 1;
+}
+
 .reference-big__hint {
   color: #fff4e6;
   font-family: inherit;

@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { ALIVE_RECIPES, layerIdsFor } from '../src/atelier3d/alivePicture';
+import { BUILTIN_PAINTINGS } from '../src/coloring/builtinPaintings';
+
+/** 칸 지도: 칸 ID 를 R(아래 8비트)·G(위 8비트)에 적는다 */
+function regionMap(width: number, height: number, cells: { id: number; x: [number, number]; y: [number, number] }[]) {
+  const ids = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) ids[i * 4] = 1;
+  for (const c of cells) {
+    for (let y = c.y[0]; y <= c.y[1]; y++) for (let x = c.x[0]; x <= c.x[1]; x++) ids[(y * width + x) * 4] = c.id;
+  }
+  return { ids, width, height };
+}
+
+describe('살아 있는 그림의 층', () => {
+  // 100×100 그림: 2 는 물방울(6번 물감), 3 은 금붕어(4번), 4 는 금붕어 꼬리 끝이 담긴 물보라(9번)
+  const map = regionMap(100, 100, [
+    { id: 2, x: [10, 19], y: [10, 19] },
+    { id: 3, x: [30, 39], y: [10, 19] },
+    { id: 4, x: [40, 49], y: [10, 19] },
+  ]);
+  const numberOf = new Map([
+    [1, 1],
+    [2, 6],
+    [3, 4],
+    [4, 9],
+  ]);
+  /** 층 지도에서 그림 좌표(0~100)의 층 번호와 무게 */
+  const at = (r: ReturnType<typeof layerIdsFor>, x: number, y: number) => {
+    const i = Math.floor((y / 100) * r.height) * r.width + Math.floor((x / 100) * r.width);
+    return { id: r.ids[i], weight: r.weight[i] };
+  };
+
+  it('물감 번호를 주면 네모 안의 칸 가운데 그 번호의 칸만 가져간다', () => {
+    const r = layerIdsFor(map, [{ box: [0, 0, 0.45, 0.5], numbers: [4], motion: 'leap', amount: 0.02 }], numberOf);
+    expect(at(r, 35, 15).id).toBe(1);
+    // 같은 네모 안의 물방울은 가져가지 않는다
+    expect(at(r, 15, 15).id).toBe(0);
+  });
+
+  it('stickTo 로 정한 칸에 맞닿은 곳은 붙어 있고(무게 0), 멀어질수록 크게 움직인다', () => {
+    const r = layerIdsFor(map, [{ box: [0, 0, 0.45, 0.5], numbers: [4], motion: 'leap', amount: 0.02, stick: 0.1, stickTo: { numbers: [9] } }], numberOf);
+    const near = at(r, 39.5, 15).weight;
+    const far = at(r, 30.5, 15).weight;
+    // 층은 테두리 선 바깥 반쪽까지 넓혀 가지므로, 붙는 곳은 넓힌 끝이다 (맞닿은 선에서 몇 픽셀)
+    expect(near).toBeLessThan(70);
+    expect(far).toBeGreaterThan(near + 150);
+  });
+
+  it('움직임을 정해 둔 그림은 모두 있는 그림이고, 층은 8개까지', () => {
+    const ids = new Set(BUILTIN_PAINTINGS.map((p) => p.id));
+    for (const [id, recipe] of Object.entries(ALIVE_RECIPES)) {
+      expect(ids.has(id)).toBe(true);
+      expect(recipe.layers?.length ?? 0).toBeLessThanOrEqual(8);
+    }
+    expect(ALIVE_RECIPES['goldfish-bowl']).toBeDefined();
+  });
+});

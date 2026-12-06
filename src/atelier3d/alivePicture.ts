@@ -33,11 +33,20 @@ export type AliveMotion =
   /** 발밑(pivot)을 딛고 숨 쉬듯 부풀었다 돌아온다 (amount: 부푸는 비율) */
   | 'breathe'
   /** 가운데(pivot)를 축으로 갸웃거리며 살짝 커졌다 작아진다 (amount: 기우는 각, 도) */
-  | 'wiggle';
+  | 'wiggle'
+  /** 물 위로 뛰어오른 물고기처럼 위아래로 오르내리며 살짝 기운다 (amount: 오르내리는 폭, 그림 높이 비율) */
+  | 'leap'
+  /**
+   * 물방울처럼 위로 떠오르며 사라지고, 제자리에서 다시 피어난다 (amount: 떠오르는 높이, 그림 높이 비율).
+   * 떠난 자리에는 둘레의 색으로 메운 뒤 배경이 보인다.
+   */
+  | 'rise';
 
 export interface AliveLayer {
   /** 이 네모 안에 통째로 들어가는 칸들이 한 층이다 (그림 좌표 0~1: 왼쪽, 위, 오른쪽, 아래) */
   box: [number, number, number, number];
+  /** 주면 네모 안의 칸 가운데 이 물감 번호의 칸만 가져간다 (금붕어 둘레의 물방울처럼, 네모 안에 다른 것이 섞일 때) */
+  numbers?: number[];
   motion: AliveMotion;
   amount: number;
   /** 움직임의 축 (그림 좌표). 없으면 네모의 가운데 */
@@ -53,6 +62,11 @@ export interface AliveLayer {
    * 고양이 몸에 붙은 꼬리처럼, 통째로 돌리면 맞닿은 선이 두 겹으로 벌어지는 것에 쓴다 (꼬리가 휘어진다).
    */
   stick?: number;
+  /**
+   * stick 으로 붙는 곳을 다른 층 대신 이 물감 번호의 칸으로 한다 (box 를 주면 그 네모 안의 것만).
+   * 물보라에 꼬리 끝을 담근 금붕어처럼, 움직이지 않는 칸에 붙어 있어야 할 때 쓴다.
+   */
+  stickTo?: { numbers: number[]; box?: [number, number, number, number] };
 }
 
 /**
@@ -73,6 +87,31 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       { box: [0.02, 0.37, 0.215, 0.655], motion: 'sway', amount: 5, pivot: [0.152, 0.648], phase: 0.2 },
       { box: [0.78, 0.345, 0.975, 0.63], motion: 'sway', amount: 5, pivot: [0.868, 0.62], phase: 0.7, speed: 0.9 },
       { box: [0.22, 0.2, 0.79, 0.93], motion: 'breathe', amount: 0.012, pivot: [0.5, 0.9] },
+    ],
+  },
+  // 물방울(6, 안의 흰 칸 1)이 무리마다 박자를 달리해 떠오르고, 금붕어(4·7·8·10~14)가 어항 위로 뛰어오르며,
+  // 어항 물(2)에 빛이 일렁인다. 물방울을 먼저 가져가야 금붕어 네모 안의 물방울이 금붕어에 딸려 가지 않는다
+  'goldfish-bowl': {
+    billow: [2],
+    layers: [
+      { box: [0.2, 0.08, 0.35, 0.22], numbers: [6, 1], motion: 'rise', amount: 0.07, speed: 0.9 },
+      { box: [0.69, 0.02, 0.87, 0.23], numbers: [6, 1], motion: 'rise', amount: 0.06, phase: 0.55, speed: 0.8 },
+      { box: [0.12, 0.38, 0.275, 0.545], numbers: [6, 1], motion: 'rise', amount: 0.09, phase: 0.3, speed: 0.75 },
+      { box: [0.76, 0.33, 0.88, 0.53], numbers: [6, 1], motion: 'rise', amount: 0.09, phase: 0.8, speed: 0.7 },
+      { box: [0.24, 0.72, 0.5, 0.92], numbers: [6, 1], motion: 'rise', amount: 0.022, phase: 0.15, speed: 0.6 },
+      { box: [0.5, 0.72, 0.76, 0.92], numbers: [6, 1], motion: 'rise', amount: 0.022, phase: 0.65, speed: 0.55 },
+      { box: [0.52, 0.48, 0.58, 0.53], numbers: [6, 1], motion: 'rise', amount: 0.05, phase: 0.4, speed: 0.85 },
+      // 꼬리 끝은 물보라(9)에 담근 채로 두고, 몸이 솟았다 내려앉는다 (꼬리가 휘어진다)
+      {
+        box: [0.15, 0.11, 0.8, 0.57],
+        numbers: [4, 7, 8, 10, 11, 12, 13, 14],
+        motion: 'leap',
+        amount: 0.024,
+        pivot: [0.55, 0.32],
+        speed: 0.9,
+        stick: 0.14,
+        stickTo: { numbers: [9], box: [0.2, 0.505, 0.8, 0.6] },
+      },
     ],
   },
 };
@@ -102,7 +141,9 @@ const MAX_LAYERS = 8;
 /** 층 지도의 값: 층 번호 × 이 값 (가까운 값으로 읽는다) */
 const LAYER_STEP = 16;
 
-const MOTION_KIND: Record<AliveMotion, number> = { float: 0, sway: 1, breathe: 2, wiggle: 3 };
+const MOTION_KIND: Record<AliveMotion, number> = { float: 0, sway: 1, breathe: 2, wiggle: 3, leap: 4, rise: 5 };
+/** 붙어 있는 층(stick)은 움직임 종류에 이 값을 더해 셰이더에 알린다 */
+const STICK_FLAG = 8;
 
 /** 층 지도와 층마다의 움직임 */
 export interface AliveLayers {
@@ -163,10 +204,10 @@ function sampleCell(map: RegionMap, x: number, y: number, scale: number): number
 
 export async function buildAliveMaps(paintingId: string, recipe: AliveRecipe): Promise<AliveMaps> {
   const base = `${import.meta.env.BASE_URL}paintings/${paintingId}/`;
-  const needsMeta = (recipe.billow?.length ?? 0) > 0;
+  const needsMeta = (recipe.billow?.length ?? 0) > 0 || (recipe.layers ?? []).some((l) => l.numbers?.length);
   const [map, meta] = await Promise.all([loadRegions(base), needsMeta ? (fetch(`${base}meta.json`).then((r) => r.json()) as Promise<PaintingMeta>) : null]);
   const flow = recipe.billow?.length || recipe.mistFrom !== undefined ? buildFlow(map, recipe, meta) : null;
-  const layers = recipe.layers?.length ? buildLayers(map, recipe.layers) : null;
+  const layers = recipe.layers?.length ? buildLayers(map, recipe.layers, meta) : null;
   return { flow, layers, aspect: map.width / map.height };
 }
 
@@ -238,13 +279,20 @@ function cellBoxes(map: RegionMap): { minX: Int32Array; minY: Int32Array; maxX: 
 }
 
 /** 층 지도를 만든다: 네모 안에 통째로 들어가는 칸을 층마다 가져가고, 둘레로 조금 넓힌다 */
-export function layerIdsFor(map: RegionMap, layers: AliveLayer[]): { ids: Uint8Array; weight: Uint8Array; width: number; height: number } {
+export function layerIdsFor(
+  map: RegionMap,
+  layers: AliveLayer[],
+  /** 칸마다의 물감 번호 (numbers 로 고르는 층이 있을 때) */
+  numberOf: ReadonlyMap<number, number> = new Map(),
+): { ids: Uint8Array; weight: Uint8Array; width: number; height: number } {
   const boxes = cellBoxes(map);
   const owner = new Uint8Array(boxes.minX.length);
   layers.slice(0, MAX_LAYERS).forEach((layer, k) => {
     const [l, t, r, b] = layer.box;
+    const numbers = layer.numbers?.length ? new Set(layer.numbers) : null;
     for (let id = 1; id < owner.length; id++) {
       if (owner[id] || boxes.maxX[id] < 0) continue;
+      if (numbers && !numbers.has(numberOf.get(id) ?? -1)) continue;
       const inside =
         boxes.minX[id] >= l * map.width && boxes.maxX[id] <= r * map.width && boxes.minY[id] >= t * map.height && boxes.maxY[id] <= b * map.height;
       if (inside) owner[id] = k + 1;
@@ -253,7 +301,15 @@ export function layerIdsFor(map: RegionMap, layers: AliveLayer[]): { ids: Uint8A
 
   const { w, h, scale } = maskSize(map, LAYER_SIZE);
   const ids = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) ids[y * w + x] = owner[sampleCell(map, x, y, scale)];
+  /** 층 지도 한 칸마다 그림의 칸 (stickTo 로 붙을 칸을 찾는다) */
+  const cells = new Uint16Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const cell = sampleCell(map, x, y, scale);
+      cells[y * w + x] = cell;
+      ids[y * w + x] = owner[cell];
+    }
+  }
 
   // 둘레로 넓힌다: 층이 없는 자리로만, 가장 가까운 층이 가져간다 (선의 바깥 반쪽과 햇살 같은 둘레의 선)
   const reach = layers.slice(0, MAX_LAYERS).map((layer) => Math.round((LAYER_GROW * w) / MASK_SIZE) + Math.round((layer.halo ?? 0) * w));
@@ -287,7 +343,8 @@ export function layerIdsFor(map: RegionMap, layers: AliveLayer[]): { ids: Uint8A
     }
     queue = next;
   }
-  return { ids, weight: stickWeights(ids, w, h, layers), width: w, height: h };
+  const numberAt = (i: number) => numberOf.get(cells[i]) ?? -1;
+  return { ids, weight: stickWeights(ids, w, h, layers, numberAt), width: w, height: h };
 }
 
 /** 거리 지도: from 인 자리에서 몇 칸 떨어졌는가 (limit 까지만 잰다. 그보다 멀면 limit) */
@@ -323,16 +380,25 @@ function distanceFrom(from: (i: number) => boolean, w: number, h: number, limit:
 }
 
 /**
- * 움직임의 무게 (0~255): 붙어 있는 층(stick)은 다른 층과 맞닿은 곳에서 0, 멀어질수록 255.
- * 층이 옮겨 갈 수 있는 둘레까지 적는다 (셰이더는 지금 그리는 자리의 무게를 읽는다). 나머지는 255.
+ * 움직임의 무게 (0~255): 붙어 있는 층(stick)은 다른 층(stickTo 가 있으면 그 번호의 칸)과 맞닿은 곳에서 0,
+ * 멀어질수록 255. 층이 옮겨 갈 수 있는 둘레까지 적는다 (셰이더는 지금 그리는 자리의 무게를 읽는다). 나머지는 255.
  */
-function stickWeights(ids: Uint8Array, w: number, h: number, layers: AliveLayer[]): Uint8Array {
+function stickWeights(ids: Uint8Array, w: number, h: number, layers: AliveLayer[], numberAt: (i: number) => number): Uint8Array {
   const weight = new Uint8Array(w * h).fill(255);
   layers.slice(0, MAX_LAYERS).forEach((layer, k) => {
     if (!layer.stick) return;
     const id = k + 1;
     const falloff = Math.max(1, Math.round(layer.stick * w));
-    const fromOthers = distanceFrom((i) => ids[i] !== 0 && ids[i] !== id, w, h, falloff);
+    const to = layer.stickTo;
+    const toNumbers = new Set(to?.numbers ?? []);
+    const [l, t, r, b] = to?.box ?? [0, 0, 1, 1];
+    const inBox = (i: number) => {
+      const x = (i % w) / w;
+      const y = Math.floor(i / w) / h;
+      return x >= l && x <= r && y >= t && y <= b;
+    };
+    const anchor = to ? (i: number) => ids[i] !== id && toNumbers.has(numberAt(i)) && inBox(i) : (i: number) => ids[i] !== 0 && ids[i] !== id;
+    const fromOthers = distanceFrom(anchor, w, h, falloff);
     const nearMe = distanceFrom((i) => ids[i] === id, w, h, falloff);
     for (let i = 0; i < weight.length; i++) {
       if (nearMe[i] < falloff) weight[i] = Math.round((255 * fromOthers[i]) / falloff);
@@ -341,8 +407,9 @@ function stickWeights(ids: Uint8Array, w: number, h: number, layers: AliveLayer[
   return weight;
 }
 
-function buildLayers(map: RegionMap, layers: AliveLayer[]): AliveLayers {
-  const { ids, weight, width, height } = layerIdsFor(map, layers);
+function buildLayers(map: RegionMap, layers: AliveLayer[], meta: PaintingMeta | null): AliveLayers {
+  const numberOf = new Map((meta?.regions ?? []).map((r) => [r.id, r.number]));
+  const { ids, weight, width, height } = layerIdsFor(map, layers, numberOf);
   const data = new Uint8Array(width * height * 4);
   // 텍스처는 아래 줄부터 올라가므로 위아래를 뒤집어 담는다 (그림 텍스처와 같은 uv 로 읽게)
   for (let y = 0; y < height; y++) {
@@ -366,8 +433,8 @@ function buildLayers(map: RegionMap, layers: AliveLayer[]): AliveLayers {
     width,
     height,
     texture,
-    // 붙어 있는 층은 종류에 4 를 더해 알린다
-    move: used.map((l) => new THREE.Vector4(MOTION_KIND[l.motion] + (l.stick ? 4 : 0), l.motion === 'sway' || l.motion === 'wiggle' ? THREE.MathUtils.degToRad(l.amount) : l.amount, l.speed ?? 1, (l.phase ?? 0) * Math.PI * 2)),
+    // 붙어 있는 층은 종류에 STICK_FLAG 를 더해 알린다
+    move: used.map((l) => new THREE.Vector4(MOTION_KIND[l.motion] + (l.stick ? STICK_FLAG : 0), l.motion === 'sway' || l.motion === 'wiggle' ? THREE.MathUtils.degToRad(l.amount) : l.amount, l.speed ?? 1, (l.phase ?? 0) * Math.PI * 2)),
     pivot: used.map((l) => {
       const [x, y] = l.pivot ?? [(l.box[0] + l.box[2]) / 2, (l.box[1] + l.box[3]) / 2];
       return new THREE.Vector2(x, 1 - y);
@@ -500,7 +567,7 @@ export interface AliveClock {
  * @returns 그림을 내릴 때 함께 치울 것들
  */
 export function animatePicture(
-  material: THREE.MeshStandardMaterial,
+  material: THREE.MeshStandardMaterial | THREE.MeshBasicMaterial,
   maps: AliveMaps,
   clock: AliveClock,
   seed: number,
@@ -529,7 +596,7 @@ export function animatePicture(
       .replace('#include <map_fragment>', ALIVE_MAP_FRAGMENT);
   };
   // 살아 있는 그림끼리는 같은 셰이더를 쓰고 (층 수 같은 차이는 defines 가 가른다), 보통 그림과는 다른 셰이더를 쓴다
-  material.customProgramCacheKey = () => 'alive-picture-v2';
+  material.customProgramCacheKey = () => 'alive-picture-v3';
   material.needsUpdate = true;
   return trash;
 }
@@ -584,16 +651,31 @@ vec2 aliveRotate(vec2 d, float a) {
   return vec2(c * d.x - s * d.y, s * d.x + c * d.y);
 }
 
-/** 층이 지금 이 자리에 그리는 것은 원래 어디에 있던 것인가 (움직임을 거꾸로 되짚는다) */
-vec2 aliveSource(vec2 uv, vec4 move, vec2 pivot, float t, float weight) {
+/**
+ * 층이 지금 이 자리에 그리는 것은 원래 어디에 있던 것인가 (움직임을 거꾸로 되짚는다).
+ * alpha: 층이 얼마나 보이는가 (떠오르는 물방울은 떠나며 사라지고 제자리에서 피어난다)
+ */
+vec2 aliveSource(vec2 uv, vec4 move, vec2 pivot, float t, float weight, out float alpha) {
+  alpha = 1.0;
   // 붙어 있는 층은 맞닿은 곳에서 움직임이 0 이 되도록 무게를 곱한다
-  float stuck = step(3.5, move.x);
-  float kind = move.x - 4.0 * stuck;
+  float stuck = step(${(STICK_FLAG - 0.5).toFixed(1)}, move.x);
+  float kind = move.x - ${STICK_FLAG.toFixed(1)} * stuck;
   float amount = move.y * mix(1.0, weight, stuck);
   float w = t * move.z + move.w + uAliveSeed * 1.7;
   // 가로세로 비율을 맞춰 돌린다
   vec2 d = (uv - pivot) * vec2(uAliveAspect, 1.0);
-  if (kind < 0.5) {
+  if (kind > 4.5) {
+    // 떠오르기: 한 번 떠오르는 동안 p 가 0 에서 1 로. 좌우로 살짝 흔들리며 오르고, 처음엔 피어나고 끝엔 사라진다
+    float p = fract(w * 0.16);
+    alpha = smoothstep(0.0, 0.18, p) * (1.0 - smoothstep(0.55, 1.0, p));
+    vec2 off = vec2(sin(w * 1.9) * 0.004 * p, amount * p);
+    return uv - off;
+  } else if (kind > 3.5) {
+    // 뛰어오르기: 위아래로 오르내리고, 오를 때 머리를 들었다가 내려올 때 숙인다
+    float lift = amount * sin(w * 1.2);
+    float tilt = amount * 2.6 * cos(w * 1.2);
+    return pivot + aliveRotate(d - vec2(0.0, lift), -tilt) / vec2(uAliveAspect, 1.0);
+  } else if (kind < 0.5) {
     // 떠다니기: 옆으로 오가며 살짝 오르내린다
     vec2 off = vec2(amount * sin(w * 0.45), amount * 0.35 * sin(w * 0.8 + 1.3));
     return uv - off;
@@ -638,9 +720,10 @@ const ALIVE_MAP_FRAGMENT = /* glsl */ `
     float aliveWeight = texture2D(uAliveLayers, aliveUv).g;
     sampledDiffuseColor = mix(sampledDiffuseColor, texture2D(uAliveBack, aliveUv), aliveHere);
     for (int i = 0; i < ALIVE_LAYERS; i++) {
-      vec2 src = aliveSource(aliveUv, uLayerMove[i], uLayerPivot[i], aliveT, aliveWeight);
+      float aliveAlpha;
+      vec2 src = aliveSource(aliveUv, uLayerMove[i], uLayerPivot[i], aliveT, aliveWeight, aliveAlpha);
       float inside = step(0.0, src.x) * step(src.x, 1.0) * step(0.0, src.y) * step(src.y, 1.0);
-      float mine = inside * (1.0 - step(0.5, abs(aliveLayerAt(src) - float(i + 1))));
+      float mine = inside * aliveAlpha * (1.0 - step(0.5, abs(aliveLayerAt(src) - float(i + 1))));
       sampledDiffuseColor = mix(sampledDiffuseColor, texture2D(map, src), mine);
     }
   #endif

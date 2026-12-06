@@ -3,6 +3,7 @@ import type { AtelierLayout } from '../atelier/scene';
 import { EaselBackdrop, type ScreenRect } from '../atelier3d/EaselBackdrop';
 import { Brush, type BrushHandle } from './Brush';
 import { StardustOverlay } from './StardustOverlay';
+import { AliveReference } from './AliveReference';
 import { PaintingPicker } from '../photo/PaintingPicker';
 import { BUILTIN_PAINTINGS } from './builtinPaintings';
 import { addEarned, breathBrushesHeld, breatheIntoPainting, isPaintingAlive, loadDecor, saveDecor } from '../atelier3d/decor';
@@ -637,10 +638,10 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
             </div>
           )}
           {bigReference && (
-            // 화면 가득 크게: 아무 데나 누르거나 뒤로 가기로 닫는다
+            // 화면 가득 크게: 아무 데나 누르거나 뒤로 가기로 닫는다. 움직임을 정해 둔 그림은 숨결이 깃든 모습으로 움직인다
             <button className="reference-big" data-testid="reference-big-view" aria-label="크게 본 완성 예시 닫기" onClick={() => setBigReference(false)}>
-              <img src={painting.referenceUrl} alt="완성 예시 크게 보기" />
-              <span className="reference-big__hint">누르면 닫혀요</span>
+              <AliveReference paintingId={paintingId} src={painting.referenceUrl} alt="완성 예시 크게 보기" />
+              <span className="reference-big__hint">{aliveRecipe(paintingId) ? '✨ 숨결이 깃들면 이렇게 움직여요 · 누르면 닫혀요' : '누르면 닫혀요'}</span>
             </button>
           )}
 
