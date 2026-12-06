@@ -48,7 +48,7 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('singing-hippo', '노래하는 아기 하마', 38),
   painting('baby-orca', '얼음 바다의 아기 범고래', 39),
   painting('fruit-flower-basket', '꽃과 과일 바구니', 385),
-  painting('pastel-flowers', '파스텔 꽃무늬', 429),
+  painting('pastel-flowers', '파스텔 꽃무늬', 722),
 ];
 
 /**

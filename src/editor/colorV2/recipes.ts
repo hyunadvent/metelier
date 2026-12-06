@@ -6,6 +6,11 @@ export interface ColorRecipe {
   id: string;
   /** 색칠본 (docs/samples/ 아래) */
   colored: string;
+  /**
+   * 선화 (docs/samples/ 아래). 색칠본의 선이 가늘거나 회색이라 테두리로 잡히지 않는 그림에만 준다:
+   * 선은 선화에서 가져오고 색칠본에서는 색만 읽는다 (withLineart.ts). 그림 크기는 선화의 긴 쪽을 2048 로 맞춘다.
+   */
+  lineart?: string;
 }
 
 /** 만들 그림의 긴 쪽 (픽셀) */
@@ -27,5 +32,5 @@ export const COLOR_RECIPES: ColorRecipe[] = [
   { id: 'singing-hippo', colored: 'docs/samples/singing-hippo-colored.webp' },
   { id: 'baby-orca', colored: 'docs/samples/baby-orca-colored.webp' },
   { id: 'fruit-flower-basket', colored: 'docs/samples/fruit-flower-basket-colored.webp' },
-  { id: 'pastel-flowers', colored: 'docs/samples/pastel-flowers-colored.webp' },
+  { id: 'pastel-flowers', colored: 'docs/samples/pastel-flowers-colored.webp', lineart: 'docs/samples/pastel-flowers-lineart.jpg' },
 ];

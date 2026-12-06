@@ -1,6 +1,9 @@
 import { BUILTIN_PAINTINGS } from '../../coloring/builtinPaintings';
 import { buildPackage, savePackage } from '../exportPainting';
-import { buildFromColored } from './buildFromColored';
+import { alignColored } from '../pairV1/alignColored';
+import { toDarkness } from '../segment';
+import { buildFromColored, LINE_THRESHOLD } from './buildFromColored';
+import { inkOverColored } from './withLineart';
 import { COLOR_RECIPES, LONG_SIDE } from './recipes';
 
 /**
@@ -30,20 +33,33 @@ export async function buildV2(ids?: string[], options: { save?: boolean; saveAs?
   for (const recipe of COLOR_RECIPES) {
     if (ids && !ids.includes(recipe.id)) continue;
     // Image.decode() 는 화면에 보이지 않는 탭에서 끝나지 않을 때가 있다: 받아서 바로 비트맵으로 푼다
-    const img = await createImageBitmap(await (await fetch(`${import.meta.env.BASE_URL}${recipe.colored}`)).blob());
-    const k = LONG_SIDE / Math.max(img.width, img.height);
-    const width = Math.round(img.width * k);
-    const height = Math.round(img.height * k);
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, width, height);
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, 0, 0, width, height);
+    const load = async (path: string) => createImageBitmap(await (await fetch(`${import.meta.env.BASE_URL}${path}`)).blob());
+    const img = await load(recipe.colored);
+    const lineart = recipe.lineart ? await load(recipe.lineart) : null;
+    // 선화가 있으면 선화의 크기와 비율을 따른다 (색칠본은 선화에 맞춰 늘여 그린다)
+    const base = lineart ?? img;
+    const k = LONG_SIDE / Math.max(base.width, base.height);
+    const width = Math.round(base.width * k);
+    const height = Math.round(base.height * k);
+    const draw = (source: ImageBitmap) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(source, 0, 0, width, height);
+      return ctx.getImageData(0, 0, width, height).data;
+    };
+    let colored: Uint8ClampedArray | Uint8Array = draw(img);
+    if (lineart) {
+      // 색칠본을 선화에 맞춘 뒤 (크기·자리가 조금 다를 수 있다) 선화의 선을 검은 테두리로 겹친다
+      const lines = toDarkness(draw(lineart));
+      colored = inkOverColored(alignColored(lines, colored, width, height, LINE_THRESHOLD).colored, lines);
+    }
     const started = performance.now();
-    const result = buildFromColored(ctx.getImageData(0, 0, width, height).data, width, height);
+    const result = buildFromColored(colored, width, height);
     const seconds = Math.round((performance.now() - started) / 100) / 10;
     const target = options.save === false ? null : (options.saveAs ?? recipe.id);
     if (target) {
