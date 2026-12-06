@@ -2,7 +2,7 @@ import { BUILTIN_PAINTINGS } from '../../coloring/builtinPaintings';
 import { buildPackage, savePackage } from '../exportPainting';
 import { alignColored } from '../pairV1/alignColored';
 import { toDarkness } from '../segment';
-import { buildFromColored, LINE_THRESHOLD } from './buildFromColored';
+import { buildFromColored, DEFAULT_COLOR_BUILD, LINE_THRESHOLD } from './buildFromColored';
 import { inkOverColored } from './withLineart';
 import { COLOR_RECIPES, LONG_SIDE } from './recipes';
 
@@ -59,7 +59,7 @@ export async function buildV2(ids?: string[], options: { save?: boolean; saveAs?
       colored = inkOverColored(alignColored(lines, colored, width, height, LINE_THRESHOLD).colored, lines);
     }
     const started = performance.now();
-    const result = buildFromColored(colored, width, height);
+    const result = buildFromColored(colored, width, height, { ...DEFAULT_COLOR_BUILD, ...recipe.settings });
     const seconds = Math.round((performance.now() - started) / 100) / 10;
     const target = options.save === false ? null : (options.saveAs ?? recipe.id);
     if (target) {

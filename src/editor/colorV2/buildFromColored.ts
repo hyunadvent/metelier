@@ -24,6 +24,11 @@ export interface ColorBuildSettings {
   /** 이보다 어둡고(밝기) 양옆보다 inkContrast 넘게 어두운 가는 줄도 테두리로 본다 */
   inkSoftLuma: number;
   inkContrast: number;
+  /**
+   * 양옆보다 어두운 가는 줄을 테두리로 볼 것인가. 선화를 따로 받은 그림은 선을 선화에서 가져오므로 끌 수 있다:
+   * 켜 두면 호랑이 줄무늬처럼 밝은 색 사이에 낀 가늘고 어두운 색띠가 테두리로 잡혀, 칸이 되지 못하고 미리 채워진다
+   */
+  softInk: boolean;
   /** 가는 줄로 보는 굵기의 절반 (길이): 이보다 굵은 어두운 띠는 거의 검정(inkBlack)일 때만 테두리다 */
   inkThinWidth: number;
   /** 색이 테두리 색에서 이 거리(RGB) 안인 덩어리는 번호가 들어가지 않으면 칸이 아니라 테두리로 본다 */
@@ -68,6 +73,13 @@ export interface ColorBuildSettings {
   smallDistance: number;
   /** 번호가 들어가지 않는 칸이 테두리를 따라 붙은 띠(테두리에서 fringeWidth 의 두 배 안)이면 이 거리(RGB) 안의 이웃까지 같은 색으로 본다 */
   rimDistance: number;
+  /**
+   * 주면 번호가 들어가지 않는 작은 칸의 "같은 색" 을 RGB 거리(smallDistance, rimDistance) 대신 눈으로 보는 색 차이(CIEDE2000)로 본다.
+   * 어두운 색끼리는 RGB 거리가 작게 나와, 짙은 갈색 줄무늬가 짙은 초록 잎에 합쳐져 잎 색으로 칠해지기 때문이다.
+   * smallDeltaE 는 칸 안쪽의 작은 칸, rimDeltaE 는 테두리를 따라 붙은 띠에 쓴다
+   */
+  smallDeltaE: number | null;
+  rimDeltaE: number | null;
   /** 색 경계에 긋는 선의 가장 가는 굵기 (길이). 그림에 테두리가 있으면 그 가운데 가장 가는 테두리의 굵기로 긋는다 */
   lineWidth: number;
   /** 번호가 들어가는지 볼 때의 확대 배율 (5 = 500%) */
@@ -85,6 +97,7 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   inkBlack: 48,
   inkSoftLuma: 110,
   inkContrast: 35,
+  softInk: true,
   inkThinWidth: 6,
   inkSameDistance: 35,
   fringeWidth: 4,
@@ -101,6 +114,8 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   smallPaintDeltaE: 15,
   smallDistance: 32,
   rimDistance: 48,
+  smallDeltaE: null,
+  rimDeltaE: null,
   lineWidth: 2,
   labelZoom: 5,
   labelScreen: 360,
@@ -365,7 +380,7 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   // 넓게 칠한 어두운 색은 한쪽만 밝으므로 여기에 걸리지 않는다
   const around = closing(luma, width, height, s.inkThinWidth);
   for (let i = 0; i < n; i++) {
-    const ink = black[i] === 1 || (luma[i] < s.inkSoftLuma && around[i] - luma[i] >= s.inkContrast);
+    const ink = black[i] === 1 || (s.softInk && luma[i] < s.inkSoftLuma && around[i] - luma[i] >= s.inkContrast);
     if (!ink) light[i] = 1;
   }
   // 이 그림의 테두리 색: 가는 검은 선들의 가운데 줄 색
@@ -831,8 +846,10 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   // 테두리를 따라 붙은 띠는 테두리 색이 번져 제 색이 더 많이 틀어져 있다 (압축된 그림의 테두리 둘레 얼룩): 더 넉넉히 본다
   const inside = new Uint8Array(count + 1);
   for (let i = 0; i < n; i++) if (own[i] && toInk[i] > s.fringeWidth * 2) inside[own[i]] = 1;
+  const smallLab = s.smallDeltaE !== null && s.rimDeltaE !== null ? paints.palette.map((p) => toLab(p)) : null;
   const sameColor = (a: number, b: number) => {
     if (numberOf[a] === numberOf[b]) return true;
+    if (smallLab) return deltaE(smallLab[numberOf[a] - 1], smallLab[numberOf[b] - 1]) <= (inside[a] ? s.smallDeltaE! : s.rimDeltaE!);
     const p = paints.palette[numberOf[a] - 1];
     const q = paints.palette[numberOf[b] - 1];
     return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= (inside[a] ? s.smallDistance : s.rimDistance);
