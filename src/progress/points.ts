@@ -10,7 +10,7 @@ import { OUTFIT_COST, OUTFIT_UNLOCK_IDS } from '../atelier3d/outfits';
  * 둘 다 이미 계정에 저장·동기화되므로 기기를 바꿔도 같다.
  * - 얻은 포인트: 완성할 때마다 난이도의 포인트 (초급 10, 중급 20, 고급 40). 사진으로 만든 그림은 0.
  *   같은 그림을 처음부터 다시 칠해 완성해도 또 받는다.
- * - 쓴 포인트: 연 것마다의 값 (전시관 80, 고급 붓 50, 고흐의 붓 200).
+ * - 쓴 포인트: 연 것마다의 값 (전시관 80, 고급 붓 50, 고흐의 붓 200), 그리고 산 숨결의 붓 하나에 50.
  */
 export const LEVEL_POINTS: Record<PaintingLevel, number> = { easy: 10, normal: 20, hard: 40 };
 
@@ -30,6 +30,9 @@ const BASE_COST: Record<BaseUnlockId, number> = {
   'floor-gray': 10,
   'floor-walnut': 10,
 };
+
+/** 숨결의 붓 (한 번 쓰는 붓) 하나의 값 */
+export const BREATH_BRUSH_COST = 50;
 
 /** 포인트로 여는 것의 값 (의상은 하나에 10) */
 export const UNLOCK_COST = {
@@ -94,11 +97,12 @@ export function earnedTimes(earned: EarnedTimes | undefined, completed: Iterable
 /**
  * @param times 그림마다 포인트를 받은 횟수 (earnedTimes 로 셈한 것)
  * @param bonus 운영자가 넣어 준 덤 포인트 (화실 꾸밈의 bonusPoints)
+ * @param breathBought 산 숨결의 붓 개수 (화실 꾸밈의 breathBrushes.bought). 다 써도 쓴 포인트는 그대로다
  */
-export function summarizePoints(times: EarnedTimes, unlocks: readonly UnlockId[] = [], bonus = 0): PointsSummary {
+export function summarizePoints(times: EarnedTimes, unlocks: readonly UnlockId[] = [], bonus = 0, breathBought = 0): PointsSummary {
   let earned = Math.max(0, bonus);
   for (const [id, count] of Object.entries(times)) earned += pointsFor(id) * Math.max(0, Math.floor(count));
-  const spent = unlocks.reduce((sum, id) => sum + (UNLOCK_COST[id] ?? 0), 0);
+  const spent = unlocks.reduce((sum, id) => sum + (UNLOCK_COST[id] ?? 0), 0) + BREATH_BRUSH_COST * Math.max(0, Math.floor(breathBought));
   return { earned, spent, points: Math.max(0, earned - spent) };
 }
 

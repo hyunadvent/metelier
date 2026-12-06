@@ -154,6 +154,9 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
   // 포인트를 받은 횟수도 그림마다 큰 값 (줄어들지 않는 값이라 기록 없이 합친다)
   const earned: Record<string, number> = { ...first.decor.earned };
   for (const [id, times] of Object.entries(second.decor.earned ?? {})) earned[id] = Math.max(earned[id] ?? 0, times);
+  // 숨결의 붓: 산 개수와 쓴 개수 모두 줄지 않는 값이라 각각 큰 값
+  const breathBought = Math.max(first.decor.breathBrushes?.bought ?? 0, second.decor.breathBrushes?.bought ?? 0);
+  const breathUsed = Math.min(breathBought, Math.max(first.decor.breathBrushes?.used ?? 0, second.decor.breathBrushes?.used ?? 0));
   const exhibitSmall = pick('skin:exhibit-size', first.decor.exhibitSmall, second.decor.exhibitSmall);
   // 숨결: 그림마다 나중에 불어넣거나 거둔 쪽을 따른다
   const alive = aliveIdsOf(first.decor, second.decor)
@@ -186,6 +189,7 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
       ...(bonusPoints > 0 ? { bonusPoints } : {}),
       ...(Object.keys(earned).length ? { earned } : {}),
       ...(alive.length ? { alive } : {}),
+      ...(breathBought > 0 ? { breathBrushes: { bought: breathBought, used: breathUsed } } : {}),
     },
     stamps: { changed, removed },
   };

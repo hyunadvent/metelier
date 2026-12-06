@@ -33,10 +33,18 @@ export function Dialog({ title, onClose, children }: { title: string; onClose():
 
 const CONFETTI = ['#F48FB1', '#F9D65C', '#7CB86A', '#6FB7E9', '#B388EB', '#F4A24C', '#5CC8B8'];
 
+/**
+ * 숨결의 붓으로 완성했을 때 일어난 일: breathed 숨결이 깃들었다 (붓을 썼다), already 이미 깃든 그림,
+ * cannot 숨결을 받을 수 없는 그림 (뒤의 둘은 붓을 쓰지 않았다). ready 는 아직 칠하는 중.
+ */
+export type BreathOutcome = 'breathed' | 'already' | 'cannot' | 'ready';
+
 export function CompleteDialog(props: {
   artworkUrl: string | null;
   /** 이번에 얻은 색칠 포인트 (0 이면 보이지 않는다) */
   points?: number;
+  /** 숨결의 붓으로 완성했으면 그 결과 */
+  breath?: BreathOutcome | null;
   onClose(): void;
   onGallery(): void;
   /** 주면 "나는 어떤 화가?" 버튼이 생긴다 */
@@ -66,6 +74,16 @@ export function CompleteDialog(props: {
       {(props.points ?? 0) > 0 && (
         <p className="dialog__points" data-testid="earned-points">
           🎨 색칠 포인트 +{props.points}
+        </p>
+      )}
+      {props.breath === 'breathed' && (
+        <p className="dialog__breath" data-testid="breath-result">
+          ✨ 그림에 숨결이 깃들었어요! 전시관에 걸면 그림이 움직여요. 숨결의 붓은 사라지고 쓰던 붓으로 돌아왔어요.
+        </p>
+      )}
+      {(props.breath === 'already' || props.breath === 'cannot') && (
+        <p className="dialog__breath dialog__breath--kept" data-testid="breath-result">
+          🌙 {props.breath === 'already' ? '이미 숨결이 깃든 그림이에요.' : '이 그림은 아직 숨결을 받을 수 없어요.'} 숨결의 붓은 그대로 남아 있어요.
         </p>
       )}
       {props.onPainter && (

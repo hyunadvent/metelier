@@ -5,15 +5,16 @@ import { Brush, type BrushHandle } from './Brush';
 import { StardustOverlay } from './StardustOverlay';
 import { PaintingPicker } from '../photo/PaintingPicker';
 import { BUILTIN_PAINTINGS } from './builtinPaintings';
-import { addEarned, loadDecor, saveDecor } from '../atelier3d/decor';
+import { addEarned, breathBrushesHeld, breatheIntoPainting, isPaintingAlive, loadDecor, saveDecor } from '../atelier3d/decor';
+import { aliveRecipe } from '../atelier3d/alivePicture';
 import { listStoredPaintings, loadGalleryItem, type StoredPaintingSummary } from '../storage/db';
 import { pointsFor } from '../progress/points';
 
-import { BRUSH_SIZES, BRUSHES, loadBrushChoice, ownedBrushes, saveBrushChoice, SIZE_SCALE } from './brushes';
+import { BRUSH_SIZES, BRUSHES, loadBrushChoice, ownedBrushes, previousBrush, saveBrushChoice, SIZE_SCALE } from './brushes';
 import { useHintsDone } from '../app/useHintsDone';
 import { useAuth } from '../auth/AuthContext';
 import { brushScale, onPaintBuff, paintBuffLeft } from '../app/paintBuff';
-import { CompleteDialog, ConfirmDialog, GalleryDialog, PainterDialog } from './dialogs';
+import { CompleteDialog, ConfirmDialog, GalleryDialog, PainterDialog, type BreathOutcome } from './dialogs';
 import { clearHabits, HabitRecorder, judgePainter, loadHabits, saveHabits, savedPainter, type PainterResult } from './habits';
 import { hexToRgb, isCustomTool, loadPainting, type LoadedPainting, type PaintingMeta, type Tool } from './painting';
 import { onRemoteApplied } from '../storage/changes';
@@ -27,6 +28,13 @@ import './coloring.css';
 const WHEEL_SENSITIVITY = 0.0015;
 /** 칠이 바뀐 뒤 이만큼 기다렸다가 저장한다. */
 const SAVE_DELAY_MS = 1200;
+
+/**
+ * 숨결의 붓으로 이 그림을 칠하면: ready 끝까지 칠하면 숨결이 깃든다, already 이미 깃든 그림,
+ * cannot 아직 숨결을 받을 수 없는 그림 (움직임을 정해 두지 않았다). 뒤의 둘은 붓을 쓰지 않는다.
+ */
+const breathFor = (id: string): Exclude<BreathOutcome, 'breathed'> =>
+  !aliveRecipe(id) ? 'cannot' : isPaintingAlive(loadDecor(), id) ? 'already' : 'ready';
 
 type DialogKind = 'complete' | 'painter' | 'gallery' | 'reset' | null;
 
@@ -91,8 +99,17 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   const [painting, setPainting] = useState<LoadedPainting | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   /** 쓰는 붓과 색칠 범위 (화실 메뉴의 '붓 교체' 에서 산 붓을 고른다). 범위는 붓마다 고를 수 있는 것이 다르다. */
-  const [brushChoice, setBrushChoice] = useState(() => loadBrushChoice(ownedBrushes(loadDecor().unlocks)));
+  const [brushChoice, setBrushChoice] = useState(() => {
+    const decor = loadDecor();
+    return loadBrushChoice(ownedBrushes(decor.unlocks, breathBrushesHeld(decor)));
+  });
   const brushInfo = BRUSHES[brushChoice.brush];
+  const brushChoiceRef = useRef(brushChoice);
+  brushChoiceRef.current = brushChoice;
+  /** 이번 완성에서 숨결의 붓이 한 일 (완성 창에 보인다) */
+  const [breathOutcome, setBreathOutcome] = useState<BreathOutcome | null>(null);
+  /** 숨결의 붓을 쥐고 있으면 이 그림을 다 칠했을 때 어떻게 되는지 (위쪽 표시) */
+  const breathState = useMemo(() => (brushChoice.brush === 'breath' ? breathFor(paintingId) : null), [brushChoice.brush, paintingId]);
   const chooseSize = (size: number) => {
     if (!brushInfo.sizes.includes(size)) return;
     const next = { ...brushChoice, size };
@@ -341,6 +358,27 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
       if (points > 0) saveDecor(addEarned(loadDecor(), id, hadGalleryRef.current ? 1 : 0));
       hadGalleryRef.current = true;
       setEarned(points);
+      // 숨결의 붓으로 끝까지 칠했다: 붓 하나를 쓰고 이 그림에 숨결을 불어넣은 뒤, 그 전에 쓰던 붓으로 돌아간다.
+      // 숨결을 받을 수 없거나 이미 깃든 그림이면 붓을 쓰지 않는다 (그대로 숨결의 붓을 쥐고 있다)
+      const choice = brushChoiceRef.current;
+      let outcome: BreathOutcome | null = null;
+      if (choice.brush === 'breath') {
+        outcome = breathFor(id);
+        if (outcome === 'ready') {
+          const before = loadDecor();
+          const after = breatheIntoPainting(before, id);
+          if (after !== before) {
+            saveDecor(after);
+            outcome = 'breathed';
+            const back = previousBrush(choice, ownedBrushes(after.unlocks, breathBrushesHeld(after)));
+            setBrushChoice(back);
+            saveBrushChoice(back);
+          } else {
+            outcome = null;
+          }
+        }
+      }
+      setBreathOutcome(outcome);
       void saveNow();
     }
   }, [progress, view, saveNow, paintingId, released]);
@@ -513,6 +551,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
                 <span className="icon-button__label">화실</span>
               </button>
             )}
+            {breathState && !isComplete && <BreathPill state={breathState} />}
             {buffLeft > 0 && (
               <div className="pill pill--buff" aria-label={`색칠 버프: 붓 범위 2배, ${buffLeft}초 남음`} title="차를 마셔서 붓이 2배로 넓게 칠해져요">
                 ✨ ×2 · {buffLeft}초
@@ -716,7 +755,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           <Brush view={view} kind={brushChoice.brush} palette={meta.palette} tool={tool} onDip={(t) => pickTool(t, 'dip')} onEmptyStroke={shakePalette} onPaint={onPaint} onPress={onBrushPress} cue={brushCue} handleRef={brushHandle} />
 
           {dialog === 'complete' && (
-            <CompleteDialog artworkUrl={artworkUrl} points={loggedIn ? earned : 0} onClose={closeDialog} onGallery={() => setDialog('gallery')} onPainter={openPainter} />
+            <CompleteDialog artworkUrl={artworkUrl} points={loggedIn ? earned : 0} breath={breathOutcome} onClose={closeDialog} onGallery={() => setDialog('gallery')} onPainter={openPainter} />
           )}
           {dialog === 'painter' && painterResult && (
             <PainterDialog
@@ -786,6 +825,20 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** 숨결의 붓을 쥐고 있을 때 위쪽에 보이는 표시: 이 그림을 다 칠하면 어떻게 되는지 */
+function BreathPill({ state }: { state: Exclude<BreathOutcome, 'breathed'> }) {
+  const text = {
+    ready: ['🌙 숨결의 붓', '끝까지 칠하면 이 그림에 숨결이 깃들어 전시관에서 움직여요. 다 칠하면 숨결의 붓은 사라져요'],
+    already: ['🌙 이미 숨결이 깃든 그림', '이미 숨결이 깃든 그림이라 다 칠해도 숨결의 붓은 그대로 남아요'],
+    cannot: ['🌙 숨결을 받을 수 없는 그림', '이 그림은 아직 숨결을 받을 수 없어요. 다 칠해도 숨결의 붓은 그대로 남아요'],
+  }[state];
+  return (
+    <div className="pill pill--breath" data-state={state} data-testid="breath-pill" aria-label={text[1]} title={text[1]}>
+      {text[0]}
     </div>
   );
 }

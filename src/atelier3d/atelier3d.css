@@ -845,6 +845,30 @@
   white-space: nowrap;
 }
 
+/* 숨결의 붓 (한 번 쓰는 붓): 밤하늘빛으로 은은하게 빛나는 칸, 쓰기와 사기 단추가 같이 있다 */
+.brush-shop__item[data-brush='breath'] {
+  border-color: #cdbdff;
+  background: linear-gradient(120deg, #f6f1ff, #eefaff 55%, #fff3fb);
+  box-shadow: 0 0 14px rgb(185 162 255 / 40%);
+}
+
+.brush-shop__buttons {
+  display: grid;
+  gap: 6px;
+}
+
+.brush-shop__count {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #e7dcff;
+  color: #5a3fa8;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  vertical-align: 1px;
+}
+
 @media (max-width: 520px) {
   .brush-shop__item {
     grid-template-columns: 1fr auto;

@@ -222,6 +222,12 @@ export interface AtelierDecor {
    */
   alive?: string[];
   /**
+   * 숨결의 붓 (한 번 쓰는 붓): 산 개수와 쓴 개수. 가진 개수는 bought - used.
+   * 숨결의 붓으로 그림을 끝까지 칠해 완성하면 한 개를 쓰고 그 그림에 숨결이 깃든다 (alive).
+   * 둘 다 줄지 않는 값이라 기기 사이에서는 큰 값으로 합친다. 쓴 포인트는 산 개수로 셈한다 (progress/points.ts).
+   */
+  breathBrushes?: BreathBrushes;
+  /**
    * 옮긴 물건의 바닥 위 자리. 옮기지 않은 물건은 적지 않는다 (처음 자리에 있다).
    * 가구 추가로 늘린 복사본은 "crate--k3f9a" 처럼 종류 뒤에 이름표를 붙인 열쇠로 적는다.
    */
@@ -761,6 +767,47 @@ export function parseAlive(raw: unknown): string[] {
   return [...out];
 }
 
+export interface BreathBrushes {
+  bought: number;
+  used: number;
+}
+
+/** 숨결의 붓은 이만큼까지 살 수 있다 */
+export const MAX_BREATH_BRUSHES = 9999;
+
+export function parseBreathBrushes(raw: unknown): BreathBrushes | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(MAX_BREATH_BRUSHES, Math.floor(v)) : 0);
+  const bought = count((raw as { bought?: unknown }).bought);
+  const used = Math.min(bought, count((raw as { used?: unknown }).used));
+  return bought > 0 ? { bought, used } : null;
+}
+
+/** 지금 가진 숨결의 붓 개수 */
+export function breathBrushesHeld(decor: Pick<AtelierDecor, 'breathBrushes'>): number {
+  const b = decor.breathBrushes;
+  return b ? Math.max(0, b.bought - b.used) : 0;
+}
+
+/** 숨결의 붓을 하나 산다 (포인트는 산 개수로 셈하므로 따로 빼지 않는다) */
+export function buyBreathBrush(decor: AtelierDecor): AtelierDecor {
+  const b = decor.breathBrushes ?? { bought: 0, used: 0 };
+  if (b.bought >= MAX_BREATH_BRUSHES) return decor;
+  return { ...decor, breathBrushes: { bought: b.bought + 1, used: b.used } };
+}
+
+/**
+ * 숨결의 붓으로 그림을 다 칠했다: 붓 하나를 쓰고 그 그림에 숨결을 불어넣는다.
+ * 가진 붓이 없거나, 이미 숨결이 깃든 그림이면 받은 꾸밈을 그대로 돌려준다 (붓을 쓰지 않는다).
+ */
+export function breatheIntoPainting(decor: AtelierDecor, paintingId: string): AtelierDecor {
+  if (breathBrushesHeld(decor) <= 0) return decor;
+  const alive = setPaintingAlive(decor, paintingId, true);
+  if (alive === decor) return decor;
+  const b = decor.breathBrushes!;
+  return { ...alive, breathBrushes: { bought: b.bought, used: b.used + 1 } };
+}
+
 /** 숨결을 불어넣은 그림인가 (전시관에 걸면 움직인다) */
 export function isPaintingAlive(decor: Pick<AtelierDecor, 'alive'>, paintingId: string): boolean {
   return decor.alive?.includes(paintingId) ?? false;
@@ -863,6 +910,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
           bonusPoints?: unknown;
           earned?: unknown;
           alive?: unknown;
+          breathBrushes?: unknown;
         })
       : {};
   const saved = source.pictures ?? {};
@@ -884,6 +932,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
   const props = parseProps(source.props);
   const exhibit = parseWall(source.exhibit, EXHIBIT_RANGE);
   const unlocks = parseUnlocks(source.unlocks);
+  const breathBrushes = parseBreathBrushes(source.breathBrushes);
   return {
     version: 1,
     pictures,
@@ -900,6 +949,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
     ...(parseBonus(source.bonusPoints) ? { bonusPoints: parseBonus(source.bonusPoints) } : {}),
     ...(Object.keys(parseEarned(source.earned)).length ? { earned: parseEarned(source.earned) } : {}),
     ...(parseAlive(source.alive).length ? { alive: parseAlive(source.alive) } : {}),
+    ...(breathBrushes ? { breathBrushes } : {}),
   };
 }
 

@@ -1152,9 +1152,140 @@ button.pill {
   }
 }
 
+/* 숨결의 붓: 손잡이의 별, 쇠테의 초승달, 붓털 뒤의 빛무리, 붓털을 쓸고 가는 빛줄기, 피어오르는 빛 알갱이 */
+.brush__breath-star {
+  fill: #fff4d6;
+  pointer-events: none;
+  animation: brush-sparkle 2.4s ease-in-out infinite;
+}
+
+.brush__breath-moon {
+  fill: #fff1b8;
+  stroke: #b49a4a;
+  stroke-width: 0.6;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1.5px rgb(255 241 184 / 90%));
+}
+
+.brush__breath-aura {
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: brush-breath-aura 3.2s ease-in-out infinite;
+}
+
+.brush__breath-sheen {
+  pointer-events: none;
+}
+
+.brush__breath-mote {
+  pointer-events: none;
+  opacity: 0;
+  animation: brush-breath-mote 3.15s ease-out infinite;
+}
+
+.brush__sparkle--breath {
+  fill: #f6efff;
+  stroke: #d9c9ff;
+  animation-duration: 2.2s;
+}
+
+/* 숨 쉬듯 커졌다 작아지며 밝아졌다 흐려진다 */
+@keyframes brush-breath-aura {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+/* 붓털 언저리에서 피어나 위로 떠오르며 사라진다 */
+@keyframes brush-breath-mote {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-2px, -4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-6px, -20px) scale(0.3);
+  }
+}
+
+/* 숨결의 붓을 쥐고 있을 때: 고른 색칠 범위도 보랏빛 */
+.brush-sizes[data-brush='breath'] {
+  border-color: #d9c9ff;
+  box-shadow: 0 3px 8px rgb(91 70 54 / 18%), 0 0 14px rgb(185 162 255 / 45%);
+}
+
+.brush-sizes[data-brush='breath'] .brush-sizes__button[aria-pressed='true'] {
+  border-color: #a98bff;
+  background: #ece4ff;
+}
+
+/* 위쪽 표시: 숨결의 붓을 쥐고 있다 */
+.pill--breath {
+  order: 0;
+  border-color: #c7b5ff;
+  background: linear-gradient(120deg, #f4eeff, #eaf9ff 55%, #fff1fa);
+  color: #5a3fa8;
+  box-shadow: 0 3px 0 #b8a4f2, 0 0 14px rgb(185 162 255 / 55%);
+}
+
+.pill--breath[data-state='already'],
+.pill--breath[data-state='cannot'] {
+  color: #7d7396;
+  box-shadow: 0 3px 0 #cfc6e6;
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .coloring__top .pill--breath {
+    order: 2;
+    padding: 8px 12px;
+    font-size: 14px;
+  }
+}
+
+/* 완성 창: 숨결이 깃들었다 */
+.dialog__breath {
+  justify-self: center;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: linear-gradient(120deg, #f1e9ff, #e6f8ff 55%, #ffeef8);
+  color: #4f3796;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  word-break: keep-all;
+  box-shadow: 0 0 16px rgb(185 162 255 / 45%);
+}
+
+.dialog__breath--kept {
+  background: #f3f0fa;
+  color: #6e6785;
+  box-shadow: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .brush__sparkle {
+  .brush__sparkle,
+  .brush__breath-star {
     animation: none;
     opacity: 0.8;
+  }
+  .brush__breath-aura {
+    animation: none;
+    opacity: 0.8;
+  }
+  .brush__breath-mote {
+    animation: none;
+    opacity: 0;
   }
 }

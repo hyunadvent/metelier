@@ -26,10 +26,10 @@ import { OutfitDialog } from './OutfitDialog';
 import { outfitUnlockId, type Outfit } from './outfits';
 import { expandExhibitSpot, shrinkExhibitProps } from './exhibitWall';
 import { FLOORS, WALLPAPERS, type FloorId, type WallpaperId } from './skins';
-import { exhibitExpandedOf, type UnlockId } from './decor';
+import { breathBrushesHeld, buyBreathBrush, exhibitExpandedOf, type UnlockId } from './decor';
 import { BRUSHES, type BrushId } from '../coloring/brushes';
 import { useCompleted } from '../progress/useCompleted';
-import { earnedTimes, summarizePoints, UNLOCK_COST } from '../progress/points';
+import { BREATH_BRUSH_COST, earnedTimes, summarizePoints, UNLOCK_COST } from '../progress/points';
 import { FURNITURE_IDS, FurnitureDialog } from './FurnitureDialog';
 import type { PropKind } from './decor';
 import '../atelier/atelier.css';
@@ -104,7 +104,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
   const bgm = useAtelierBgm();
   // 색칠 포인트: 완성한 그림에서 얻고, 전시관을 열 때 쓴다 (progress/points.ts)
   const completed = useCompleted();
-  const points = summarizePoints(earnedTimes(decor.earned, completed ?? []), decor.unlocks, decor.bonusPoints).points;
+  const points = summarizePoints(earnedTimes(decor.earned, completed ?? []), decor.unlocks, decor.bonusPoints, decor.breathBrushes?.bought).points;
   /** 붓 교체 창이 열려 있다 */
   const [brushShopOpen, setBrushShopOpen] = useState(false);
   /** 색칠 포인트로 연다 (붓, 벽지, 바닥): 로그인하고 포인트가 넉넉해야 한다. 열었으면 true */
@@ -122,8 +122,25 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
     setToast(done);
     return true;
   };
+  /** 숨결의 붓(한 번 쓰는 붓)을 하나 더 산다: 로그인하고 포인트가 넉넉해야 한다. 샀으면 true */
+  const buyBreath = (): boolean => {
+    const label = BRUSHES.breath.label;
+    if (needLoginRef.current(`${label}을(를) 사려면 로그인해 주세요. 색칠 포인트는 계정에 쌓여요.`)) return false;
+    if (points < BREATH_BRUSH_COST) {
+      setToast(`🔒 색칠 포인트가 ${BREATH_BRUSH_COST - points}점 모자라요 (지금 ${points}점)`);
+      return false;
+    }
+    setDecor((previous) => {
+      const next = buyBreathBrush(previous);
+      saveDecor(next);
+      return next;
+    });
+    setToast(`✨ ${label}을 샀어요! 이 붓으로 그림을 끝까지 칠하면 그림에 숨결이 깃들어요`);
+    return true;
+  };
   /** 붓을 산다. 샀으면 true */
   const buyBrush = (id: BrushId): boolean => {
+    if (BRUSHES[id].consumable) return buyBreath();
     const key = BRUSHES[id].unlock;
     if (!key) return false;
     return buyUnlock(key, BRUSHES[id].label, `🖌️ ${BRUSHES[id].label}를 샀어요! 색칠할 때 이 붓으로 칠해요`);
@@ -569,7 +586,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
           onClose={() => setSkinOpen(null)}
         />
       )}
-      {brushShopOpen && <BrushShopDialog unlocks={decor.unlocks ?? []} points={points} onBuy={buyBrush} onClose={() => setBrushShopOpen(false)} />}
+      {brushShopOpen && <BrushShopDialog unlocks={decor.unlocks ?? []} breathHeld={breathBrushesHeld(decor)} points={points} onBuy={buyBrush} onClose={() => setBrushShopOpen(false)} />}
       {screenshot && (
         <ScreenshotDialog image={screenshot} onClose={() => setScreenshot(null)} needLogin={(reason) => needLoginRef.current(reason)} onToast={setToast} />
       )}

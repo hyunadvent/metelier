@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
 import { isCustomTool, type PaletteEntry, type Tool } from './painting';
 import type { ColoringView } from './view/ColoringView';
 import type { BrushId } from './brushes';
@@ -64,7 +64,111 @@ const LOOKS: Record<BrushId, { handle: string; handleEdge: string; shine: string
   good: { handle: '#4a2616', handleEdge: '#24120a', shine: '#6e3d25', ferrule: '#e0b44c', ferruleEdge: '#9c7420', ferruleLine: '#b8862b', label: 'good' },
   // 고흐의 붓: 검은 손잡이에 필기체 'Van Gogh', 무늬가 새겨진 금빛 쇠테, 반짝이는 붓털
   gogh: { handle: '#151517', handleEdge: '#000000', shine: '#3a3a40', ferrule: '#e3b649', ferruleEdge: '#94691b', ferruleLine: '#b8862b', label: 'Van Gogh' },
+  // 숨결의 붓: 밤하늘 같은 남보라 손잡이(별이 반짝인다)에 진주빛 쇠테와 초승달, 무지갯빛으로 일렁이는 붓털
+  breath: { handle: '#2a1a63', handleEdge: '#120a33', shine: '#9d86e8', ferrule: '#e6e0fb', ferruleEdge: '#7566b0', ferruleLine: '#b0a3e3', label: 'Breath' },
 };
+
+/** 숨결의 붓 손잡이에서 반짝이는 별 (손잡이 좌표, 크기, 깜빡이는 때). 가운데의 글씨는 비켜 둔다 */
+const BREATH_STARS: [number, number, number, number][] = [
+  [88, -3, 2.2, 0],
+  [104, 4, 1.6, 0.9],
+  [118, -2, 1.3, 1.6],
+  [198, 3, 1.5, 0.5],
+  [214, -2, 2, 1.25],
+  [232, 1.5, 1.4, 2],
+];
+
+/** 숨결의 붓털 둘레에서 피어올라 흩어지는 빛 알갱이 (붓털 안쪽 좌표, 크기, 색, 피어오르는 때) */
+const BREATH_MOTES: [number, number, number, string, number][] = [
+  [-8, -4, 2.2, '#ffd6f4', 0],
+  [6, -9, 1.8, '#c9f6ff', 0.45],
+  [18, 7, 2, '#e3d4ff', 0.9],
+  [28, -9, 1.6, '#fff1b8', 1.35],
+  [-2, 6, 1.7, '#c9f6ff', 1.8],
+  [36, 5, 1.9, '#ffd6f4', 2.25],
+  [12, -2, 1.4, '#ffffff', 2.7],
+];
+
+/** 숨결의 붓에 쓰는 그라디언트의 이름 (한 화면에 여러 붓이 있어도 겹치지 않게 붓마다 다르다) */
+function useBreathIds() {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  return { handle: `breath-handle-${id}`, iris: `breath-iris-${id}`, sheen: `breath-sheen-${id}`, aura: `breath-aura-${id}` };
+}
+type BreathIds = ReturnType<typeof useBreathIds>;
+
+/**
+ * 숨결의 붓 그라디언트: 손잡이의 밤하늘, 붓털 테두리의 무지갯빛(천천히 흘러간다),
+ * 붓털 위를 쓸고 지나가는 빛줄기, 붓털 뒤의 은은한 빛무리
+ */
+function BreathDefs({ ids }: { ids: BreathIds }) {
+  return (
+    <defs>
+      <linearGradient id={ids.handle} x1="0" y1="0" x2="1" y2="0.3">
+        <stop offset="0" stopColor="#1a1042" />
+        <stop offset="0.3" stopColor="#3a2283" />
+        <stop offset="0.58" stopColor="#6b3fb8" />
+        <stop offset="0.82" stopColor="#2c3592" />
+        <stop offset="1" stopColor="#120c35" />
+      </linearGradient>
+      <linearGradient id={ids.iris} gradientUnits="userSpaceOnUse" x1="-14" y1="-12" x2="42" y2="12" spreadMethod="repeat">
+        <stop offset="0" stopColor="#ff9ad5" />
+        <stop offset="0.2" stopColor="#b59cff" />
+        <stop offset="0.4" stopColor="#7ee8ff" />
+        <stop offset="0.6" stopColor="#b4ffd6" />
+        <stop offset="0.8" stopColor="#ffe08f" />
+        <stop offset="1" stopColor="#ff9ad5" />
+        <animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="56 24" dur="3.2s" repeatCount="indefinite" />
+      </linearGradient>
+      <linearGradient id={ids.sheen} gradientUnits="userSpaceOnUse" x1="-40" y1="-14" x2="-16" y2="14">
+        <stop offset="0" stopColor="#ffffff" stopOpacity="0" />
+        <stop offset="0.45" stopColor="#ffffff" stopOpacity="0.85" />
+        <stop offset="0.6" stopColor="#d9c9ff" stopOpacity="0.55" />
+        <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+        <animateTransform attributeName="gradientTransform" type="translate" values="0 0; 96 0; 96 0" keyTimes="0; 0.6; 1" dur="2.6s" repeatCount="indefinite" />
+      </linearGradient>
+      <radialGradient id={ids.aura} cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stopColor="#f3e9ff" stopOpacity="0.9" />
+        <stop offset="0.45" stopColor="#b9a2ff" stopOpacity="0.45" />
+        <stop offset="1" stopColor="#8f7dff" stopOpacity="0" />
+      </radialGradient>
+    </defs>
+  );
+}
+
+/** 4갈래로 빛나는 작은 별 모양 */
+const starPath = (x: number, y: number, r: number) =>
+  `M ${x} ${y - r * 2} Q ${x} ${y} ${x + r * 2} ${y} Q ${x} ${y} ${x} ${y + r * 2} Q ${x} ${y} ${x - r * 2} ${y} Q ${x} ${y} ${x} ${y - r * 2} Z`;
+
+/** 숨결의 붓 손잡이의 별과, 쇠테에 새긴 초승달 */
+function BreathHandleFx() {
+  return (
+    <>
+      {BREATH_STARS.map(([x, y, r, delay], k) => (
+        <path key={k} className="brush__breath-star" style={{ animationDelay: `${delay}s`, transformOrigin: `${x}px ${y}px` }} d={starPath(x, y, r)} />
+      ))}
+      <path className="brush__breath-moon" d="M 58.5 -7 A 7 7 0 1 0 58.5 7 A 5.4 5.4 0 1 1 58.5 -7 Z" />
+    </>
+  );
+}
+
+/** 숨결의 붓털 둘레: 피어오르는 빛 알갱이와 반짝임 */
+function BreathTuftFx() {
+  return (
+    <>
+      {BREATH_MOTES.map(([x, y, r, color, delay], k) => (
+        <circle key={`m${k}`} className="brush__breath-mote" cx={x} cy={y} r={r} fill={color} style={{ animationDelay: `${delay}s` }} />
+      ))}
+      {SPARKLES.map(([x, y, r, delay], k) => (
+        <path
+          key={`s${k}`}
+          className="brush__sparkle brush__sparkle--breath"
+          style={{ animationDelay: `${delay}s`, transformOrigin: `${x}px ${y}px` }}
+          d={starPath(x, y, r)}
+        />
+      ))}
+    </>
+  );
+}
 
 /** 고흐의 붓털 둘레에서 반짝이는 작은 빛들 (붓털 안쪽 좌표, 크기, 깜빡이는 때) */
 const SPARKLES: [number, number, number, number][] = [
@@ -136,9 +240,14 @@ export function Brush({ view, kind = 'basic', palette, tool, onDip, onEmptyStrok
   const insidePot = useRef<Tool | null>(null);
   const tuftRef = useRef<SVGPathElement>(null);
   const shineRef = useRef<SVGPathElement>(null);
+  /** 숨결의 붓: 붓털 위를 쓸고 지나가는 빛줄기 (붓털과 같은 모양) */
+  const sheenRef = useRef<SVGPathElement>(null);
+  const breathIds = useBreathIds();
+  const breath = kind === 'breath';
   /** 붓 끝을 꺾는다(칠하는 중) / 편다 */
   const pressTuft = (pressed: boolean) => {
     tuftRef.current?.setAttribute('d', pressed ? TUFT.pressed : TUFT.rest);
+    sheenRef.current?.setAttribute('d', pressed ? TUFT.pressed : TUFT.rest);
     shineRef.current?.setAttribute('d', pressed ? TUFT_SHINE.pressed : TUFT_SHINE.rest);
   };
 
@@ -368,12 +477,13 @@ export function Brush({ view, kind = 'basic', palette, tool, onDip, onEmptyStrok
   });
 
   return (
-    <svg ref={rootRef} className="brush" width="1" height="1" aria-hidden="true" data-cue={cue ?? undefined}>
+    <svg ref={rootRef} className="brush" width="1" height="1" aria-hidden="true" data-cue={cue ?? undefined} data-kind={kind}>
+      {breath && <BreathDefs ids={breathIds} />}
       <g ref={bodyRef} transform={bodyTransform(ANGLE, flipRef.current)}>
         <g transform={`translate(${TIP} 0)`}>
         {/* 손잡이 */}
-        <path d="M 70 -11 L 250 -5 Q 259 0 250 5 L 70 11 Z" fill={look.handle} stroke={look.handleEdge} strokeWidth="2" />
-        <path d="M 78 -6 L 240 -2" stroke={look.shine} strokeWidth="3" strokeLinecap="round" />
+        <path d="M 70 -11 L 250 -5 Q 259 0 250 5 L 70 11 Z" fill={breath ? `url(#${breathIds.handle})` : look.handle} stroke={look.handleEdge} strokeWidth="2" />
+        <path d="M 78 -6 L 240 -2" stroke={look.shine} strokeWidth={breath ? 1.6 : 3} strokeLinecap="round" opacity={breath ? 0.7 : 1} />
         {/* 손잡이에 쓴 상표 (필기체) */}
         {look.label && (
           <g ref={labelRef} transform={labelTransform(flipRef.current)}>
@@ -383,7 +493,7 @@ export function Brush({ view, kind = 'basic', palette, tool, onDip, onEmptyStrok
               y="5"
               textAnchor="middle"
               fontSize={kind === 'gogh' ? 13 : 15}
-              fill="#fffaf2"
+              fill={breath ? '#f1e6ff' : '#fffaf2'}
             >
               {look.label}
             </text>
@@ -396,18 +506,24 @@ export function Brush({ view, kind = 'basic', palette, tool, onDip, onEmptyStrok
           // 고흐의 붓: 쇠테에 새긴 물결과 점 무늬
           <path d="M 42 -5 Q 46 -9 50 -5 T 58 -5 T 66 -5 T 72 -5 M 42 5 Q 46 9 50 5 T 58 5 T 66 5 T 72 5" fill="none" stroke="#8a5f17" strokeWidth="1.2" />
         )}
+        {breath && <BreathHandleFx />}
         {/* 붓털: 칠하는 동안 쇠테 쪽으로 살짝 눌린다 */}
         <g className="brush__tuft">
+        {/* 숨결의 붓: 붓털 뒤에서 숨 쉬듯 일렁이는 빛무리 */}
+        {breath && <ellipse className="brush__breath-aura" cx="14" cy="0" rx="46" ry="26" fill={`url(#${breathIds.aura})`} />}
         <path
           ref={tuftRef}
           d={TUFT.rest}
           fill={bristle}
-          stroke="#5b4636"
-          strokeWidth="2"
+          stroke={breath ? `url(#${breathIds.iris})` : '#5b4636'}
+          strokeWidth={breath ? 2.6 : 2}
           strokeLinejoin="round"
           strokeDasharray={tool === 'eraser' ? '5 4' : undefined}
         />
+        {/* 숨결의 붓: 붓털 위를 쓸고 지나가는 빛줄기 (묻은 물감 색은 그대로 보인다) */}
+        {breath && <path ref={sheenRef} className="brush__breath-sheen" d={TUFT.rest} fill={`url(#${breathIds.sheen})`} />}
         <path ref={shineRef} d={TUFT_SHINE.rest} stroke="rgb(255 255 255 / 45%)" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+        {breath && <BreathTuftFx />}
         {kind === 'gogh' &&
           SPARKLES.map(([x, y, r, delay], k) => (
             <path
@@ -451,12 +567,15 @@ export function Brush({ view, kind = 'basic', palette, tool, onDip, onEmptyStrok
 /** 붓 가게에 보여 줄 작은 붓 그림 (누르거나 끌 수 없다) */
 export function BrushPreview({ kind }: { kind: BrushId }) {
   const look = LOOKS[kind];
+  const breathIds = useBreathIds();
+  const breath = kind === 'breath';
   return (
-    <svg className="brush-preview" viewBox="-20 -24 300 48" aria-hidden="true">
-      <path d="M 70 -11 L 250 -5 Q 259 0 250 5 L 70 11 Z" fill={look.handle} stroke={look.handleEdge} strokeWidth="2" />
-      <path d="M 78 -6 L 240 -2" stroke={look.shine} strokeWidth="3" strokeLinecap="round" />
+    <svg className="brush-preview" viewBox="-20 -24 300 48" aria-hidden="true" data-kind={kind}>
+      {breath && <BreathDefs ids={breathIds} />}
+      <path d="M 70 -11 L 250 -5 Q 259 0 250 5 L 70 11 Z" fill={breath ? `url(#${breathIds.handle})` : look.handle} stroke={look.handleEdge} strokeWidth="2" />
+      <path d="M 78 -6 L 240 -2" stroke={look.shine} strokeWidth={breath ? 1.6 : 3} strokeLinecap="round" opacity={breath ? 0.7 : 1} />
       {look.label && (
-        <text className="brush__label" x={LABEL_X} y="5" textAnchor="middle" fontSize={kind === 'gogh' ? 13 : 15} fill="#fffaf2">
+        <text className="brush__label" x={LABEL_X} y="5" textAnchor="middle" fontSize={kind === 'gogh' ? 13 : 15} fill={breath ? '#f1e6ff' : '#fffaf2'}>
           {look.label}
         </text>
       )}
@@ -465,7 +584,22 @@ export function BrushPreview({ kind }: { kind: BrushId }) {
       {kind === 'gogh' && (
         <path d="M 42 -5 Q 46 -9 50 -5 T 58 -5 T 66 -5 T 72 -5 M 42 5 Q 46 9 50 5 T 58 5 T 66 5 T 72 5" fill="none" stroke="#8a5f17" strokeWidth="1.2" />
       )}
-      <path d={TUFT.rest} transform="translate(-2 0)" fill="#f6ead8" stroke="#5b4636" strokeWidth="2" strokeLinejoin="round" />
+      {breath && <BreathHandleFx />}
+      {breath && <ellipse className="brush__breath-aura" cx="14" cy="0" rx="32" ry="20" fill={`url(#${breathIds.aura})`} />}
+      <path
+        d={TUFT.rest}
+        transform="translate(-2 0)"
+        fill={breath ? '#f4ecff' : '#f6ead8'}
+        stroke={breath ? `url(#${breathIds.iris})` : '#5b4636'}
+        strokeWidth={breath ? 2.6 : 2}
+        strokeLinejoin="round"
+      />
+      {breath && (
+        <g transform="translate(-2 0)">
+          <path className="brush__breath-sheen" d={TUFT.rest} fill={`url(#${breathIds.sheen})`} />
+          <BreathTuftFx />
+        </g>
+      )}
       {kind === 'gogh' &&
         SPARKLES.map(([x, y, r, delay], k) => (
           <path
