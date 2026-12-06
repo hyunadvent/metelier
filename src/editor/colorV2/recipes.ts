@@ -11,6 +11,11 @@ export interface ColorRecipe {
    * 선은 선화에서 가져오고 색칠본에서는 색만 읽는다 (withLineart.ts). 그림 크기는 선화의 긴 쪽을 2048 로 맞춘다.
    */
   lineart?: string;
+  /**
+   * 칸 수를 이만큼으로 늘린다 (난이도를 올리고 싶을 때). 가장 넓은 칸부터 가운데를 가로질러 선을 그어
+   * 같은 색의 두 칸으로 나눈다 (splitCells.ts). 이미 이보다 많으면 아무것도 하지 않는다
+   */
+  cells?: number;
 }
 
 /** 만들 그림의 긴 쪽 (픽셀) */
@@ -35,9 +40,9 @@ export const COLOR_RECIPES: ColorRecipe[] = [
   { id: 'pastel-flowers', colored: 'docs/samples/pastel-flowers-colored.webp', lineart: 'docs/samples/pastel-flowers-lineart.jpg' },
   { id: 'mountain-village', colored: 'docs/samples/mountain-village-colored.webp', lineart: 'docs/samples/mountain-village-lineart.webp' },
   { id: 'starry-night', colored: 'docs/samples/starry-night-colored.webp', lineart: 'docs/samples/starry-night-lineart.webp' },
-  { id: 'water-lily-bridge', colored: 'docs/samples/water-lily-bridge-colored.webp', lineart: 'docs/samples/water-lily-bridge-lineart.webp' },
+  { id: 'water-lily-bridge', colored: 'docs/samples/water-lily-bridge-colored.webp', lineart: 'docs/samples/water-lily-bridge-lineart.webp', cells: 401 },
   { id: 'wanderer-fog-sea', colored: 'docs/samples/wanderer-fog-sea-colored.webp', lineart: 'docs/samples/wanderer-fog-sea-lineart.webp' },
-  { id: 'the-scream', colored: 'docs/samples/the-scream-colored.webp', lineart: 'docs/samples/the-scream-lineart.webp' },
+  { id: 'the-scream', colored: 'docs/samples/the-scream-colored.webp', lineart: 'docs/samples/the-scream-lineart.webp', cells: 151 },
   // 거북이의 선화는 채색본과 그림 비율·선이 달라 겹치면 선이 두 겹이 되므로, 선이 또렷한 채색본만으로 만든다
   { id: 'sunny-turtle', colored: 'docs/samples/sunny-turtle-colored.webp' },
 ];

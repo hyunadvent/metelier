@@ -5,6 +5,10 @@ import { toDarkness } from '../segment';
 import { buildFromColored, LINE_THRESHOLD } from './buildFromColored';
 import { inkOverColored } from './withLineart';
 import { COLOR_RECIPES, LONG_SIDE } from './recipes';
+import { CUT_WIDTH, cutAcross, inkCuts } from './splitCells';
+
+/** 칸 수를 맞추려고 다시 만들어 보는 횟수의 한도 */
+const SPLIT_ROUNDS = 8;
 
 /**
  * 색칠본 한 장에서 그림을 만든다 (개발 서버의 그림 제작 도구에서만 쓴다).
@@ -59,7 +63,23 @@ export async function buildV2(ids?: string[], options: { save?: boolean; saveAs?
       colored = inkOverColored(alignColored(lines, colored, width, height, LINE_THRESHOLD).colored, lines);
     }
     const started = performance.now();
-    const result = buildFromColored(colored, width, height);
+    let result = buildFromColored(colored, width, height);
+    if (recipe.cells && result.cells < recipe.cells) {
+      // 칸 수 늘리기: 가장 넓은 칸부터 가운데를 가로질러 선을 긋고 처음부터 다시 만든다.
+      // 선 하나에 칸이 꼭 하나씩 늘지는 않으므로 (작은 조각은 합쳐지고, 굽은 칸은 셋이 되기도 한다) 맞을 때까지 되풀이한다
+      const base = colored;
+      const cuts: Int32Array[] = [];
+      const lineWidth = Math.max(3, Math.round((CUT_WIDTH * Math.max(width, height)) / LONG_SIDE));
+      for (let round = 0; round < SPLIT_ROUNDS && result.cells !== recipe.cells; round++) {
+        if (result.cells < recipe.cells) {
+          const widest = [...result.painting.regions].sort((a, b) => b.pixels - a.pixels).slice(0, recipe.cells - result.cells);
+          for (const region of widest) cuts.push(cutAcross(result.painting.seg.ids, width, height, region.id, lineWidth));
+        } else {
+          cuts.length = Math.max(0, cuts.length - (result.cells - recipe.cells));
+        }
+        result = buildFromColored(inkCuts(base, cuts), width, height);
+      }
+    }
     const seconds = Math.round((performance.now() - started) / 100) / 10;
     const target = options.save === false ? null : (options.saveAs ?? recipe.id);
     if (target) {

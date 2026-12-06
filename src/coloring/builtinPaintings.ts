@@ -51,9 +51,9 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('pastel-flowers', '파스텔 꽃무늬', 722),
   painting('mountain-village', '다리가 있는 산골 마을', 222),
   painting('starry-night', '별이 빛나는 밤', 222),
-  painting('water-lily-bridge', '수련과 일본식 다리', 368),
+  painting('water-lily-bridge', '수련과 일본식 다리', 401),
   painting('wanderer-fog-sea', '안개 바다 위의 방랑자', 185),
-  painting('the-scream', '절규', 129),
+  painting('the-scream', '절규', 151),
   painting('sunny-turtle', '햇살 아래 아기 거북이', 30),
 ];
 
