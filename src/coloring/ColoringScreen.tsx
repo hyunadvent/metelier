@@ -26,6 +26,9 @@ import { ColoringView } from './view/ColoringView';
 import { useOutsideClose, usePopupClose } from '../app/popups';
 import './coloring.css';
 
+/** 개발할 때만: 주소에 ?alive 를 붙이면 크게 보기에서 움직이는 모습을 미리 본다 (움직임 설정을 확인하는 용도. 실제 앱에서는 멈춘 그림만 보인다) */
+const ALIVE_PREVIEW = import.meta.env.DEV && new URLSearchParams(window.location.search).has('alive');
+
 const WHEEL_SENSITIVITY = 0.0015;
 /** 칠이 바뀐 뒤 이만큼 기다렸다가 저장한다. */
 const SAVE_DELAY_MS = 1200;
@@ -738,10 +741,14 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
             </div>
           )}
           {bigReference && (
-            // 화면 가득 크게: 아무 데나 누르거나 뒤로 가기로 닫는다. 움직임을 정해 둔 그림은 숨결이 깃든 모습으로 움직인다
+            // 화면 가득 크게: 아무 데나 누르거나 뒤로 가기로 닫는다. 멈춘 완성 예시만 보여 준다 (움직임은 전시관에서 숨결을 불어넣어야 볼 수 있다)
             <button ref={bigReferenceRef} className="reference-big" data-testid="reference-big-view" aria-label="크게 본 완성 예시 닫기" onClick={() => setBigReference(false)}>
-              <AliveReference paintingId={paintingId} src={painting.referenceUrl} alt="완성 예시 크게 보기" />
-              <span className="reference-big__hint">{aliveRecipe(paintingId) ? '✨ 숨결이 깃들면 이렇게 움직여요 · 누르면 닫혀요' : '누르면 닫혀요'}</span>
+              {ALIVE_PREVIEW ? (
+                <AliveReference paintingId={paintingId} src={painting.referenceUrl} alt="완성 예시 크게 보기" />
+              ) : (
+                <img src={painting.referenceUrl} alt="완성 예시 크게 보기" />
+              )}
+              <span className="reference-big__hint">누르면 닫혀요</span>
             </button>
           )}
 
