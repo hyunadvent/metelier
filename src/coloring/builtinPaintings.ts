@@ -56,3 +56,8 @@ export const RETIRED_PAINTINGS: ReadonlySet<string> = new Set([]);
 export function builtinThumbnail(id: string): string {
   return `${import.meta.env.BASE_URL}paintings/${id}/thumb.webp`;
 }
+
+/** 기본 그림의 제목 (없는 그림이면 null) */
+export function paintingTitle(id: string | null | undefined): string | null {
+  return (id && BUILTIN_PAINTINGS.find((p) => p.id === id)?.title) || null;
+}

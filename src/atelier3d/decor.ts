@@ -222,9 +222,10 @@ export interface AtelierDecor {
    */
   alive?: string[];
   /**
-   * 숨결의 붓 (한 번 쓰는 붓): 산 개수와 쓴 개수. 가진 개수는 bought - used.
-   * 숨결의 붓으로 그림을 끝까지 칠해 완성하면 한 개를 쓰고 그 그림에 숨결이 깃든다 (alive).
-   * 둘 다 줄지 않는 값이라 기기 사이에서는 큰 값으로 합친다. 쓴 포인트는 산 개수로 셈한다 (progress/points.ts).
+   * 숨결의 붓 (한 번 쓰는 붓): 산 개수와 쓴 개수. 가진 개수는 bought - used (다 쓰기 전에는 더 살 수 없다).
+   * 숨결의 붓으로 한 그림을 칠하기 시작하면 그 그림에 묶이고(painting), 그 그림에만 쓸 수 있다.
+   * 그 그림을 끝까지 칠해 완성하면 (마지막을 다른 붓으로 칠해도) 한 개를 쓰고 그 그림에 숨결이 깃든다 (alive).
+   * 산 개수와 쓴 개수는 줄지 않는 값이라 기기 사이에서는 큰 값으로 합친다. 쓴 포인트는 산 개수로 셈한다 (progress/points.ts).
    */
   breathBrushes?: BreathBrushes;
   /**
@@ -770,6 +771,8 @@ export function parseAlive(raw: unknown): string[] {
 export interface BreathBrushes {
   bought: number;
   used: number;
+  /** 숨결의 붓으로 칠하기 시작한 그림. 이 그림에만 쓸 수 있고, 이 그림을 완성하면 붓을 다 쓴다 */
+  painting?: string;
 }
 
 /** 숨결의 붓은 이만큼까지 살 수 있다 */
@@ -780,7 +783,9 @@ export function parseBreathBrushes(raw: unknown): BreathBrushes | null {
   const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(MAX_BREATH_BRUSHES, Math.floor(v)) : 0);
   const bought = count((raw as { bought?: unknown }).bought);
   const used = Math.min(bought, count((raw as { used?: unknown }).used));
-  return bought > 0 ? { bought, used } : null;
+  const painting = (raw as { painting?: unknown }).painting;
+  if (bought <= 0) return null;
+  return typeof painting === 'string' && PAINTING_ID.test(painting) && used < bought ? { bought, used, painting } : { bought, used };
 }
 
 /** 지금 가진 숨결의 붓 개수 */
@@ -789,22 +794,48 @@ export function breathBrushesHeld(decor: Pick<AtelierDecor, 'breathBrushes'>): n
   return b ? Math.max(0, b.bought - b.used) : 0;
 }
 
-/** 숨결의 붓을 하나 산다 (포인트는 산 개수로 셈하므로 따로 빼지 않는다) */
+/** 숨결의 붓을 살 수 있는가: 한 번에 하나만 가진다 (가진 것을 다 써야 또 산다) */
+export function canBuyBreathBrush(decor: Pick<AtelierDecor, 'breathBrushes'>): boolean {
+  return breathBrushesHeld(decor) <= 0 && (decor.breathBrushes?.bought ?? 0) < MAX_BREATH_BRUSHES;
+}
+
+/** 숨결의 붓을 하나 산다 (포인트는 산 개수로 셈하므로 따로 빼지 않는다). 이미 가지고 있으면 그대로 */
 export function buyBreathBrush(decor: AtelierDecor): AtelierDecor {
+  if (!canBuyBreathBrush(decor)) return decor;
   const b = decor.breathBrushes ?? { bought: 0, used: 0 };
-  if (b.bought >= MAX_BREATH_BRUSHES) return decor;
   return { ...decor, breathBrushes: { bought: b.bought + 1, used: b.used } };
 }
 
+/** 숨결의 붓을 쓰기 시작한 그림 (그 그림에만 쓸 수 있다). 가진 붓이 없거나 아직 쓰지 않았으면 null */
+export function breathBrushPainting(decor: Pick<AtelierDecor, 'breathBrushes'>): string | null {
+  return breathBrushesHeld(decor) > 0 ? (decor.breathBrushes?.painting ?? null) : null;
+}
+
+/** 이 그림에서 숨결의 붓을 쓸 수 있는가: 가지고 있고, 아직 쓰지 않았거나 이 그림에 쓰는 중이다 */
+export function canUseBreathBrushIn(decor: Pick<AtelierDecor, 'breathBrushes'>, paintingId: string): boolean {
+  const painting = breathBrushPainting(decor);
+  return breathBrushesHeld(decor) > 0 && (painting === null || painting === paintingId);
+}
+
 /**
- * 숨결의 붓으로 그림을 다 칠했다: 붓 하나를 쓰고 그 그림에 숨결을 불어넣는다.
- * 가진 붓이 없거나, 이미 숨결이 깃든 그림이면 받은 꾸밈을 그대로 돌려준다 (붓을 쓰지 않는다).
+ * 숨결의 붓으로 이 그림을 칠하기 시작했다: 붓을 이 그림에 묶는다 (이제 이 그림에만 쓴다).
+ * 쓸 수 없거나 이미 이 그림에 묶여 있으면 받은 꾸밈을 그대로 돌려준다.
+ */
+export function startBreathBrush(decor: AtelierDecor, paintingId: string): AtelierDecor {
+  if (!PAINTING_ID.test(paintingId) || !canUseBreathBrushIn(decor, paintingId) || breathBrushPainting(decor) === paintingId) return decor;
+  return { ...decor, breathBrushes: { ...decor.breathBrushes!, painting: paintingId } };
+}
+
+/**
+ * 숨결의 붓을 쓴 그림을 다 칠했다: 붓 하나를 쓰고 그 그림에 숨결을 불어넣는다 (붓이 묶인 그림은 풀린다).
+ * 가진 붓이 없거나, 붓이 다른 그림에 묶여 있으면 받은 꾸밈을 그대로 돌려준다.
+ * 이미 숨결이 깃든 그림이면 붓을 쓰지 않고, 이 그림에 묶여 있었으면 풀어 준다 (다른 그림에 쓸 수 있게).
  */
 export function breatheIntoPainting(decor: AtelierDecor, paintingId: string): AtelierDecor {
-  if (breathBrushesHeld(decor) <= 0) return decor;
-  const alive = setPaintingAlive(decor, paintingId, true);
-  if (alive === decor) return decor;
+  if (!canUseBreathBrushIn(decor, paintingId)) return decor;
   const b = decor.breathBrushes!;
+  const alive = setPaintingAlive(decor, paintingId, true);
+  if (alive === decor) return b.painting ? { ...decor, breathBrushes: { bought: b.bought, used: b.used } } : decor;
   return { ...alive, breathBrushes: { bought: b.bought, used: b.used + 1 } };
 }
 

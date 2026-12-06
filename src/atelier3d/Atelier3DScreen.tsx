@@ -16,7 +16,7 @@ import { PaintingPicker } from '../photo/PaintingPicker';
 import { PaletteDialog } from './PaletteDialog';
 import { PhotoDialog } from '../photo/PhotoDialog';
 import { listStoredPaintings, type StoredPaintingSummary } from '../storage/db';
-import { BUILTIN_PAINTINGS } from '../coloring/builtinPaintings';
+import { BUILTIN_PAINTINGS, paintingTitle } from '../coloring/builtinPaintings';
 import { ConfirmDialog, NoticeDialog } from '../coloring/dialogs';
 import { AtelierMenu } from './AtelierMenu';
 import { ScreenshotDialog } from './ScreenshotDialog';
@@ -26,7 +26,7 @@ import { OutfitDialog } from './OutfitDialog';
 import { outfitUnlockId, type Outfit } from './outfits';
 import { expandExhibitSpot, shrinkExhibitProps } from './exhibitWall';
 import { FLOORS, WALLPAPERS, type FloorId, type WallpaperId } from './skins';
-import { breathBrushesHeld, buyBreathBrush, exhibitExpandedOf, type UnlockId } from './decor';
+import { breathBrushesHeld, breathBrushPainting, buyBreathBrush, canBuyBreathBrush, exhibitExpandedOf, type UnlockId } from './decor';
 import { BRUSHES, type BrushId } from '../coloring/brushes';
 import { useCompleted } from '../progress/useCompleted';
 import { BREATH_BRUSH_COST, earnedTimes, summarizePoints, UNLOCK_COST } from '../progress/points';
@@ -122,10 +122,14 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
     setToast(done);
     return true;
   };
-  /** 숨결의 붓(한 번 쓰는 붓)을 하나 더 산다: 로그인하고 포인트가 넉넉해야 한다. 샀으면 true */
+  /** 숨결의 붓(한 번 쓰는 붓)을 산다: 로그인하고 포인트가 넉넉해야 하며, 가진 것을 다 써야 또 산다. 샀으면 true */
   const buyBreath = (): boolean => {
     const label = BRUSHES.breath.label;
     if (needLoginRef.current(`${label}을(를) 사려면 로그인해 주세요. 색칠 포인트는 계정에 쌓여요.`)) return false;
+    if (!canBuyBreathBrush(decor)) {
+      setToast(`🌙 ${label}은 한 번에 하나만 가질 수 있어요. 가진 붓을 다 쓰면 또 살 수 있어요`);
+      return false;
+    }
     if (points < BREATH_BRUSH_COST) {
       setToast(`🔒 색칠 포인트가 ${BREATH_BRUSH_COST - points}점 모자라요 (지금 ${points}점)`);
       return false;
@@ -586,7 +590,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
           onClose={() => setSkinOpen(null)}
         />
       )}
-      {brushShopOpen && <BrushShopDialog unlocks={decor.unlocks ?? []} breathHeld={breathBrushesHeld(decor)} points={points} onBuy={buyBrush} onClose={() => setBrushShopOpen(false)} />}
+      {brushShopOpen && <BrushShopDialog unlocks={decor.unlocks ?? []} breathHeld={breathBrushesHeld(decor)} breathPainting={paintingTitle(breathBrushPainting(decor))} points={points} onBuy={buyBrush} onClose={() => setBrushShopOpen(false)} />}
       {screenshot && (
         <ScreenshotDialog image={screenshot} onClose={() => setScreenshot(null)} needLogin={(reason) => needLoginRef.current(reason)} onToast={setToast} />
       )}

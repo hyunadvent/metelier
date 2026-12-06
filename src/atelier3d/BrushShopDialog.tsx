@@ -7,8 +7,10 @@ import { BREATH_BRUSH_COST, UNLOCK_COST } from '../progress/points';
 interface BrushShopDialogProps {
   /** 포인트로 연 것들 (산 붓이 들어 있다) */
   unlocks: readonly string[];
-  /** 가진 숨결의 붓 개수 (한 번 쓰는 붓) */
+  /** 가진 숨결의 붓 개수 (한 번 쓰는 붓. 다 써야 또 산다) */
   breathHeld: number;
+  /** 숨결의 붓을 쓰기 시작한 그림의 제목 (그 그림에만 쓸 수 있다) */
+  breathPainting?: string | null;
   /** 지금 쓸 수 있는 색칠 포인트 */
   points: number;
   /** 붓을 사려 할 때: 받는 쪽이 로그인과 포인트를 확인하고 산다. 샀으면 true */
@@ -17,7 +19,7 @@ interface BrushShopDialogProps {
 }
 
 /** 화실 메뉴의 '붓 교체': 붓을 색칠 포인트로 사고, 가진 붓 가운데 쓸 붓을 고른다 */
-export function BrushShopDialog({ unlocks, breathHeld, points, onBuy, onClose }: BrushShopDialogProps) {
+export function BrushShopDialog({ unlocks, breathHeld, breathPainting, points, onBuy, onClose }: BrushShopDialogProps) {
   const owned = ownedBrushes(unlocks, breathHeld);
   const [using, setUsing] = useState<BrushId>(() => loadBrushChoice(owned).brush);
   /** 한 번 더 누르면 사는 붓 (잘못 눌러 포인트를 쓰지 않게) */
@@ -54,7 +56,7 @@ export function BrushShopDialog({ unlocks, breathHeld, points, onBuy, onClose }:
             </button>
           );
           const buyButton = (
-            <button type="button" className={`button${info.consumable && has ? '' : ' button--primary'}`} data-testid={`buy-${id}`} onClick={() => buy(id)}>
+            <button type="button" className="button button--primary" data-testid={`buy-${id}`} onClick={() => buy(id)}>
               {asking === id ? '한 번 더 누르면 사요' : `🎨 ${cost}포인트`}
             </button>
           );
@@ -62,23 +64,16 @@ export function BrushShopDialog({ unlocks, breathHeld, points, onBuy, onClose }:
             <li key={id} className="brush-shop__item" data-brush={id} data-owned={has || undefined}>
               <BrushPreview kind={id} />
               <div className="brush-shop__text">
-                <strong>
-                  {info.label}
-                  {info.consumable && <em className="brush-shop__count" data-testid="breath-count">{breathHeld}개 있어요</em>}
-                </strong>
+                <strong>{info.label}</strong>
                 <span>{info.description}</span>
+                {info.consumable && has && breathPainting && (
+                  <span className="brush-shop__note" data-testid="breath-painting">
+                    🌙 '{breathPainting}' 그림에 쓰는 중이에요. 그 그림에서만 쓸 수 있어요
+                  </span>
+                )}
               </div>
-              {info.consumable ? (
-                // 한 번 쓰는 붓: 몇 개든 더 살 수 있고, 가진 것이 있으면 고를 수도 있다
-                <div className="brush-shop__buttons">
-                  {has && useButton}
-                  {buyButton}
-                </div>
-              ) : has ? (
-                useButton
-              ) : (
-                buyButton
-              )}
+              {/* 숨결의 붓도 다른 붓과 같다: 가지고 있으면 쓰기, 없으면(다 썼으면) 사기 */}
+              {has ? useButton : buyButton}
             </li>
           );
         })}

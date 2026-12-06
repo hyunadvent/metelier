@@ -3,9 +3,10 @@ import type { UnlockId } from '../atelier3d/decor';
 /**
  * 붓 종류. 기본 붓은 처음부터 있고, 고급 붓과 고흐의 붓은 화실 메뉴의 '붓 교체' 에서 색칠 포인트로 산다.
  * 붓마다 고를 수 있는 색칠 범위(1~5)가 다르다. 고흐의 붓은 한 가지 색으로 칠해도 고흐 그림처럼 짧은 붓자국 무늬가 진다.
- * 숨결의 붓은 한 번 쓰는 붓이다: 산 개수만큼 가지고, 이 붓으로 그림을 끝까지 칠해 완성하면 하나가 사라지고
- * 그 그림에 숨결이 깃든다 (전시관에서 움직인다). 그 뒤에는 숨결의 붓을 고르기 전에 쓰던 붓으로 돌아간다.
- * 칠하는 도중에 다른 붓으로 바꾸면 아무 일도 없다 (붓도 그대로 남는다).
+ * 숨결의 붓은 한 번 쓰는 붓이다: 한 번에 하나만 가진다 (다 써야 또 산다).
+ * 이 붓으로 한 그림을 칠하기 시작하면 그 그림에만 쓸 수 있다 (다른 그림에서는 고를 수 없고, 쓰던 붓으로 칠한다).
+ * 그 그림을 끝까지 칠해 완성하면 (마지막을 다른 붓으로 칠해도) 붓이 사라지고 그 그림에 숨결이 깃든다 (전시관에서 움직인다).
+ * 숨결의 붓을 쥐고 완성했으면 숨결의 붓을 고르기 전에 쓰던 붓으로 돌아간다.
  */
 export type BrushId = 'basic' | 'good' | 'gogh' | 'breath';
 
@@ -16,7 +17,7 @@ export interface BrushInfo {
   sizes: readonly number[];
   /** 산 것으로 치는 열쇠 (화실 꾸밈의 unlocks). 기본 붓은 없다. */
   unlock?: UnlockId;
-  /** 한 번 쓰는 붓: 열쇠 대신 산 개수만큼 가진다 (화실 꾸밈의 breathBrushes) */
+  /** 한 번 쓰는 붓: 열쇠 대신 산 것을 다 쓸 때까지 가진다 (화실 꾸밈의 breathBrushes) */
   consumable?: true;
 }
 
@@ -33,7 +34,7 @@ export const BRUSHES: Record<BrushId, BrushInfo> = {
   },
   breath: {
     label: '숨결의 붓',
-    description: '한 번 쓰는 신비로운 붓. 이 붓으로 그림을 끝까지 칠하면 그림에 숨결이 깃들어 전시관에서 움직여요. 다 칠하면 사라져요. 색칠 범위 2~4',
+    description: '한 번 쓰는 신비로운 붓. 칠하기 시작한 그림에만 쓸 수 있고, 그 그림을 끝까지 칠하면 숨결이 깃들어 전시관에서 움직여요. 다 칠하면 사라져요. 색칠 범위 2~4',
     sizes: [2, 3, 4],
     consumable: true,
   },
@@ -47,7 +48,7 @@ export const SIZE_SCALE: Record<number, number> = { 1: 0.45, 2: 0.7, 3: 1, 4: 1.
 
 /**
  * 가진 붓: 기본 붓과, 포인트로 연 붓, 그리고 남아 있으면 숨결의 붓
- * @param breathHeld 가진 숨결의 붓 개수 (decor.ts 의 breathBrushesHeld)
+ * @param breathHeld 쓸 수 있는 숨결의 붓 개수 (decor.ts 의 breathBrushesHeld. 다른 그림에 쓰는 중이면 0 으로 준다)
  */
 export function ownedBrushes(unlocks: readonly string[] = [], breathHeld = 0): BrushId[] {
   return BRUSH_IDS.filter((id) => {

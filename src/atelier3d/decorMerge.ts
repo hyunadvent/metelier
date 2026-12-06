@@ -157,6 +157,8 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
   // 숨결의 붓: 산 개수와 쓴 개수 모두 줄지 않는 값이라 각각 큰 값
   const breathBought = Math.max(first.decor.breathBrushes?.bought ?? 0, second.decor.breathBrushes?.bought ?? 0);
   const breathUsed = Math.min(breathBought, Math.max(first.decor.breathBrushes?.used ?? 0, second.decor.breathBrushes?.used ?? 0));
+  // 숨결의 붓을 쓰기 시작한 그림: 아직 남은 붓이 있을 때만 (다 썼으면 풀린다)
+  const breathPainting = breathUsed < breathBought ? (first.decor.breathBrushes?.painting ?? second.decor.breathBrushes?.painting) : undefined;
   const exhibitSmall = pick('skin:exhibit-size', first.decor.exhibitSmall, second.decor.exhibitSmall);
   // 숨결: 그림마다 나중에 불어넣거나 거둔 쪽을 따른다
   const alive = aliveIdsOf(first.decor, second.decor)
@@ -189,7 +191,9 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
       ...(bonusPoints > 0 ? { bonusPoints } : {}),
       ...(Object.keys(earned).length ? { earned } : {}),
       ...(alive.length ? { alive } : {}),
-      ...(breathBought > 0 ? { breathBrushes: { bought: breathBought, used: breathUsed } } : {}),
+      ...(breathBought > 0
+        ? { breathBrushes: { bought: breathBought, used: breathUsed, ...(breathPainting ? { painting: breathPainting } : {}) } }
+        : {}),
     },
     stamps: { changed, removed },
   };

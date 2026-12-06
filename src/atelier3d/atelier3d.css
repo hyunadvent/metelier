@@ -852,21 +852,9 @@
   box-shadow: 0 0 14px rgb(185 162 255 / 40%);
 }
 
-.brush-shop__buttons {
-  display: grid;
-  gap: 6px;
-}
-
-.brush-shop__count {
-  margin-left: 6px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: #e7dcff;
+.brush-shop__note {
   color: #5a3fa8;
-  font-size: 12px;
-  font-style: normal;
   font-weight: 700;
-  vertical-align: 1px;
 }
 
 @media (max-width: 520px) {

@@ -5,8 +5,8 @@ import { Brush, BrushPreview, type BrushHandle } from './Brush';
 import { StardustOverlay } from './StardustOverlay';
 import { AliveReference } from './AliveReference';
 import { PaintingPicker } from '../photo/PaintingPicker';
-import { BUILTIN_PAINTINGS } from './builtinPaintings';
-import { addEarned, breathBrushesHeld, breatheIntoPainting, isPaintingAlive, loadDecor, saveDecor } from '../atelier3d/decor';
+import { BUILTIN_PAINTINGS, paintingTitle } from './builtinPaintings';
+import { addEarned, breathBrushesHeld, breathBrushPainting, breatheIntoPainting, canUseBreathBrushIn, isPaintingAlive, loadDecor, saveDecor, startBreathBrush } from '../atelier3d/decor';
 import { aliveRecipe } from '../atelier3d/alivePicture';
 import { listStoredPaintings, loadGalleryItem, type StoredPaintingSummary } from '../storage/db';
 import { pointsFor } from '../progress/points';
@@ -37,10 +37,19 @@ const SAVE_DELAY_MS = 1200;
 const breathFor = (id: string): Exclude<BreathOutcome, 'breathed'> =>
   !aliveRecipe(id) ? 'cannot' : isPaintingAlive(loadDecor(), id) ? 'already' : 'ready';
 
-/** 지금 가진 붓 (화실 꾸밈에서 읽는다: 산 붓, 남은 숨결의 붓) */
-const ownedNow = (): BrushId[] => {
+/**
+ * 이 그림에서 쓸 수 있는 붓 (화실 꾸밈에서 읽는다: 산 붓, 남은 숨결의 붓).
+ * 숨결의 붓은 다른 그림에 쓰기 시작했으면 이 그림에서는 쓸 수 없다
+ */
+const ownedIn = (paintingId: string): BrushId[] => {
   const decor = loadDecor();
-  return ownedBrushes(decor.unlocks, breathBrushesHeld(decor));
+  return ownedBrushes(decor.unlocks, canUseBreathBrushIn(decor, paintingId) ? 1 : 0);
+};
+
+/** 숨결의 붓을 가지고 있는데 다른 그림에 쓰는 중이면 그 그림 (붓 목록에 고를 수 없게 보인다) */
+const breathElsewhere = (paintingId: string): string | null => {
+  const painting = breathBrushPainting(loadDecor());
+  return painting && painting !== paintingId ? painting : null;
 };
 
 type DialogKind = 'complete' | 'painter' | 'gallery' | 'reset' | null;
@@ -106,10 +115,8 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   const [painting, setPainting] = useState<LoadedPainting | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   /** 쓰는 붓과 색칠 범위 (화실 메뉴의 '붓 교체' 에서 산 붓을 고른다). 범위는 붓마다 고를 수 있는 것이 다르다. */
-  const [brushChoice, setBrushChoice] = useState(() => {
-    const decor = loadDecor();
-    return loadBrushChoice(ownedBrushes(decor.unlocks, breathBrushesHeld(decor)));
-  });
+  // 숨결의 붓을 다른 그림에 쓰는 중이면 이 그림에서는 그 전에 쓰던 붓으로 칠한다 (저장해 둔 선택은 그대로 두어, 그 그림에 가면 다시 숨결의 붓)
+  const [brushChoice, setBrushChoice] = useState(() => loadBrushChoice(ownedIn(paintingId)));
   const brushInfo = BRUSHES[brushChoice.brush];
   const brushChoiceRef = useRef(brushChoice);
   brushChoiceRef.current = brushChoice;
@@ -134,14 +141,16 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   const customRef = useRef<HTMLDivElement>(null);
   useOutsideClose(brushPickerOpen, () => setBrushPickerOpen(false), brushPillRef, brushPickerRef);
   /** 붓 바꾸기 목록에 보일 가진 붓 (열 때마다 다시 읽는다) */
-  const [owned, setOwned] = useState(ownedNow);
+  const [owned, setOwned] = useState(() => ownedIn(paintingId));
+  /** 숨결의 붓을 쓰는 다른 그림 (목록에 고를 수 없는 숨결의 붓으로 보인다. 열 때마다 다시 읽는다) */
+  const [breathLockedTo, setBreathLockedTo] = useState(() => breathElsewhere(paintingId));
   /**
    * 가진 붓 가운데 다른 붓으로 바꾼다. 숨결의 붓으로 바꾸면 쓰던 붓을 기억해 두고,
-   * 숨결의 붓에서 다른 붓으로 바꾸면 아무 일도 없다 (숨결의 붓은 쓰지 않고 그대로 남는다)
+   * 숨결의 붓에서 다른 붓으로 바꿔도 붓은 그대로 이 그림에 남는다 (이 그림을 완성하면 숨결이 깃든다)
    */
   const pickBrush = (id: BrushId) => {
     setBrushPickerOpen(false);
-    if (id === brushChoice.brush || !ownedNow().includes(id)) return;
+    if (id === brushChoice.brush || !ownedIn(paintingId).includes(id)) return;
     const next = chooseBrush(brushChoice, id);
     setBrushChoice(next);
     saveBrushChoice(next);
@@ -397,21 +406,24 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
       if (points > 0) saveDecor(addEarned(loadDecor(), id, hadGalleryRef.current ? 1 : 0));
       hadGalleryRef.current = true;
       setEarned(points);
-      // 숨결의 붓으로 끝까지 칠했다: 붓 하나를 쓰고 이 그림에 숨결을 불어넣은 뒤, 그 전에 쓰던 붓으로 돌아간다.
-      // 숨결을 받을 수 없거나 이미 깃든 그림이면 붓을 쓰지 않는다 (그대로 숨결의 붓을 쥐고 있다)
+      // 숨결의 붓을 쓴 그림을 끝까지 칠했다 (마지막을 다른 붓으로 칠했어도): 붓 하나를 쓰고 이 그림에 숨결을 불어넣는다.
+      // 숨결의 붓을 쥐고 있었으면 그 전에 쓰던 붓으로 돌아간다.
+      // 숨결을 받을 수 없거나 이미 깃든 그림이면 붓을 쓰지 않는다 (숨결의 붓은 그대로 남는다)
       const choice = brushChoiceRef.current;
+      const before = loadDecor();
       let outcome: BreathOutcome | null = null;
-      if (choice.brush === 'breath') {
+      if (choice.brush === 'breath' || breathBrushPainting(before) === id) {
         outcome = breathFor(id);
+        const after = breatheIntoPainting(before, id);
+        if (after !== before) saveDecor(after);
         if (outcome === 'ready') {
-          const before = loadDecor();
-          const after = breatheIntoPainting(before, id);
-          if (after !== before) {
-            saveDecor(after);
+          if (breathBrushesHeld(after) < breathBrushesHeld(before)) {
             outcome = 'breathed';
-            const back = previousBrush(choice, ownedBrushes(after.unlocks, breathBrushesHeld(after)));
-            setBrushChoice(back);
-            saveBrushChoice(back);
+            if (choice.brush === 'breath') {
+              const back = previousBrush(choice, ownedBrushes(after.unlocks, 0));
+              setBrushChoice(back);
+              saveBrushChoice(back);
+            }
           } else {
             outcome = null;
           }
@@ -497,9 +509,19 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
     },
     [markHint],
   );
+  /** 이 화면에서 숨결의 붓을 이 그림에 묶었다 (칠할 때마다 꾸밈을 읽지 않게) */
+  const breathStartedRef = useRef(false);
   const onPaint = useCallback(() => {
     if (tool !== 'eraser') markHint('paint');
-  }, [tool, markHint]);
+    // 숨결의 붓으로 칠하기 시작한 순간 이 그림에 묶는다: 이제 이 그림에만 쓸 수 있다.
+    // 숨결을 받을 수 없거나 이미 깃든 그림, 다 칠한 그림에서는 묶지 않는다 (붓을 헛되이 묶어 두지 않게)
+    if (tool === 'eraser' || breathStartedRef.current || completedRef.current || brushChoiceRef.current.brush !== 'breath') return;
+    breathStartedRef.current = true;
+    if (breathFor(paintingId) !== 'ready') return;
+    const before = loadDecor();
+    const after = startBreathBrush(before, paintingId);
+    if (after !== before) saveDecor(after);
+  }, [tool, markHint, paintingId]);
 
   /** 붓 안내: 먼저 손잡이를 잡아 물감에 담그고, 그다음 붓 끝으로 칠한다 */
   const brushCue: 'handle' | 'tip' | null =
@@ -602,7 +624,8 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
               aria-label={`${brushInfo.label} · 붓 바꾸기`}
               title={brushChoice.brush === 'breath' ? BREATH_NOTE[breathState] : '눌러서 가진 붓 가운데 다른 붓으로 바꿔요'}
               onClick={() => {
-                setOwned(ownedNow());
+                setOwned(ownedIn(paintingId));
+                setBreathLockedTo(breathElsewhere(paintingId));
                 setSettingsOpen(false);
                 setBrushPickerOpen((v) => !v);
               }}
@@ -725,7 +748,6 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
                     <span className="brush-picker__text">
                       <strong>
                         {info.label}
-                        {info.consumable && <em className="brush-picker__count">{breathBrushesHeld(loadDecor())}개</em>}
                         {brushChoice.brush === id && <em className="brush-picker__using">쓰는 중</em>}
                       </strong>
                       <span>{info.consumable ? `${BREATH_NOTE[breathState]} · ${range}` : range}</span>
@@ -733,6 +755,16 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
                   </button>
                 );
               })}
+              {breathLockedTo && (
+                // 다른 그림에 쓰기 시작한 숨결의 붓: 보이기만 하고 고를 수 없다
+                <button type="button" role="menuitemradio" aria-checked={false} aria-disabled="true" disabled className="brush-picker__item" data-brush="breath" data-testid="breath-locked">
+                  <BrushPreview kind="breath" />
+                  <span className="brush-picker__text">
+                    <strong>{BRUSHES.breath.label}</strong>
+                    <span>'{paintingTitle(breathLockedTo) ?? '다른 그림'}' 그림에 쓰는 중이라 그 그림에서만 쓸 수 있어요</span>
+                  </span>
+                </button>
+              )}
               <p className="brush-picker__more">새 붓은 화실 메뉴의 '붓 교체'에서 색칠 포인트로 사요</p>
             </div>
           )}
@@ -925,7 +957,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
 
 /** 숨결의 붓으로 이 그림을 다 칠하면 어떻게 되는지 */
 const BREATH_NOTE: Record<Exclude<BreathOutcome, 'breathed'>, string> = {
-  ready: '끝까지 칠하면 이 그림에 숨결이 깃들어 전시관에서 움직여요. 다 칠하면 숨결의 붓은 사라져요',
+  ready: '칠하기 시작하면 이 그림에만 쓸 수 있어요. 끝까지 칠하면 (다른 붓으로 마무리해도) 숨결이 깃들어 전시관에서 움직이고, 숨결의 붓은 사라져요',
   already: '이미 숨결이 깃든 그림이라, 다 칠해도 숨결의 붓은 그대로 남아요',
   cannot: '이 그림은 아직 숨결을 받을 수 없어요. 다 칠해도 숨결의 붓은 그대로 남아요',
 };

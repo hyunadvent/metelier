@@ -1331,7 +1331,11 @@ button.pill {
   word-break: keep-all;
 }
 
-.brush-picker__count,
+.brush-picker__item:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .brush-picker__using {
   margin-left: 6px;
   padding: 1px 7px;
@@ -1340,14 +1344,6 @@ button.pill {
   font-style: normal;
   font-weight: 700;
   vertical-align: 1px;
-}
-
-.brush-picker__count {
-  background: #e7dcff;
-  color: #5a3fa8;
-}
-
-.brush-picker__using {
   background: #fbe3c0;
   color: #8a4f12;
 }

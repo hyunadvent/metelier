@@ -78,7 +78,7 @@ export function CompleteDialog(props: {
       )}
       {props.breath === 'breathed' && (
         <p className="dialog__breath" data-testid="breath-result">
-          ✨ 그림에 숨결이 깃들었어요! 전시관에 걸면 그림이 움직여요. 숨결의 붓은 사라지고 쓰던 붓으로 돌아왔어요.
+          ✨ 그림에 숨결이 깃들었어요! 전시관에 걸면 그림이 움직여요. 숨결의 붓은 다 써서 사라졌어요.
         </p>
       )}
       {(props.breath === 'already' || props.breath === 'cannot') && (
