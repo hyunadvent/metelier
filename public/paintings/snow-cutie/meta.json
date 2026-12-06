@@ -39,15 +39,11 @@
     },
     {
       "number": 8,
-      "color": "#FFABA7"
+      "color": "#FBAAA7"
     },
     {
       "number": 9,
       "color": "#A9783F"
-    },
-    {
-      "number": 10,
-      "color": "#E8A8A6"
     }
   ],
   "regions": [
@@ -498,13 +494,13 @@
     {
       "id": 38,
       "name": "칸 38",
-      "number": 10,
+      "number": 8,
       "pixels": 2824,
       "label": {
         "x": 766,
         "y": 1096,
         "size": 18,
-        "fit": 27
+        "fit": 40
       }
     },
     {

@@ -36,12 +36,12 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('sunny-kitten', '햇살 아래 아기 고양이', 46),
   painting('garden-kitten', '꽃밭의 리본 고양이', 123),
   painting('snow-cutie', '눈밭의 귀염둥이', 81),
-  painting('cloud-mountain', '구름 위의 산', 50),
-  painting('goldfish-bowl', '뛰어오르는 금붕어', 94),
-  painting('ocean-ichthyosaur', '바닷속 어룡', 150),
-  painting('winter-cabin', '눈 내리는 산장', 355),
-  painting('rose-peony', '장미모란', 806),
-  painting('cypress-wheat', '사이프러스가 있는 밀밭', 609),
+  painting('cloud-mountain', '구름 위의 산', 52),
+  painting('goldfish-bowl', '뛰어오르는 금붕어', 98),
+  painting('ocean-ichthyosaur', '바닷속 어룡', 149),
+  painting('winter-cabin', '눈 내리는 산장', 362),
+  painting('rose-peony', '장미모란', 809),
+  painting('cypress-wheat', '사이프러스가 있는 밀밭', 610),
   painting('flower-teapot', '꽃밭의 찻주전자', 155),
 ];
 

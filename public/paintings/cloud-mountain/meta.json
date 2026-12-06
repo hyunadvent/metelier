@@ -15,55 +15,51 @@
     },
     {
       "number": 2,
-      "color": "#C2C8C9"
+      "color": "#E6DFC9"
     },
     {
       "number": 3,
-      "color": "#F7F3DF"
+      "color": "#C2C8C9"
     },
     {
       "number": 4,
-      "color": "#EEE5CB"
+      "color": "#F7F3DF"
     },
     {
       "number": 5,
-      "color": "#DCD8C7"
-    },
-    {
-      "number": 6,
       "color": "#5F7581"
     },
     {
-      "number": 7,
-      "color": "#C7A06C"
+      "number": 6,
+      "color": "#C7A06D"
     },
     {
-      "number": 8,
+      "number": 7,
       "color": "#37515D"
     },
     {
+      "number": 8,
+      "color": "#F4C195"
+    },
+    {
       "number": 9,
-      "color": "#F5C495"
+      "color": "#F6CF97"
     },
     {
       "number": 10,
-      "color": "#F1CE9D"
+      "color": "#F2D5B2"
     },
     {
       "number": 11,
-      "color": "#F4D7B4"
-    },
-    {
-      "number": 12,
       "color": "#F4F3EE"
     },
     {
-      "number": 13,
-      "color": "#C2A784"
+      "number": 12,
+      "color": "#486163"
     },
     {
-      "number": 14,
-      "color": "#486163"
+      "number": 13,
+      "color": "#C1A890"
     }
   ],
   "regions": [
@@ -82,7 +78,7 @@
     {
       "id": 2,
       "name": "칸 2",
-      "number": 9,
+      "number": 8,
       "pixels": 29623,
       "label": {
         "x": 944,
@@ -94,7 +90,7 @@
     {
       "id": 3,
       "name": "칸 3",
-      "number": 14,
+      "number": 12,
       "pixels": 657,
       "label": {
         "x": 1032,
@@ -106,7 +102,7 @@
     {
       "id": 4,
       "name": "칸 4",
-      "number": 6,
+      "number": 5,
       "pixels": 12931,
       "label": {
         "x": 1199,
@@ -118,7 +114,7 @@
     {
       "id": 5,
       "name": "칸 5",
-      "number": 6,
+      "number": 5,
       "pixels": 6619,
       "label": {
         "x": 1052,
@@ -130,7 +126,7 @@
     {
       "id": 6,
       "name": "칸 6",
-      "number": 7,
+      "number": 6,
       "pixels": 7344,
       "label": {
         "x": 884,
@@ -142,19 +138,19 @@
     {
       "id": 7,
       "name": "칸 7",
-      "number": 10,
+      "number": 9,
       "pixels": 5897,
       "label": {
         "x": 804,
         "y": 965,
         "size": 19,
-        "fit": 32
+        "fit": 47
       }
     },
     {
       "id": 8,
       "name": "칸 8",
-      "number": 8,
+      "number": 7,
       "pixels": 2141,
       "label": {
         "x": 1192,
@@ -166,7 +162,7 @@
     {
       "id": 9,
       "name": "칸 9",
-      "number": 8,
+      "number": 7,
       "pixels": 11282,
       "label": {
         "x": 1083,
@@ -190,7 +186,7 @@
     {
       "id": 11,
       "name": "칸 11",
-      "number": 8,
+      "number": 7,
       "pixels": 30094,
       "label": {
         "x": 1441,
@@ -202,7 +198,7 @@
     {
       "id": 12,
       "name": "칸 12",
-      "number": 3,
+      "number": 4,
       "pixels": 46493,
       "label": {
         "x": 647,
@@ -214,7 +210,7 @@
     {
       "id": 13,
       "name": "칸 13",
-      "number": 6,
+      "number": 5,
       "pixels": 19239,
       "label": {
         "x": 1307,
@@ -226,7 +222,7 @@
     {
       "id": 14,
       "name": "칸 14",
-      "number": 12,
+      "number": 11,
       "pixels": 1666,
       "label": {
         "x": 1336,
@@ -238,7 +234,7 @@
     {
       "id": 15,
       "name": "칸 15",
-      "number": 11,
+      "number": 10,
       "pixels": 13946,
       "label": {
         "x": 770,
@@ -250,7 +246,7 @@
     {
       "id": 16,
       "name": "칸 16",
-      "number": 8,
+      "number": 7,
       "pixels": 11256,
       "label": {
         "x": 1280,
@@ -262,7 +258,7 @@
     {
       "id": 17,
       "name": "칸 17",
-      "number": 8,
+      "number": 7,
       "pixels": 11665,
       "label": {
         "x": 1153,
@@ -274,8 +270,8 @@
     {
       "id": 18,
       "name": "칸 18",
-      "number": 7,
-      "pixels": 20981,
+      "number": 6,
+      "pixels": 20013,
       "label": {
         "x": 865,
         "y": 1160,
@@ -286,7 +282,7 @@
     {
       "id": 19,
       "name": "칸 19",
-      "number": 6,
+      "number": 5,
       "pixels": 13975,
       "label": {
         "x": 1182,
@@ -298,7 +294,7 @@
     {
       "id": 20,
       "name": "칸 20",
-      "number": 8,
+      "number": 7,
       "pixels": 11462,
       "label": {
         "x": 1519,
@@ -310,7 +306,7 @@
     {
       "id": 21,
       "name": "칸 21",
-      "number": 6,
+      "number": 5,
       "pixels": 34886,
       "label": {
         "x": 1047,
@@ -322,25 +318,25 @@
     {
       "id": 22,
       "name": "칸 22",
-      "number": 10,
+      "number": 9,
       "pixels": 5683,
       "label": {
         "x": 775,
         "y": 1185,
         "size": 18,
-        "fit": 28
+        "fit": 41
       }
     },
     {
       "id": 23,
       "name": "칸 23",
-      "number": 10,
+      "number": 9,
       "pixels": 3387,
       "label": {
         "x": 833,
         "y": 1114,
         "size": 18,
-        "fit": 22
+        "fit": 32
       }
     },
     {
@@ -358,7 +354,7 @@
     {
       "id": 25,
       "name": "칸 25",
-      "number": 7,
+      "number": 6,
       "pixels": 6076,
       "label": {
         "x": 709,
@@ -370,8 +366,20 @@
     {
       "id": 26,
       "name": "칸 26",
-      "number": 9,
-      "pixels": 7905,
+      "number": 6,
+      "pixels": 968,
+      "label": {
+        "x": 907,
+        "y": 1174,
+        "size": 18,
+        "fit": 15
+      }
+    },
+    {
+      "id": 27,
+      "name": "칸 27",
+      "number": 8,
+      "pixels": 5711,
       "label": {
         "x": 939,
         "y": 1199,
@@ -380,9 +388,9 @@
       }
     },
     {
-      "id": 27,
-      "name": "칸 27",
-      "number": 9,
+      "id": 28,
+      "name": "칸 28",
+      "number": 8,
       "pixels": 19310,
       "label": {
         "x": 302,
@@ -392,9 +400,9 @@
       }
     },
     {
-      "id": 28,
-      "name": "칸 28",
-      "number": 7,
+      "id": 29,
+      "name": "칸 29",
+      "number": 6,
       "pixels": 42057,
       "label": {
         "x": 684,
@@ -404,9 +412,9 @@
       }
     },
     {
-      "id": 29,
-      "name": "칸 29",
-      "number": 6,
+      "id": 30,
+      "name": "칸 30",
+      "number": 5,
       "pixels": 32864,
       "label": {
         "x": 1755,
@@ -416,9 +424,9 @@
       }
     },
     {
-      "id": 30,
-      "name": "칸 30",
-      "number": 2,
+      "id": 31,
+      "name": "칸 31",
+      "number": 3,
       "pixels": 24093,
       "label": {
         "x": 1874,
@@ -428,9 +436,9 @@
       }
     },
     {
-      "id": 31,
-      "name": "칸 31",
-      "number": 3,
+      "id": 32,
+      "name": "칸 32",
+      "number": 4,
       "pixels": 31277,
       "label": {
         "x": 212,
@@ -440,9 +448,21 @@
       }
     },
     {
-      "id": 32,
-      "name": "칸 32",
-      "number": 7,
+      "id": 33,
+      "name": "칸 33",
+      "number": 10,
+      "pixels": 2194,
+      "label": {
+        "x": 860,
+        "y": 1250,
+        "size": 18,
+        "fit": 14
+      }
+    },
+    {
+      "id": 34,
+      "name": "칸 34",
+      "number": 6,
       "pixels": 6416,
       "label": {
         "x": 814,
@@ -452,9 +472,9 @@
       }
     },
     {
-      "id": 33,
-      "name": "칸 33",
-      "number": 2,
+      "id": 35,
+      "name": "칸 35",
+      "number": 3,
       "pixels": 30314,
       "label": {
         "x": 877,
@@ -464,9 +484,9 @@
       }
     },
     {
-      "id": 34,
-      "name": "칸 34",
-      "number": 4,
+      "id": 36,
+      "name": "칸 36",
+      "number": 2,
       "pixels": 66653,
       "label": {
         "x": 1225,
@@ -476,9 +496,9 @@
       }
     },
     {
-      "id": 35,
-      "name": "칸 35",
-      "number": 8,
+      "id": 37,
+      "name": "칸 37",
+      "number": 7,
       "pixels": 843,
       "label": {
         "x": 1715,
@@ -488,9 +508,9 @@
       }
     },
     {
-      "id": 36,
-      "name": "칸 36",
-      "number": 6,
+      "id": 38,
+      "name": "칸 38",
+      "number": 5,
       "pixels": 4997,
       "label": {
         "x": 1137,
@@ -500,9 +520,9 @@
       }
     },
     {
-      "id": 37,
-      "name": "칸 37",
-      "number": 3,
+      "id": 39,
+      "name": "칸 39",
+      "number": 4,
       "pixels": 59435,
       "label": {
         "x": 750,
@@ -512,9 +532,9 @@
       }
     },
     {
-      "id": 38,
-      "name": "칸 38",
-      "number": 3,
+      "id": 40,
+      "name": "칸 40",
+      "number": 4,
       "pixels": 104375,
       "label": {
         "x": 1694,
@@ -524,9 +544,9 @@
       }
     },
     {
-      "id": 39,
-      "name": "칸 39",
-      "number": 3,
+      "id": 41,
+      "name": "칸 41",
+      "number": 4,
       "pixels": 108942,
       "label": {
         "x": 133,
@@ -536,9 +556,9 @@
       }
     },
     {
-      "id": 40,
-      "name": "칸 40",
-      "number": 2,
+      "id": 42,
+      "name": "칸 42",
+      "number": 3,
       "pixels": 37921,
       "label": {
         "x": 1490,
@@ -548,9 +568,9 @@
       }
     },
     {
-      "id": 41,
-      "name": "칸 41",
-      "number": 4,
+      "id": 43,
+      "name": "칸 43",
+      "number": 2,
       "pixels": 151873,
       "label": {
         "x": 1154,
@@ -560,9 +580,9 @@
       }
     },
     {
-      "id": 42,
-      "name": "칸 42",
-      "number": 4,
+      "id": 44,
+      "name": "칸 44",
+      "number": 2,
       "pixels": 46580,
       "label": {
         "x": 1375,
@@ -572,9 +592,9 @@
       }
     },
     {
-      "id": 43,
-      "name": "칸 43",
-      "number": 5,
+      "id": 45,
+      "name": "칸 45",
+      "number": 2,
       "pixels": 58985,
       "label": {
         "x": 1945,
@@ -584,9 +604,9 @@
       }
     },
     {
-      "id": 44,
-      "name": "칸 44",
-      "number": 5,
+      "id": 46,
+      "name": "칸 46",
+      "number": 2,
       "pixels": 179529,
       "label": {
         "x": 150,
@@ -596,9 +616,9 @@
       }
     },
     {
-      "id": 45,
-      "name": "칸 45",
-      "number": 2,
+      "id": 47,
+      "name": "칸 47",
+      "number": 3,
       "pixels": 79992,
       "label": {
         "x": 833,
@@ -608,9 +628,9 @@
       }
     },
     {
-      "id": 46,
-      "name": "칸 46",
-      "number": 3,
+      "id": 48,
+      "name": "칸 48",
+      "number": 4,
       "pixels": 50910,
       "label": {
         "x": 1319,
@@ -620,9 +640,9 @@
       }
     },
     {
-      "id": 47,
-      "name": "칸 47",
-      "number": 2,
+      "id": 49,
+      "name": "칸 49",
+      "number": 3,
       "pixels": 262704,
       "label": {
         "x": 1779,
@@ -632,9 +652,9 @@
       }
     },
     {
-      "id": 48,
-      "name": "칸 48",
-      "number": 4,
+      "id": 50,
+      "name": "칸 50",
+      "number": 2,
       "pixels": 116718,
       "label": {
         "x": 986,
@@ -644,9 +664,9 @@
       }
     },
     {
-      "id": 49,
-      "name": "칸 49",
-      "number": 5,
+      "id": 51,
+      "name": "칸 51",
+      "number": 2,
       "pixels": 80727,
       "label": {
         "x": 547,
@@ -656,9 +676,9 @@
       }
     },
     {
-      "id": 50,
-      "name": "칸 50",
-      "number": 2,
+      "id": 52,
+      "name": "칸 52",
+      "number": 3,
       "pixels": 4904,
       "label": {
         "x": 1361,

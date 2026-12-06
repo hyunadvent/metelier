@@ -210,8 +210,20 @@ describe('번호가 들어가는 칸', () => {
 
 describe('물감 묶기', () => {
   it('비슷한 색은 묶고, 넓게 쓰인 색이 앞 번호가 된다', () => {
-    const { palette, groupOf } = groupPaints([[250, 250, 250], [255, 255, 255], [90, 110, 180]], [10, 500, 900], 20);
+    const { palette, groupOf } = groupPaints([[250, 250, 250], [255, 255, 255], [90, 110, 180]], [10, 500, 900], 5);
     expect(palette).toEqual([[90, 110, 180], [255, 255, 255]]);
     expect(groupOf).toEqual([1, 1, 0]);
+  });
+
+  it('눈으로 보는 색 차이가 5 안이면 한 물감이고, 넘으면 다른 물감이다', () => {
+    const base = [200, 200, 200];
+    const close = [208, 208, 208];
+    const apart = [228, 228, 228];
+    expect(deltaE(toLab(base), toLab(close))).toBeLessThan(5);
+    expect(deltaE(toLab(base), toLab(apart))).toBeGreaterThan(5);
+    const { palette, groupOf } = groupPaints([base, close, apart], [900, 100, 500], 5);
+    expect(palette.length).toBe(2);
+    expect(groupOf[0]).toBe(groupOf[1]);
+    expect(groupOf[2]).not.toBe(groupOf[0]);
   });
 });

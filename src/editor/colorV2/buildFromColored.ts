@@ -54,8 +54,11 @@ export interface ColorBuildSettings {
   sameDeltaE: number;
   /** 테두리 색의 좁은 덩어리가 이웃 덩어리의 가장자리인지 볼 때 쓰는 색 거리(RGB)의 아래쪽 값 (위쪽은 smallDistance) */
   joinDistance: number;
-  /** 이 거리(RGB) 안의 색은 한 물감(같은 번호)으로 묶는다 */
-  paintDistance: number;
+  /**
+   * 눈으로 보는 색 차이(CIEDE2000)가 이 값 안인 색은 한 물감(같은 번호)으로 묶는다.
+   * 5 는 나란히 붙여 놓으면 조금 다르지만 그림 안에서는 같은 색으로 보이는 정도다
+   */
+  paintDeltaE: number;
   /** 번호가 들어가지 않는 작은 칸은 물감 색이 이 거리(RGB) 안인 이웃도 같은 색으로 보고 합친다 */
   smallDistance: number;
   /** 번호가 들어가지 않는 칸이 테두리를 따라 붙은 띠(테두리에서 fringeWidth 의 두 배 안)이면 이 거리(RGB) 안의 이웃까지 같은 색으로 본다 */
@@ -89,7 +92,7 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   minHalfWidth: 1.5,
   sameDeltaE: 10,
   joinDistance: 16,
-  paintDistance: 16,
+  paintDeltaE: 5,
   smallDistance: 32,
   rimDistance: 48,
   lineWidth: 2,
@@ -739,7 +742,7 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     return { colors: Array.from({ length: cells }, (_, c) => median(hist, (c + 1) * 768, total[c + 1])), total: area };
   };
   const firstColors = colorsOf(own, count);
-  const paints = groupPaints(firstColors.colors, Array.from(firstColors.total.subarray(1)), s.paintDistance);
+  const paints = groupPaints(firstColors.colors, Array.from(firstColors.total.subarray(1)), s.paintDeltaE);
   let numberOf = new Int32Array(count + 1);
   for (let c = 1; c <= count; c++) numberOf[c] = paints.groupOf[c - 1] + 1;
 
@@ -992,12 +995,13 @@ export function groupPaints(colors: number[][], areas: number[], distance: numbe
   const palette: number[][] = [];
   const area: number[] = [];
   const groupOf = new Array<number>(colors.length).fill(-1);
+  const labs = colors.map((c) => toLab(c));
   for (const i of order) {
     const c = colors[i];
     let best = -1;
     let bestDistance = distance;
     palette.forEach((p, g) => {
-      const d = Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+      const d = deltaE(toLab(p), labs[i]);
       if (d <= bestDistance) {
         best = g;
         bestDistance = d;
@@ -1027,11 +1031,12 @@ export function groupPaints(colors: number[][], areas: number[], distance: numbe
       if (t[3] > 0) palette[g] = [Math.round(t[0] / t[3]), Math.round(t[1] / t[3]), Math.round(t[2] / t[3])];
     });
     let moved = false;
-    colors.forEach((c, i) => {
+    const paletteLab = palette.map((q) => toLab(q));
+    colors.forEach((_, i) => {
       let best = groupOf[i];
       let bestD = Infinity;
-      palette.forEach((q, g) => {
-        const d = (q[0] - c[0]) ** 2 + (q[1] - c[1]) ** 2 + (q[2] - c[2]) ** 2;
+      paletteLab.forEach((q, g) => {
+        const d = deltaE(q, labs[i]);
         if (d < bestD) {
           bestD = d;
           best = g;
