@@ -8,11 +8,15 @@ import { OUTFIT_COST, OUTFIT_UNLOCK_IDS } from '../atelier3d/outfits';
  * 포인트는 따로 저장하지 않고, 그림을 완성해 포인트를 받은 횟수(화실 꾸밈의 earned)와
  * 포인트로 연 것(화실 꾸밈의 unlocks)에서 그때그때 셈한다.
  * 둘 다 이미 계정에 저장·동기화되므로 기기를 바꿔도 같다.
- * - 얻은 포인트: 완성할 때마다 난이도의 포인트 (초급 10, 중급 20, 고급 40). 사진으로 만든 그림은 0.
+ * - 얻은 포인트: 완성할 때마다 그림의 칸 10개에 1점 (46칸이면 4점, 나머지 칸은 버린다). 사진으로 만든 그림은 0.
  *   같은 그림을 처음부터 다시 칠해 완성해도 또 받는다.
  * - 쓴 포인트: 연 것마다의 값 (전시관 80, 고급 붓 50, 고흐의 붓 200), 그리고 산 숨결의 붓 하나에 50.
  */
-export const LEVEL_POINTS: Record<PaintingLevel, number> = { easy: 10, normal: 20, hard: 40 };
+/** 칸 몇 개에 1점을 주는지 */
+export const CELLS_PER_POINT = 10;
+
+/** 고르는 창에서 뺀 예전 그림 (칸 수를 모른다): 모두 초급이었고 그때 받던 포인트를 그대로 준다 */
+const RETIRED_POINTS = 10;
 
 const BASE_COST: Record<BaseUnlockId, number> = {
   exhibition: 80,
@@ -60,16 +64,23 @@ export function unlockCountFor(level: PaintingLevel): number {
 }
 
 const LEVEL_OF = new Map<string, PaintingLevel>(BUILTIN_PAINTINGS.map((p) => [p.id, p.level]));
+const CELLS_OF = new Map<string, number>(BUILTIN_PAINTINGS.map((p) => [p.id, p.cells]));
+
+/** 칸 수로 셈한 포인트: 칸 10개에 1점 (적어도 1점) */
+export function pointsForCells(cells: number): number {
+  return Math.max(1, Math.floor(cells / CELLS_PER_POINT));
+}
 
 /** 그림의 난이도. 고르는 창에서 뺀 예전 그림은 모두 초급이었다. 사진 그림이나 모르는 그림은 null */
 export function levelOf(paintingId: string): PaintingLevel | null {
   return LEVEL_OF.get(paintingId) ?? (RETIRED_PAINTINGS.has(paintingId) ? 'easy' : null);
 }
 
-/** 이 그림을 완성하면 얻는 포인트 */
+/** 이 그림을 완성하면 얻는 포인트 (사진 그림이나 모르는 그림은 0) */
 export function pointsFor(paintingId: string): number {
-  const level = levelOf(paintingId);
-  return level ? LEVEL_POINTS[level] : 0;
+  const cells = CELLS_OF.get(paintingId);
+  if (cells !== undefined) return pointsForCells(cells);
+  return RETIRED_PAINTINGS.has(paintingId) ? RETIRED_POINTS : 0;
 }
 
 export interface PointsSummary {

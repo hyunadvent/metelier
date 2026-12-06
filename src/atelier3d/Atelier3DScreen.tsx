@@ -29,7 +29,7 @@ import { FLOORS, WALLPAPERS, type FloorId, type WallpaperId } from './skins';
 import { breathBrushesHeld, breathBrushPainting, buyBreathBrush, canBuyBreathBrush, exhibitExpandedOf, type UnlockId } from './decor';
 import { BRUSHES, type BrushId } from '../coloring/brushes';
 import { useCompleted } from '../progress/useCompleted';
-import { BREATH_BRUSH_COST, earnedTimes, summarizePoints, UNLOCK_COST } from '../progress/points';
+import { BREATH_BRUSH_COST, CELLS_PER_POINT, earnedTimes, summarizePoints, UNLOCK_COST } from '../progress/points';
 import { FURNITURE_IDS, FurnitureDialog } from './FurnitureDialog';
 import type { PropKind } from './decor';
 import '../atelier/atelier.css';
@@ -615,7 +615,7 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
       <div className="atelier3d__account">
         {/* 로그인하면 색칠 포인트가 보인다 */}
         {auth.user && (
-          <span className="atelier3d__points" data-testid="coloring-points" title="색칠 포인트: 그림을 완성하면 쌓여요 (초급 10 · 중급 20 · 고급 40)">
+          <span className="atelier3d__points" data-testid="coloring-points" title={`색칠 포인트: 그림을 완성하면 칸 ${CELLS_PER_POINT}개마다 1점씩 쌓여요`}>
             <span aria-hidden="true">🎨</span> {points}
             <span className="atelier3d__points-unit">포인트</span>
           </span>

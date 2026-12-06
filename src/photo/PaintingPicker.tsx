@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { usePopupClose } from '../app/popups';
 import { builtinThumbnail, PAINTING_LEVELS, type BuiltinPainting, type PaintingLevel } from '../coloring/builtinPaintings';
-import { levelLocks, LEVEL_POINTS, LEVELS_OPEN_FOR_TESTING } from '../progress/points';
+import { CELLS_PER_POINT, levelLocks, LEVELS_OPEN_FOR_TESTING } from '../progress/points';
 import { useCompleted } from '../progress/useCompleted';
 import { deleteStoredPainting, type StoredPaintingSummary } from '../storage/db';
 import './photoDialog.css';
@@ -102,7 +102,7 @@ export function PaintingPicker({ builtins, photos: allPhotos, hung, onPick, onCl
                 {list.length === 0
                   ? '이 난이도의 그림은 곧 넣을게요'
                   : lock.unlocked
-                    ? `완성하면 색칠 포인트 ${LEVEL_POINTS[level.id]}점`
+                    ? `완성하면 칸 ${CELLS_PER_POINT}개마다 색칠 포인트 1점`
                     : `🔒 ${lock.previousLabel} 그림을 ${lock.remaining}개 더 완성하면 열려요`}
               </p>
               <ul className="painting-picker__list">

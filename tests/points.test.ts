@@ -1,23 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { addEarned, normalizeDecor, MAX_EARNED_IDS, MAX_EARNED_TIMES } from '../src/atelier3d/decor';
 import { BUILTIN_PAINTINGS } from '../src/coloring/builtinPaintings';
-import { earnedTimes, LEVEL_POINTS, LEVEL_UNLOCK_COUNT, levelLocks, pointsFor, summarizePoints, unlockCountFor } from '../src/progress/points';
+import { earnedTimes, LEVEL_UNLOCK_COUNT, levelLocks, pointsFor, pointsForCells, summarizePoints, unlockCountFor } from '../src/progress/points';
 
 describe('색칠 포인트', () => {
-  it('초급 10, 중급 20, 고급 40. 사진 그림은 0', () => {
-    expect(LEVEL_POINTS).toEqual({ easy: 10, normal: 20, hard: 40 });
-    expect(pointsFor('sunny-kitten')).toBe(10);
-    expect(pointsFor('flower-birdhouse')).toBe(20);
-    expect(pointsFor('cypress-wheat')).toBe(40);
+  it('그림마다 칸 10개에 1점 (나머지 칸은 버리고, 적어도 1점). 사진 그림은 0', () => {
+    expect(pointsForCells(46)).toBe(4);
+    expect(pointsForCells(299)).toBe(29);
+    expect(pointsForCells(300)).toBe(30);
+    expect(pointsForCells(7)).toBe(1);
+    for (const p of BUILTIN_PAINTINGS) expect(pointsFor(p.id)).toBe(pointsForCells(p.cells));
+    // 햇살 아래 아기 고양이 46칸, 사이프러스가 있는 밀밭 620칸
+    expect(pointsFor('sunny-kitten')).toBe(4);
+    expect(pointsFor('cypress-wheat')).toBe(62);
     expect(pointsFor('photo-abc')).toBe(0);
     // 파일까지 지운 그림은 포인트도 없다 (그 기록은 들어올 때 치워진다)
     expect(pointsFor('duck-pond')).toBe(0);
   });
 
   it('완성할 때마다 쌓인다 (같은 그림을 다시 칠해도)', () => {
-    expect(summarizePoints({ 'sunny-kitten': 1 }).earned).toBe(10);
-    expect(summarizePoints({ 'sunny-kitten': 3 }).earned).toBe(30);
-    expect(summarizePoints({ 'sunny-kitten': 2, 'cypress-wheat': 1, 'photo-abc': 5 }).earned).toBe(60);
+    expect(summarizePoints({ 'sunny-kitten': 1 }).earned).toBe(4);
+    expect(summarizePoints({ 'sunny-kitten': 3 }).earned).toBe(12);
+    expect(summarizePoints({ 'sunny-kitten': 2, 'cypress-wheat': 1, 'photo-abc': 5 }).earned).toBe(70);
   });
 
   it('전시관을 열면 80 포인트를 쓴다', () => {
@@ -27,7 +31,7 @@ describe('색칠 포인트', () => {
     // 덤 포인트는 얻은 포인트에 더한다
     expect(summarizePoints(done, ['exhibition'], 300)).toEqual({ earned: all + 300, spent: 80, points: all + 220 });
     // 쓴 것이 더 많아도 0 아래로는 내려가지 않는다
-    expect(summarizePoints({ 'sunny-kitten': 1 }, ['exhibition'])).toEqual({ earned: 10, spent: 80, points: 0 });
+    expect(summarizePoints({ 'sunny-kitten': 1 }, ['exhibition'])).toEqual({ earned: 4, spent: 80, points: 0 });
   });
 });
 
@@ -50,7 +54,7 @@ describe('포인트를 받은 횟수', () => {
     expect(addEarned(once, 'cloud-mountain').earned).toEqual({ 'sunny-kitten': 1, 'cloud-mountain': 1 });
     // 횟수를 적기 전에 완성해 작품집에 있던 그림을 다시 완성하면 두 번째로 센다 (한 번은 이미 받았다)
     expect(addEarned(normalizeDecor(null), 'cypress-wheat', 1).earned).toEqual({ 'cypress-wheat': 2 });
-    expect(summarizePoints(earnedTimes(addEarned(normalizeDecor(null), 'cypress-wheat', 1).earned, ['cypress-wheat'])).earned).toBe(80);
+    expect(summarizePoints(earnedTimes(addEarned(normalizeDecor(null), 'cypress-wheat', 1).earned, ['cypress-wheat'])).earned).toBe(124);
   });
 
   it('끝없이 늘지 않는다', () => {
