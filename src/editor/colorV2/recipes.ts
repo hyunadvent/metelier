@@ -35,4 +35,9 @@ export const COLOR_RECIPES: ColorRecipe[] = [
   { id: 'pastel-flowers', colored: 'docs/samples/pastel-flowers-colored.webp', lineart: 'docs/samples/pastel-flowers-lineart.jpg' },
   { id: 'mountain-village', colored: 'docs/samples/mountain-village-colored.webp', lineart: 'docs/samples/mountain-village-lineart.webp' },
   { id: 'starry-night', colored: 'docs/samples/starry-night-colored.webp', lineart: 'docs/samples/starry-night-lineart.webp' },
+  { id: 'water-lily-bridge', colored: 'docs/samples/water-lily-bridge-colored.webp', lineart: 'docs/samples/water-lily-bridge-lineart.webp' },
+  { id: 'wanderer-fog-sea', colored: 'docs/samples/wanderer-fog-sea-colored.webp', lineart: 'docs/samples/wanderer-fog-sea-lineart.webp' },
+  { id: 'the-scream', colored: 'docs/samples/the-scream-colored.webp', lineart: 'docs/samples/the-scream-lineart.webp' },
+  // 거북이의 선화는 채색본과 그림 비율·선이 달라 겹치면 선이 두 겹이 되므로, 선이 또렷한 채색본만으로 만든다
+  { id: 'sunny-turtle', colored: 'docs/samples/sunny-turtle-colored.webp' },
 ];
