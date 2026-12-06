@@ -60,7 +60,8 @@ export function PaintingPicker({ builtins, photos: allPhotos, hung, onPick, onCl
   };
 
   return (
-    <div className="photo-dialog__backdrop" role="presentation">
+    // 창 밖(어두운 바탕)을 누르면 닫는다
+    <div className="photo-dialog__backdrop" role="presentation" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="photo-dialog photo-dialog--scroll" role="dialog" aria-modal="true" aria-label="칠할 그림 고르기" data-testid="painting-picker">
         <button className="photo-dialog__close" aria-label="닫기" onClick={onClose}>
           ×

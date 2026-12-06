@@ -23,7 +23,7 @@ import { restoreSession, saveSession } from './persistence';
 import { loadSettings, savePickedPainting, saveSettings, type Settings } from './settings';
 import { sound } from './sound';
 import { ColoringView } from './view/ColoringView';
-import { usePopupClose } from '../app/popups';
+import { useOutsideClose, usePopupClose } from '../app/popups';
 import './coloring.css';
 
 const WHEEL_SENSITIVITY = 0.0015;
@@ -121,6 +121,18 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   /** 위쪽 붓 표시를 눌러 연 붓 바꾸기 목록 */
   const [brushPickerOpen, setBrushPickerOpen] = useState(false);
   usePopupClose(() => setBrushPickerOpen(false), brushPickerOpen);
+  // 떠 있는 패널(붓 목록, 설정, 완성 예시, 내 물감)은 밖을 누르면 닫는다. 여닫는 버튼과 패널 자체는 안으로 친다
+  const brushPillRef = useRef<HTMLButtonElement>(null);
+  const brushPickerRef = useRef<HTMLDivElement>(null);
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const referenceButtonRef = useRef<HTMLButtonElement>(null);
+  const referenceRef = useRef<HTMLDivElement>(null);
+  /** 크게 본 완성 예시: 누르면 크게 보기만 닫고 작은 완성 예시는 남긴다 */
+  const bigReferenceRef = useRef<HTMLButtonElement>(null);
+  const customButtonRef = useRef<HTMLButtonElement>(null);
+  const customRef = useRef<HTMLDivElement>(null);
+  useOutsideClose(brushPickerOpen, () => setBrushPickerOpen(false), brushPillRef, brushPickerRef);
   /** 붓 바꾸기 목록에 보일 가진 붓 (열 때마다 다시 읽는다) */
   const [owned, setOwned] = useState(ownedNow);
   /**
@@ -157,9 +169,12 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
   // 설정·내 물감 패널도 뒤로 가기로 닫는다 (창들은 Dialog 가 스스로 등록한다)
   usePopupClose(() => setSettingsOpen(false), settingsOpen);
   usePopupClose(() => setCustomOpen(false), customOpen);
+  useOutsideClose(settingsOpen, () => setSettingsOpen(false), settingsButtonRef, settingsRef);
+  useOutsideClose(customOpen, () => setCustomOpen(false), customButtonRef, customRef);
   // 완성 예시도 뒤로 가기로 닫는다
   usePopupClose(() => setShowReference(false), showReference);
   usePopupClose(() => setBigReference(false), bigReference);
+  useOutsideClose(showReference, () => setShowReference(false), referenceButtonRef, referenceRef, bigReferenceRef);
   useEffect(
     () =>
       // 다른 기기에서 만든 물감을 받아 오면 바로 보여 준다
@@ -580,6 +595,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
               className={`pill pill--button pill--brush${brushChoice.brush === 'breath' ? ' pill--breath' : ''}`}
               data-brush={brushChoice.brush}
               data-state={brushChoice.brush === 'breath' ? breathState : undefined}
+              ref={brushPillRef}
               data-testid="brush-pill"
               aria-expanded={brushPickerOpen}
               aria-haspopup="menu"
@@ -630,6 +646,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
             </div>
             <button
               className="icon-button"
+              ref={referenceButtonRef}
               aria-label="완성 예시 보기"
               aria-pressed={showReference}
               onClick={() => setShowReference((v) => !v)}
@@ -654,6 +671,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
             <button
               className="icon-button"
               aria-label="설정"
+              ref={settingsButtonRef}
               aria-expanded={settingsOpen}
               onClick={() => {
                 setBrushPickerOpen(false);
@@ -665,7 +683,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           </header>
 
           {showReference && (
-            <div className="reference" data-testid="reference">
+            <div ref={referenceRef} className="reference" data-testid="reference">
               <button className="reference__image" aria-label="완성 예시 크게 보기" onClick={() => setBigReference(true)}>
                 <img src={painting.referenceUrl} alt="완성 예시" />
               </button>
@@ -682,14 +700,14 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           )}
           {bigReference && (
             // 화면 가득 크게: 아무 데나 누르거나 뒤로 가기로 닫는다. 움직임을 정해 둔 그림은 숨결이 깃든 모습으로 움직인다
-            <button className="reference-big" data-testid="reference-big-view" aria-label="크게 본 완성 예시 닫기" onClick={() => setBigReference(false)}>
+            <button ref={bigReferenceRef} className="reference-big" data-testid="reference-big-view" aria-label="크게 본 완성 예시 닫기" onClick={() => setBigReference(false)}>
               <AliveReference paintingId={paintingId} src={painting.referenceUrl} alt="완성 예시 크게 보기" />
               <span className="reference-big__hint">{aliveRecipe(paintingId) ? '✨ 숨결이 깃들면 이렇게 움직여요 · 누르면 닫혀요' : '누르면 닫혀요'}</span>
             </button>
           )}
 
           {brushPickerOpen && (
-            <div className="brush-picker" role="menu" aria-label="붓 바꾸기" data-testid="brush-picker">
+            <div ref={brushPickerRef} className="brush-picker" role="menu" aria-label="붓 바꾸기" data-testid="brush-picker">
               {owned.map((id) => {
                 const info = BRUSHES[id];
                 const range = `색칠 범위 ${Math.min(...info.sizes)}~${Math.max(...info.sizes)}`;
@@ -720,7 +738,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           )}
 
           {settingsOpen && (
-            <div className="settings" role="group" aria-label="설정">
+            <div ref={settingsRef} className="settings" role="group" aria-label="설정">
               {toggle('sound')}
               {toggle('numbers')}
               <button
@@ -796,6 +814,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
               className={`pot pot--custom${isCustomTool(tool) ? ' pot--selected' : ''}`}
               style={isCustomTool(tool) ? { background: tool } : undefined}
               aria-label="내 물감"
+              ref={customButtonRef}
               aria-expanded={customOpen}
               title="내 물감"
               data-testid="custom-colors-button"
@@ -806,7 +825,7 @@ export function ColoringScreen({ paintingId, backdrop, onExit, onSwitchPainting,
           </footer>
 
           {customOpen && (
-            <div className="custom-colors" role="group" aria-label="내 물감" data-testid="custom-colors">
+            <div ref={customRef} className="custom-colors" role="group" aria-label="내 물감" data-testid="custom-colors">
               <p className="custom-colors__title">내 물감</p>
               {customColors.length === 0 ? (
                 <p className="custom-colors__empty">화실 책상 위의 팔레트를 눌러 나만의 물감을 만들어 보세요</p>
