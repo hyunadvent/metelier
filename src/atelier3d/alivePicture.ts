@@ -203,8 +203,8 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       { box: [0.75, 0.48, 0.97, 0.74], numbers: [2, 3], motion: 'sway', amount: 5, pivot: [0.79, 0.72], speed: 0.9, halo: 0.01, stick: 0.06, stickTo: { numbers: [2], box: [0.48, 0.66, 0.8, 0.96] } },
     ],
   },
-  // 꽃 다섯 송이가 꽃대 쪽을 축으로 천천히 흔들리고, 칠한 꽃잎 색의 꽃잎이 바람에 흩날리며,
-  // 새가 가지를 딛고 조금씩 몸을 움직인다. 꽃잎과 꽃술의 물감 번호만 가져가서 맞닿은 잎사귀와 지붕은 그대로 둔다
+  // 꽃 다섯 송이가 꽃대 쪽을 축으로 천천히 흔들리고, 칠한 꽃잎 색의 꽃잎이 바람에 흩날린다 (새는 움직이지 않는다).
+  // 꽃잎과 꽃술의 물감 번호만 가져가서 맞닿은 잎사귀와 지붕은 그대로 둔다
   'flower-birdhouse': {
     petals: {
       from: [
@@ -227,8 +227,6 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       { box: [0.69, 0.67, 0.945, 0.86], numbers: [11, 13, 21], motion: 'sway', amount: 3.5, pivot: [0.76, 0.85], speed: 0.55, phase: 0.8 },
       // 위쪽 꽃봉오리 (2·3)
       { box: [0.29, 0.02, 0.42, 0.12], numbers: [2, 3], motion: 'sway', amount: 4, pivot: [0.31, 0.11], speed: 0.65, phase: 0.35 },
-      // 새 (머리·꼬리 20, 배 19, 날개·꼬리·부리 21, 깃 34·35·1, 다리 14): 가지를 딛고 몸을 까딱인다
-      { box: [0.7, 0.335, 0.955, 0.585], numbers: [1, 14, 19, 20, 21, 34, 35], motion: 'sway', amount: 2.5, pivot: [0.78, 0.53], speed: 0.9, phase: 0.1 },
     ],
   },
   // 나비 둘이 팔랑이고, 고양이가 고개를 살짝살짝 움직이며(목은 리본과 몸에 붙어 있다), 꼬리를 살랑인다.
