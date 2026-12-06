@@ -59,6 +59,11 @@ export interface ColorBuildSettings {
    * 5 는 나란히 붙여 놓으면 조금 다르지만 그림 안에서는 같은 색으로 보이는 정도다
    */
   paintDeltaE: number;
+  /**
+   * 번호가 들어가지 않는 작은 칸은 물감을 따로 갖지 않고, 번호가 들어가는 칸들의 물감 가운데 눈에 가장 가까운 색을 쓴다.
+   * 가장 가까운 색도 이 값(CIEDE2000)보다 멀면 눈에 분명히 다른 색이므로 제 물감을 그대로 둔다
+   */
+  smallPaintDeltaE: number;
   /** 번호가 들어가지 않는 작은 칸은 물감 색이 이 거리(RGB) 안인 이웃도 같은 색으로 보고 합친다 */
   smallDistance: number;
   /** 번호가 들어가지 않는 칸이 테두리를 따라 붙은 띠(테두리에서 fringeWidth 의 두 배 안)이면 이 거리(RGB) 안의 이웃까지 같은 색으로 본다 */
@@ -93,6 +98,7 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   sameDeltaE: 10,
   joinDistance: 16,
   paintDeltaE: 5,
+  smallPaintDeltaE: 15,
   smallDistance: 32,
   rimDistance: 48,
   lineWidth: 2,
@@ -794,6 +800,28 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
   const toSeg = () => ({ ids: Uint16Array.from(full), count });
   const before = describeRegions(toSeg(), width, height, lineDarkness, LINE_THRESHOLD);
   const fits = (c: number, clearance: number) => numberFits(clearance, String(numberOf[c]).length, width, height, settings);
+  // 번호가 들어가지 않는 작은 칸은 물감을 따로 갖지 않는다: 번호가 들어가는 칸들이 쓰는 물감 가운데 눈에 가장 가까운 색을 쓴다.
+  // (작은 칸은 테두리 색이 섞여 제 색이 조금씩 틀어져 있어, 그대로 두면 칸 하나만 쓰는 물감이 수십 가지 생긴다)
+  {
+    const kept = new Uint8Array(paints.palette.length + 1);
+    for (const r of before) if (fits(r.id, r.clearance)) kept[numberOf[r.id]] = 1;
+    const paintLab = paints.palette.map((p) => toLab(p));
+    for (const r of before) {
+      const mine = numberOf[r.id];
+      if (kept[mine]) continue;
+      let best = 0;
+      let bestD = s.smallPaintDeltaE;
+      for (let g = 1; g <= paints.palette.length; g++) {
+        if (!kept[g]) continue;
+        const d = deltaE(paintLab[g - 1], paintLab[mine - 1]);
+        if (d <= bestD) {
+          best = g;
+          bestD = d;
+        }
+      }
+      if (best) numberOf[r.id] = best;
+    }
+  }
   const contact = new Map<number, Map<number, number>>();
   // 선 없이 바로 맞닿은 길이: 그런 이웃이 있으면 선 건너편의 이웃보다 먼저 고른다.
   // (동그라미 안쪽 가장자리의 조각이 테두리 건너 바깥 칸에 합쳐지면, 동그라미 안에 바깥 칸의 조각이 남는다)

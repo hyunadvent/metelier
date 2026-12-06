@@ -40,10 +40,6 @@
     {
       "number": 8,
       "color": "#FBAAA7"
-    },
-    {
-      "number": 9,
-      "color": "#A9783F"
     }
   ],
   "regions": [
@@ -854,7 +850,7 @@
     {
       "id": 68,
       "name": "칸 68",
-      "number": 9,
+      "number": 7,
       "pixels": 3590,
       "label": {
         "x": 1435,
@@ -866,7 +862,7 @@
     {
       "id": 69,
       "name": "칸 69",
-      "number": 9,
+      "number": 7,
       "pixels": 3805,
       "label": {
         "x": 117,

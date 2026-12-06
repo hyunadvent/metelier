@@ -48,18 +48,6 @@
     {
       "number": 10,
       "color": "#F2D5B2"
-    },
-    {
-      "number": 11,
-      "color": "#F4F3EE"
-    },
-    {
-      "number": 12,
-      "color": "#486163"
-    },
-    {
-      "number": 13,
-      "color": "#C1A890"
     }
   ],
   "regions": [
@@ -90,13 +78,13 @@
     {
       "id": 3,
       "name": "칸 3",
-      "number": 12,
+      "number": 7,
       "pixels": 657,
       "label": {
         "x": 1032,
         "y": 745,
         "size": 18,
-        "fit": 12
+        "fit": 18
       }
     },
     {
@@ -174,13 +162,13 @@
     {
       "id": 10,
       "name": "칸 10",
-      "number": 13,
+      "number": 6,
       "pixels": 381,
       "label": {
         "x": 938,
         "y": 884,
         "size": 18,
-        "fit": 5
+        "fit": 8
       }
     },
     {
@@ -222,13 +210,13 @@
     {
       "id": 14,
       "name": "칸 14",
-      "number": 11,
+      "number": 4,
       "pixels": 1666,
       "label": {
         "x": 1336,
         "y": 1045,
         "size": 18,
-        "fit": 12
+        "fit": 17
       }
     },
     {

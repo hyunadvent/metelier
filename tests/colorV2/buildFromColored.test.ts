@@ -158,6 +158,27 @@ describe('색칠본 한 장으로 그림 만들기', () => {
     expect(p.darkness[45 * w + 205]).toBeGreaterThanOrEqual(110);
   });
 
+  it('번호가 들어가지 않는 작은 칸은 넓은 칸의 물감 가운데 가까운 색을 쓰고, 분명히 다른 색이면 제 색을 지킨다', () => {
+    const w = 300;
+    const h = 200;
+    const OFF_GREEN: Rgb = [92, 150, 100];
+    const d = deltaE(toLab(GREEN), toLab(OFF_GREEN));
+    expect(d).toBeGreaterThan(5);
+    expect(d).toBeLessThan(15);
+    const inBox = (x: number, y: number, x0: number, y0: number, size: number) => x >= x0 && x < x0 + size && y >= y0 && y < y0 + size;
+    // 초록과 분홍 바탕. 분홍 쪽에 검은 틀로 둘러싸인 작은 칸 둘: 초록에 가까운 색, 그리고 파랑
+    const r = build(
+      image(w, h, (x, y) => (inBox(x, y, 220, 100, 6) ? OFF_GREEN : inBox(x, y, 220, 40, 6) ? BLUE : inBox(x, y, 217, 97, 12) || inBox(x, y, 217, 37, 12) ? INK : x < 150 ? GREEN : PINK)),
+      w,
+      h,
+    );
+    const p = r.painting;
+    const colorAt = (x: number, y: number) => p.palette.find((e) => e.number === p.assignment[p.seg.ids[y * w + x] - 1])!.color;
+    expect(r.paints).toBe(3);
+    expect(colorAt(222, 102)).toBe('#46A050');
+    expect(colorAt(222, 42)).toBe('#3C6EDC');
+  });
+
   it('잡티(아주 작은 점)는 칸이 되지 않는다', () => {
     const w = 240;
     const h = 120;
