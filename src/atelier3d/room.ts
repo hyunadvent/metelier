@@ -27,7 +27,7 @@ import {
   type WallPicture,
 } from './decor';
 import type { WallImage } from './wallImages';
-import { WALLPAPERS, type FloorId, type WallpaperId } from './skins';
+import { WALLPAPERS, type FloorId, type WallPattern, type WallpaperId } from './skins';
 import { FLOOR_TILE, floorTexture, WALLPAPER_TILE, wallpaperTexture } from './skinTextures';
 import type { Box3D, Ground, WalkArea } from './movement';
 import { curtainGeometry, lathe, roundedBox, smoothProfile } from './shapes';
@@ -157,7 +157,7 @@ export interface AtelierRoom extends WalkArea {
   /** 전시관 가구를 담은 묶음 (전시관 쪽에 붙인다) */
   exhibitPropGroup: THREE.Group;
   /** 벽지와 바닥을 바꾼다 (꾸미기) */
-  setWallpaper(id: WallpaperId): void;
+  setWallpaper(id: WallpaperId, pattern?: WallPattern | null): void;
   setFloor(id: FloorId): void;
   /** 움직이는 것(창밖 꽃잎, 등불의 흔들림)을 한 프레임만큼 진행한다. */
   update(dt: number): void;
@@ -368,9 +368,9 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
   // ── 벽지와 바닥 (꾸미기: skins.ts) ──────────────
   let wallSkin: THREE.Texture | null = null;
   let floorSkin: THREE.Texture | null = null;
-  /** 벽지를 바꾼다: 네 벽 모두 같은 색, 천장도 같은 색 계열로 (무늬 한 장의 크기는 미터로 정한다) */
-  const setWallpaper = (id: WallpaperId) => {
-    const t = wallpaperTexture(id);
+  /** 벽지를 바꾼다: 네 벽 모두 같은 색과 무늬, 천장도 같은 색 계열로 (무늬 한 장의 크기는 미터로 정한다) */
+  const setWallpaper = (id: WallpaperId, pattern?: WallPattern | null) => {
+    const t = wallpaperTexture(id, pattern);
     const [tw, th] = WALLPAPER_TILE;
     ceilingMat.color.setHex(WALLPAPERS[id].ceiling);
     t.repeat.set(1 / tw, 1 / th);
@@ -391,7 +391,7 @@ export function buildAtelierRoom(decor: AtelierDecor = DEFAULT_DECOR): AtelierRo
     floorSkin?.dispose();
     floorSkin = t;
   };
-  setWallpaper(decor.wallpaper ?? 'plaster');
+  setWallpaper(decor.wallpaper ?? 'plaster', decor.wallPattern);
   setFloor(decor.floor ?? 'wood');
   disposables.push({ dispose: () => (wallSkin?.dispose(), floorSkin?.dispose()) });
   // 창문이 있는 뒷벽: 창 둘레를 네 조각으로 막는다

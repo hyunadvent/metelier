@@ -24,6 +24,19 @@ describe('꾸밈 합치기', () => {
     expect(normalizeDecor({ wallpaper: 'wall-mint', floor: 'floor-gray' })).toMatchObject({ wallpaper: 'wall-mint', floor: 'floor-gray' });
   });
 
+  it('벽지 무늬와 그 색도 나중에 바꾼 쪽을 따르고, 틀린 값은 읽지 않는다', () => {
+    const a = device({ ...DEFAULT_DECOR, wallPattern: { id: 'pattern-stars', color: '#ffffff' } }, 100);
+    const b = device({ ...DEFAULT_DECOR, wallPattern: { id: 'pattern-hearts', color: '#f7b6c8' } }, 200);
+    expect(mergeDecor(a, b, 'a', 300).decor.wallPattern).toEqual({ id: 'pattern-hearts', color: '#f7b6c8' });
+    // 무늬를 없앤 쪽이 나중이면 없앤다
+    const cleared = device({ ...DEFAULT_DECOR }, 400, b);
+    expect(mergeDecor(b, cleared, 'a', 500).decor.wallPattern).toBeUndefined();
+    expect(normalizeDecor({ wallPattern: { id: 'pattern-paws', color: '#ABCDEF' } }).wallPattern).toEqual({ id: 'pattern-paws', color: '#abcdef' });
+    expect(normalizeDecor({ wallPattern: { id: 'pattern-paws', color: 'red' } }).wallPattern).toEqual({ id: 'pattern-paws', color: '#ffffff' });
+    expect(normalizeDecor({ wallPattern: { id: 'nope', color: '#ffffff' } }).wallPattern).toBeUndefined();
+    expect(normalizeDecor({ wallpaper: 'wall-cloud' }).wallpaper).toBe('wall-cloud');
+  });
+
   it('전시관 그림도 그림마다 합치고, 같은 작품은 화실 벽과 전시관에 한 번만 건다', () => {
     const start = device({ ...DEFAULT_DECOR, exhibit: [picture('e1', 'art-x', 4)] }, 100);
     const moved = device({ ...DEFAULT_DECOR, exhibit: [picture('e1', 'art-x', 12)] }, 200, start);

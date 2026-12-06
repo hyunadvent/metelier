@@ -25,7 +25,7 @@ import { SkinDialog } from './SkinDialog';
 import { OutfitDialog } from './OutfitDialog';
 import { outfitUnlockId, type Outfit } from './outfits';
 import { expandExhibitSpot, shrinkExhibitProps } from './exhibitWall';
-import { FLOORS, WALLPAPERS, type FloorId, type WallpaperId } from './skins';
+import { FLOORS, WALL_PATTERNS, WALLPAPERS, type FloorId, type WallPattern, type WallPatternId, type WallpaperId } from './skins';
 import { breathBrushesHeld, breathBrushPainting, buyBreathBrush, canBuyBreathBrush, exhibitExpandedOf, type UnlockId } from './decor';
 import { BRUSHES, type BrushId } from '../coloring/brushes';
 import { useCompleted } from '../progress/useCompleted';
@@ -217,6 +217,22 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
       viewRef.current?.setSkins(next);
       return next;
     });
+  };
+  /** 벽지 무늬를 바꾼다 (null 이면 무늬 없음). 색만 바꿀 때도 부른다 */
+  const chooseWallPattern = (pattern: WallPattern | null) => {
+    setDecor((previous) => {
+      const next = { ...previous };
+      if (pattern) next.wallPattern = pattern;
+      else delete next.wallPattern;
+      saveDecor(next);
+      viewRef.current?.setSkins(next);
+      return next;
+    });
+  };
+  const buyWallPattern = (id: WallPatternId): boolean => {
+    const info = WALL_PATTERNS[id];
+    if (!info.unlock) return true;
+    return buyUnlock(info.unlock, `${info.label} 무늬`, `✨ ${info.label} 무늬를 얹었어요`);
   };
   const buySkin = (kind: 'wallpaper' | 'floor', id: WallpaperId | FloorId): boolean => {
     const info = kind === 'wallpaper' ? WALLPAPERS[id as WallpaperId] : FLOORS[id as FloorId];
@@ -590,6 +606,9 @@ export function Atelier3DScreen({ startSeated, onStartColoring, onReady }: Ateli
           points={points}
           onChoose={(id) => chooseSkin(skinOpen, id)}
           onBuy={(id) => buySkin(skinOpen, id)}
+          wallPattern={decor.wallPattern ?? null}
+          onChooseWallPattern={chooseWallPattern}
+          onBuyWallPattern={buyWallPattern}
           onClose={() => setSkinOpen(null)}
         />
       )}

@@ -53,6 +53,7 @@ export function stampChanges(prev: AtelierDecor, next: AtelierDecor, stamps: Dec
   }
   if (JSON.stringify(prev.colors ?? []) !== JSON.stringify(next.colors ?? [])) changed['palette:colors'] = now;
   if ((prev.wallpaper ?? 'plaster') !== (next.wallpaper ?? 'plaster')) changed['skin:wallpaper'] = now;
+  if (JSON.stringify(prev.wallPattern ?? null) !== JSON.stringify(next.wallPattern ?? null)) changed['skin:wall-pattern'] = now;
   if ((prev.floor ?? 'wood') !== (next.floor ?? 'wood')) changed['skin:floor'] = now;
   if (JSON.stringify(prev.outfit ?? {}) !== JSON.stringify(next.outfit ?? {})) changed['skin:outfit'] = now;
   if (!!prev.exhibitSmall !== !!next.exhibitSmall) changed['skin:exhibit-size'] = now;
@@ -147,6 +148,7 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
 
   const colors = pick('palette:colors', first.decor.colors ?? [], second.decor.colors ?? []);
   const wallpaper = pick('skin:wallpaper', first.decor.wallpaper, second.decor.wallpaper);
+  const wallPattern = pick('skin:wall-pattern', first.decor.wallPattern, second.decor.wallPattern);
   const floor = pick('skin:floor', first.decor.floor, second.decor.floor);
   const outfit = pick('skin:outfit', first.decor.outfit, second.decor.outfit);
   // 덤 포인트는 DB 에서만 넣는다: 두 쪽 가운데 큰 값 (기기에 남은 옛 값이 새 값을 덮지 않게)
@@ -185,6 +187,7 @@ export function mergeDecor(a: StampedDecor, b: StampedDecor, prefer: 'a' | 'b', 
       ...(exhibit.length ? { exhibit } : {}),
       ...(unlocks.length ? { unlocks } : {}),
       ...(wallpaper ? { wallpaper } : {}),
+      ...(wallPattern ? { wallPattern } : {}),
       ...(floor ? { floor } : {}),
       ...(outfit && Object.keys(outfit).length ? { outfit } : {}),
       ...(exhibitSmall ? { exhibitSmall } : {}),

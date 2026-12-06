@@ -1,5 +1,5 @@
 import { OUTFIT_UNLOCK_IDS, parseOutfit, type Outfit, type OutfitUnlockId } from './outfits';
-import { isFloorId, isWallpaperId, type FloorId, type WallpaperId } from './skins';
+import { isFloorId, isWallpaperId, parseWallPattern, type FloorId, type WallPattern, type WallpaperId } from './skins';
 import { notifyLocalChange, notifyRemoteApplied } from '../storage/changes';
 import { normalizeStamps, stampChanges, type DecorStamps } from './decorMerge';
 
@@ -198,6 +198,8 @@ export interface AtelierDecor {
   unlocks?: UnlockId[];
   /** 화실 벽지 (없으면 처음의 크림 회벽) */
   wallpaper?: WallpaperId;
+  /** 화실 벽지에 바둑판처럼 얹은 무늬와 그 색 (없으면 무늬 없음) */
+  wallPattern?: WallPattern;
   /** 화실 바닥 (없으면 처음의 나무 마루) */
   floor?: FloorId;
   /** 캐릭터 의상 (outfits.ts). 없으면 기본 원피스만 */
@@ -735,6 +737,22 @@ const BASE_UNLOCK_IDS = [
   'wall-mint',
   'wall-sky',
   'wall-lavender',
+  'wall-peach',
+  'wall-lemon',
+  'wall-sage',
+  'wall-aqua',
+  'wall-cloud',
+  // 벽지 무늬 (skins.ts)
+  'pattern-dots',
+  'pattern-hearts',
+  'pattern-stars',
+  'pattern-flowers',
+  'pattern-diamonds',
+  'pattern-clouds',
+  'pattern-leaves',
+  'pattern-moons',
+  'pattern-clovers',
+  'pattern-paws',
   // 바닥 색 (skins.ts)
   'floor-whitewash',
   'floor-honey',
@@ -945,6 +963,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
           exhibit?: unknown;
           unlocks?: unknown;
           wallpaper?: unknown;
+          wallPattern?: unknown;
           floor?: unknown;
           outfit?: unknown;
           exhibitSmall?: unknown;
@@ -984,6 +1003,7 @@ export function normalizeDecor(raw: unknown): AtelierDecor {
     ...(exhibit.length ? { exhibit } : {}),
     ...(unlocks.length ? { unlocks } : {}),
     ...(isWallpaperId(source.wallpaper) && source.wallpaper !== 'plaster' ? { wallpaper: source.wallpaper } : {}),
+    ...(parseWallPattern(source.wallPattern) ? { wallPattern: parseWallPattern(source.wallPattern) } : {}),
     ...(isFloorId(source.floor) && source.floor !== 'wood' ? { floor: source.floor } : {}),
     ...(Object.keys(parseOutfit(source.outfit)).length ? { outfit: parseOutfit(source.outfit) } : {}),
     ...(source.exhibitSmall === true ? { exhibitSmall: true as const } : {}),

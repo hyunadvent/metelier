@@ -3,9 +3,20 @@ import type { UnlockId } from './decor';
 /**
  * 화실의 벽지와 바닥 색. 처음 것(크림 벽, 밝은 원목)은 늘 쓸 수 있고,
  * 나머지는 화실 메뉴의 '벽지 변경' · '바닥 변경' 에서 색칠 포인트로 산다 (산 것은 꾸밈의 unlocks 에 남는다).
- * 지금은 색만 바꾼다 (무늬는 나중에 따로 더한다). 벽지를 바꾸면 천장도 같은 색 계열로 바뀐다.
+ * 벽지를 바꾸면 천장도 같은 색 계열로 바뀐다. 벽지에는 무늬(WALL_PATTERNS)를 바둑판처럼 되풀이해 얹을 수 있다.
  */
-export const WALLPAPER_IDS = ['plaster', 'wall-blush', 'wall-mint', 'wall-sky', 'wall-lavender'] as const;
+export const WALLPAPER_IDS = [
+  'plaster',
+  'wall-blush',
+  'wall-mint',
+  'wall-sky',
+  'wall-lavender',
+  'wall-peach',
+  'wall-lemon',
+  'wall-sage',
+  'wall-aqua',
+  'wall-cloud',
+] as const;
 export type WallpaperId = (typeof WALLPAPER_IDS)[number];
 
 export const FLOOR_IDS = ['wood', 'floor-whitewash', 'floor-honey', 'floor-gray', 'floor-walnut'] as const;
@@ -40,7 +51,61 @@ export const WALLPAPERS: Record<WallpaperId, WallpaperInfo> = {
   'wall-mint': { label: '민트', description: '산뜻하고 부드러운 민트', wall: '#ddf0e3', ceiling: 0xf0faf3, unlock: 'wall-mint' },
   'wall-sky': { label: '하늘', description: '맑은 날의 연한 하늘색', wall: '#dfebf8', ceiling: 0xf1f7fd, unlock: 'wall-sky' },
   'wall-lavender': { label: '라벤더', description: '은은한 연보라', wall: '#ebe2f5', ceiling: 0xf6f1fb, unlock: 'wall-lavender' },
+  'wall-peach': { label: '살구', description: '달콤하고 따뜻한 살구색', wall: '#fde0cc', ceiling: 0xfff1e6, unlock: 'wall-peach' },
+  'wall-lemon': { label: '레몬', description: '햇살 같은 연한 레몬색', wall: '#fbf2c6', ceiling: 0xfffae6, unlock: 'wall-lemon' },
+  'wall-sage': { label: '세이지', description: '차분한 풀잎 같은 연두', wall: '#e2e9d2', ceiling: 0xf2f6ea, unlock: 'wall-sage' },
+  'wall-aqua': { label: '아쿠아', description: '맑은 물빛 청록', wall: '#d7eeec', ceiling: 0xedf8f7, unlock: 'wall-aqua' },
+  'wall-cloud': { label: '구름', description: '포근한 구름 같은 연회색', wall: '#ebe8e4', ceiling: 0xf7f5f2, unlock: 'wall-cloud' },
 };
+
+/** 벽지에 바둑판처럼 되풀이해 얹는 무늬. 하나씩 색칠 포인트로 산다 (산 무늬의 열쇠는 무늬 이름과 같다) */
+export const WALL_PATTERN_IDS = [
+  'pattern-dots',
+  'pattern-hearts',
+  'pattern-stars',
+  'pattern-flowers',
+  'pattern-diamonds',
+  'pattern-clouds',
+  'pattern-leaves',
+  'pattern-moons',
+  'pattern-clovers',
+  'pattern-paws',
+] as const;
+export type WallPatternId = (typeof WALL_PATTERN_IDS)[number];
+
+export const WALL_PATTERNS: Record<WallPatternId, SkinInfo> = {
+  'pattern-dots': { label: '물방울', description: '동글동글 물방울', unlock: 'pattern-dots' },
+  'pattern-hearts': { label: '하트', description: '사랑스러운 하트', unlock: 'pattern-hearts' },
+  'pattern-stars': { label: '별', description: '반짝이는 별', unlock: 'pattern-stars' },
+  'pattern-flowers': { label: '꽃', description: '다섯 잎 작은 꽃', unlock: 'pattern-flowers' },
+  'pattern-diamonds': { label: '마름모', description: '단정한 마름모', unlock: 'pattern-diamonds' },
+  'pattern-clouds': { label: '구름', description: '몽실몽실 구름', unlock: 'pattern-clouds' },
+  'pattern-leaves': { label: '나뭇잎', description: '싱그러운 나뭇잎', unlock: 'pattern-leaves' },
+  'pattern-moons': { label: '초승달', description: '살며시 뜬 초승달', unlock: 'pattern-moons' },
+  'pattern-clovers': { label: '클로버', description: '행운의 네잎클로버', unlock: 'pattern-clovers' },
+  'pattern-paws': { label: '발자국', description: '콩콩 고양이 발자국', unlock: 'pattern-paws' },
+};
+
+/** 벽지에 얹은 무늬와 그 색 (#rrggbb) */
+export interface WallPattern {
+  id: WallPatternId;
+  color: string;
+}
+
+/** 무늬의 처음 색 */
+export const DEFAULT_PATTERN_COLOR = '#ffffff';
+
+export function isWallPatternId(v: unknown): v is WallPatternId {
+  return (WALL_PATTERN_IDS as readonly unknown[]).includes(v);
+}
+
+/** 저장한 무늬를 읽는다: 무늬 이름이 맞아야 하고, 색이 #rrggbb 가 아니면 처음 색으로 */
+export function parseWallPattern(v: unknown): WallPattern | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const { id, color } = v as { id?: unknown; color?: unknown };
+  if (!isWallPatternId(id)) return undefined;
+  return { id, color: typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : DEFAULT_PATTERN_COLOR };
+}
 
 export const FLOORS: Record<FloorId, FloorInfo> = {
   wood: {

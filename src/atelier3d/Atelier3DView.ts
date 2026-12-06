@@ -180,6 +180,12 @@ function newWallId(): string {
   return 'w' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
 }
 
+/** 벽지의 색과 무늬를 한 줄로 (바뀌었을 때만 벽지를 다시 그린다) */
+function wallpaperKey(decor: Pick<AtelierDecor, 'wallpaper' | 'wallPattern'>): string {
+  const p = decor.wallPattern;
+  return `${decor.wallpaper ?? 'plaster'}|${p ? `${p.id}${p.color}` : ''}`;
+}
+
 /** 지금 있는 방: 화실, 전시관 */
 export type RoomArea = 'atelier' | 'exhibit';
 
@@ -439,7 +445,7 @@ export class Atelier3DView {
 
     const decor = loadDecor();
     this.room = buildAtelierRoom(decor);
-    this.wallpaperShown = decor.wallpaper ?? 'plaster';
+    this.wallpaperShown = wallpaperKey(decor);
     this.floorShown = decor.floor ?? 'wood';
     // 전시관을 넓혔으면 넓힌 크기로 짓는다
     setExhibitSize(exhibitExpandedOf(decor));
@@ -721,11 +727,11 @@ export class Atelier3DView {
   }
 
   /** 꾸밈의 벽지와 바닥을 화실에 입힌다 (바뀐 것만) */
-  setSkins(decor: Pick<AtelierDecor, 'wallpaper' | 'floor'>): void {
-    const wallpaper = decor.wallpaper ?? 'plaster';
+  setSkins(decor: Pick<AtelierDecor, 'wallpaper' | 'wallPattern' | 'floor'>): void {
+    const wallpaper = wallpaperKey(decor);
     const floor = decor.floor ?? 'wood';
     if (wallpaper !== this.wallpaperShown) {
-      this.room.setWallpaper(wallpaper);
+      this.room.setWallpaper(decor.wallpaper ?? 'plaster', decor.wallPattern);
       this.wallpaperShown = wallpaper;
     }
     if (floor !== this.floorShown) {
