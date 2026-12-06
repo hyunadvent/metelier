@@ -100,6 +100,12 @@ export interface AliveLayer {
    * 물보라에 꼬리 끝을 담근 금붕어처럼, 움직이지 않는 칸에 붙어 있어야 할 때 쓴다.
    */
   stickTo?: { numbers: number[]; box?: [number, number, number, number] };
+  /**
+   * 도는 층(spin)의 테두리 모양: 축(pivot)을 가운데 둔 타원의 반지름 (그림 너비 비율, 그림 높이 비율).
+   * 주면 이 타원의 테두리를 따라 돈다. 살짝 찌그러진 별처럼 온전한 원이 아닌 것을 그대로 돌리면
+   * 찌그러진 테두리가 돌면서 비켜난 자리가 번져 보이므로, 테두리는 제자리에 두고 속만 돌게 한다
+   */
+  oval?: [number, number];
 }
 
 /**
@@ -447,18 +453,19 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
   },
   // 밤하늘의 소용돌이(파랑·청록)가 일렁이고, 온전한 동그라미로 그려진 별 일곱이 저마다 다른 빠르기로 천천히 돌며,
   // 달은 숨 쉬듯 커졌다 작아진다. 별은 별빛 물감 번호만 가져가서 둘레의 하늘 붓자국은 그대로 둔다.
+  // 별은 저마다 옆으로 살짝 긴 타원이라, 별의 테두리 타원(oval)을 따라 돌려 테두리는 제자리에 있고 속만 돌게 한다.
   // 그림 위쪽 끝에 걸려 잘린 별은 돌리면 잘린 자리가 함께 돌아 보이므로 그대로 두고,
   // 사이프러스는 별과 맞닿아 있어 흔들면 별빛이 번지므로 그대로 둔다
   'starry-night': {
     billow: [1, 2, 3, 4, 5, 8, 9, 10, 15, 19],
     layers: [
-      { box: [0.38, 0.01, 0.435, 0.085], numbers: [23, 24], motion: 'spin', amount: 22, pivot: [0.407, 0.047], phase: 0.9 },
-      { box: [0.19, 0.1, 0.265, 0.215], numbers: [25, 34], motion: 'spin', amount: -18, pivot: [0.227, 0.158], phase: 0.2 },
-      { box: [0.665, 0.145, 0.76, 0.285], numbers: [23, 24, 26], motion: 'spin', amount: 16, pivot: [0.712, 0.215], phase: 0.15 },
-      { box: [0.285, 0.275, 0.345, 0.36], numbers: [12, 34], motion: 'spin', amount: -22, pivot: [0.316, 0.317], phase: 0.8 },
-      { box: [0.275, 0.44, 0.405, 0.62], numbers: [11, 39], motion: 'spin', amount: 12, pivot: [0.3395, 0.531], phase: 0.45 },
-      { box: [0.09, 0.425, 0.16, 0.53], numbers: [23, 24], motion: 'spin', amount: 20, pivot: [0.126, 0.4765], phase: 0.6 },
-      { box: [0.012, 0.408, 0.064, 0.487], numbers: [23, 48], motion: 'spin', amount: -20, pivot: [0.038, 0.4475], phase: 0.3 },
+      { box: [0.38, 0.01, 0.435, 0.085], numbers: [23, 24], motion: 'spin', amount: 22, pivot: [0.407, 0.047], oval: [0.019, 0.031], phase: 0.9 },
+      { box: [0.19, 0.1, 0.265, 0.215], numbers: [25, 34], motion: 'spin', amount: -18, pivot: [0.227, 0.158], oval: [0.032, 0.049], phase: 0.2 },
+      { box: [0.665, 0.145, 0.76, 0.285], numbers: [23, 24, 26], motion: 'spin', amount: 16, pivot: [0.712, 0.215], oval: [0.04, 0.064], phase: 0.15 },
+      { box: [0.285, 0.275, 0.345, 0.36], numbers: [12, 34], motion: 'spin', amount: -22, pivot: [0.316, 0.317], oval: [0.024, 0.036], phase: 0.8 },
+      { box: [0.275, 0.44, 0.405, 0.62], numbers: [11, 39], motion: 'spin', amount: 12, pivot: [0.3395, 0.531], oval: [0.0555, 0.081], phase: 0.45 },
+      { box: [0.09, 0.425, 0.16, 0.53], numbers: [23, 24], motion: 'spin', amount: 20, pivot: [0.126, 0.4765], oval: [0.028, 0.0435], phase: 0.6 },
+      { box: [0.012, 0.408, 0.064, 0.487], numbers: [23, 48], motion: 'spin', amount: -20, pivot: [0.038, 0.4475], oval: [0.019, 0.0315], phase: 0.3 },
       // 달무리(12), 달빛(11), 초승달(31)
       { box: [0.795, 0, 1, 0.335], numbers: [11, 12, 31], motion: 'breathe', amount: 0.025, pivot: [0.905, 0.165], speed: 0.6, phase: 0.2 },
     ],
@@ -508,6 +515,8 @@ export interface AliveLayers {
   move: THREE.Vector4[];
   /** 층마다 축 (텍스처 uv: 아래가 0) */
   pivot: THREE.Vector2[];
+  /** 층마다 도는 테두리 타원의 반지름 (텍스처 uv). 없으면 0 */
+  oval: THREE.Vector2[];
 }
 
 /** 살아 있는 그림에 쓰는 지도들 */
@@ -851,6 +860,7 @@ function buildLayers(map: RegionMap, layers: AliveLayer[], meta: PaintingMeta | 
       const [x, y] = l.pivot ?? [(l.box[0] + l.box[2]) / 2, (l.box[1] + l.box[3]) / 2];
       return new THREE.Vector2(x, 1 - y);
     }),
+    oval: used.map((l) => new THREE.Vector2(l.oval?.[0] ?? 0, l.oval?.[1] ?? 0)),
   };
 }
 
@@ -1027,6 +1037,7 @@ export function animatePicture(
       shader.uniforms.uAliveBack = { value: back };
       shader.uniforms.uLayerMove = { value: maps.layers.move };
       shader.uniforms.uLayerPivot = { value: maps.layers.pivot };
+      shader.uniforms.uLayerOval = { value: maps.layers.oval };
     }
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${ALIVE_GLSL}`)
@@ -1149,6 +1160,7 @@ uniform sampler2D uAliveLayers;
 uniform sampler2D uAliveBack;
 uniform vec4 uLayerMove[ALIVE_LAYERS];
 uniform vec2 uLayerPivot[ALIVE_LAYERS];
+uniform vec2 uLayerOval[ALIVE_LAYERS];
 
 float aliveLayerAt(vec2 uv) {
   return floor(texture2D(uAliveLayers, uv).r * 255.0 / ${LAYER_STEP.toFixed(1)} + 0.5);
@@ -1164,7 +1176,7 @@ vec2 aliveRotate(vec2 d, float a) {
  * 층이 지금 이 자리에 그리는 것은 원래 어디에 있던 것인가 (움직임을 거꾸로 되짚는다).
  * alpha: 층이 얼마나 보이는가 (떠오르는 물방울은 떠나며 사라지고 제자리에서 피어난다)
  */
-vec2 aliveSource(vec2 uv, vec4 move, vec2 pivot, float t, float weight, out float alpha) {
+vec2 aliveSource(vec2 uv, vec4 move, vec2 pivot, vec2 oval, float t, float weight, out float alpha) {
   alpha = 1.0;
   // 붙어 있는 층은 맞닿은 곳에서 움직임이 0 이 되도록 무게를 곱한다
   float stuck = step(${(STICK_FLAG - 0.5).toFixed(1)}, move.x);
@@ -1174,7 +1186,8 @@ vec2 aliveSource(vec2 uv, vec4 move, vec2 pivot, float t, float weight, out floa
   // 가로세로 비율을 맞춰 돌린다
   vec2 d = (uv - pivot) * vec2(uAliveAspect, 1.0);
   if (kind > 9.5) {
-    // 돌기: 가운데를 축으로 한 방향으로 돈다
+    // 돌기: 가운데를 축으로 한 방향으로 돈다. 타원을 주면 그 타원을 원으로 편 자리에서 돌려, 테두리가 제자리에서 돈다
+    if (oval.x > 0.0) return pivot + aliveRotate((uv - pivot) / oval, -move.y * w) * oval;
     return pivot + aliveRotate(d, -move.y * w) / vec2(uAliveAspect, 1.0);
   } else if (kind > 8.5) {
     // 헤엄치기: 머리에서 멀어질수록 크게, 머리에서 꼬리로 물결이 지나가며 위아래로 굽이친다. 몸 전체도 살짝 오르내린다
@@ -1259,7 +1272,7 @@ const ALIVE_MAP_FRAGMENT = /* glsl */ `
     sampledDiffuseColor = mix(sampledDiffuseColor, texture2D(uAliveBack, aliveUv), aliveHere);
     for (int i = 0; i < ALIVE_LAYERS; i++) {
       float aliveAlpha;
-      vec2 src = aliveSource(aliveUv, uLayerMove[i], uLayerPivot[i], aliveT, aliveWeight, aliveAlpha);
+      vec2 src = aliveSource(aliveUv, uLayerMove[i], uLayerPivot[i], uLayerOval[i], aliveT, aliveWeight, aliveAlpha);
       float inside = step(0.0, src.x) * step(src.x, 1.0) * step(0.0, src.y) * step(src.y, 1.0);
       float mine = inside * aliveAlpha * (1.0 - step(0.5, abs(aliveLayerAt(src) - float(i + 1))));
       sampledDiffuseColor = mix(sampledDiffuseColor, texture2D(map, src), mine);
