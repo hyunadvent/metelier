@@ -28,6 +28,10 @@ export interface AliveRecipe {
   layers?: AliveLayer[];
   /** 그림 위로 함박눈이 내린다 (짙기 0~1). 없으면 내리지 않는다 */
   snow?: number;
+  /** 그림 위로 비스듬한 빗줄기가 내린다 (짙기 0~1). 없으면 내리지 않는다 */
+  rain?: number;
+  /** 가끔 번개가 번쩍여 그림이 잠깐 환해진다 (밝기 0~1). 없으면 치지 않는다 */
+  lightning?: number;
   /**
    * 그림 위로 꽃잎이 바람에 흩날린다. from 은 꽃잎 색을 가져올 자리(그림 좌표, 꽃잎 칸 안)로,
    * 아이가 칠한 꽃잎 색 그대로 날린다. amount 는 짙기 (0~1),
@@ -576,10 +580,10 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       within: [[0.45, 0.02, 1, 0.95]],
     },
   },
-  // 폭풍이 몰아치는 하늘과 빗줄기가 크게 일렁인다 (호랑이, 풀숲, 나무, 번개는 그대로)
+  // 정글에 비가 쏟아지고, 가끔 번개가 번쩍인다 (일렁이는 것은 없다)
   'tiger-storm': {
-    billow: [5, 13, 14, 16, 18, 19, 25, 27, 29, 30, 32],
-    billowBy: 1.5,
+    rain: 0.9,
+    lightning: 0.9,
   },
   'sunny-turtle': {
     billow: [3],
@@ -645,6 +649,10 @@ export interface AliveMaps {
   aspect: number;
   /** 그림 위로 내리는 함박눈의 짙기 (0 이면 내리지 않는다) */
   snow: number;
+  /** 빗줄기의 짙기 (0 이면 내리지 않는다) */
+  rain: number;
+  /** 번개가 번쩍일 때의 밝기 (0 이면 치지 않는다) */
+  lightning: number;
   /** 흩날리는 꽃잎: 색을 가져올 자리 (텍스처 uv: 아래가 0) 와 짙기. 없으면 날리지 않는다 */
   petals: { from: THREE.Vector2[]; amount: number; many: number; maple: boolean; within: THREE.Vector4[] } | null;
 }
@@ -696,6 +704,8 @@ export async function buildAliveMaps(paintingId: string, recipe: AliveRecipe): P
     layers,
     aspect: map.width / map.height,
     snow: Math.max(0, Math.min(1, recipe.snow ?? 0)),
+    rain: Math.max(0, Math.min(1, recipe.rain ?? 0)),
+    lightning: Math.max(0, Math.min(1, recipe.lightning ?? 0)),
     petals: alivePetals(recipe),
   };
 }
@@ -1139,6 +1149,8 @@ export function animatePicture(
   if (maps.flow) defines.ALIVE_FLOW = '';
   if (maps.layers) defines.ALIVE_LAYERS = String(maps.layers.move.length);
   if (maps.snow > 0) defines.ALIVE_SNOW = '';
+  if (maps.rain > 0) defines.ALIVE_RAIN = '';
+  if (maps.lightning > 0) defines.ALIVE_LIGHTNING = '';
   if (maps.petals) defines.ALIVE_PETALS = String(maps.petals.from.length);
   if (maps.petals?.maple) defines.ALIVE_PETAL_MAPLE = '';
   if (maps.petals?.within.length) defines.ALIVE_PETAL_IN = String(maps.petals.within.length);
@@ -1148,6 +1160,8 @@ export function animatePicture(
     shader.uniforms.uAliveSeed = { value: seed };
     shader.uniforms.uAliveAspect = { value: maps.aspect };
     if (maps.snow > 0) shader.uniforms.uAliveSnow = { value: maps.snow };
+    if (maps.rain > 0) shader.uniforms.uAliveRain = { value: maps.rain };
+    if (maps.lightning > 0) shader.uniforms.uAliveLightning = { value: maps.lightning };
     if (maps.petals) {
       shader.uniforms.uAlivePetals = { value: maps.petals.amount };
       shader.uniforms.uAlivePetalMany = { value: maps.petals.many };
@@ -1236,6 +1250,49 @@ vec2 aliveSnowLayer(vec2 uv, float scale, float speed, float t, float size, floa
   float core = 1.0 - smoothstep(r * 0.6, r, d);
   float ring = smoothstep(r * 0.6, r, d) * (1.0 - smoothstep(r, r * 1.45, d));
   return vec2(core, ring);
+}
+#endif
+
+#ifdef ALIVE_RAIN
+uniform float uAliveRain;
+
+float aliveRainHash(vec2 p) {
+  return fract(sin(dot(p, vec2(91.7, 247.3))) * 43758.5453);
+}
+
+/**
+ * 빗줄기 한 겹: 그림을 비스듬히 기울인 가는 세로줄로 나눠, 줄마다 빠르기를 달리해 짧은 빗금을 내려보낸다.
+ * 바람에 왼쪽 아래로 기울어 내린다. 돌려주는 값은 빗줄기의 짙기 (0~1)
+ */
+float aliveRainLayer(vec2 uv, float columns, float rows, float speed, float t, float density) {
+  vec2 p = vec2((uv.x * uAliveAspect - uv.y * 0.22) * columns, uv.y * rows);
+  float col = floor(p.x);
+  p.y += t * speed * (0.8 + 0.4 * aliveRainHash(vec2(col, columns))) + aliveRainHash(vec2(col, 3.3)) * 17.0;
+  vec2 cell = vec2(col, floor(p.y));
+  vec2 f = fract(p);
+  float h = aliveRainHash(cell + columns);
+  if (h > density) return 0.0;
+  float across = 1.0 - smoothstep(0.1, 0.24, abs(f.x - 0.5));
+  // 빗금: 아래쪽(앞머리)이 진하고 위로 갈수록 옅어진다
+  float len = 0.45 + 0.4 * aliveRainHash(cell + 5.1);
+  float along = smoothstep(0.0, 0.08, f.y) * (1.0 - smoothstep(len * 0.3, len, f.y));
+  return across * along;
+}
+#endif
+
+#ifdef ALIVE_LIGHTNING
+uniform float uAliveLightning;
+
+/** 번개: 몇 초에 한 번, 번쩍 하고 곧 한 번 더 약하게 번쩍인 뒤 사그라든다 (0~1) */
+float aliveLightning(float t) {
+  float period = 5.3;
+  float n = floor(t / period);
+  float wait = fract(sin(n * 78.233) * 43758.5453);
+  float at = t - n * period - wait * 2.4;
+  if (at < 0.0) return 0.0;
+  float first = exp(-at * 11.0);
+  float second = at > 0.24 ? 0.65 * exp(-(at - 0.24) * 8.0) : 0.0;
+  return min(1.0, first + second);
 }
 #endif
 
@@ -1437,6 +1494,20 @@ const ALIVE_MAP_FRAGMENT = /* glsl */ `
     vec2 snowAll = max(snowNear, snowFar) * uAliveSnow;
     sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(0.62, 0.74, 0.88), snowAll.y * 0.45);
     sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(1.0), snowAll.x);
+  #endif
+
+  #ifdef ALIVE_RAIN
+    // 굵은 빗줄기는 가까이서 빠르게, 가는 빗줄기는 멀리서 촘촘하게
+    float rainNear = aliveRainLayer(aliveUv, 34.0, 3.2, 3.4, aliveT, 0.5);
+    float rainFar = aliveRainLayer(aliveUv, 62.0, 5.5, 4.6, aliveT + 9.0, 0.55) * 0.6;
+    float rainAll = max(rainNear, rainFar) * uAliveRain;
+    sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(0.86, 0.93, 0.98), rainAll * 0.6);
+  #endif
+
+  #ifdef ALIVE_LIGHTNING
+    // 번개가 치면 그림이 위쪽부터 잠깐 환해진다
+    float flash = aliveLightning(aliveT) * uAliveLightning;
+    sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(1.0, 1.0, 0.9), flash * (0.22 + 0.3 * aliveUv.y));
   #endif
 
   #ifdef ALIVE_PETALS
