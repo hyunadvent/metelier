@@ -52,7 +52,22 @@ export type AliveMotion =
    * 눈송이처럼 아래로 내려앉으며 사라지고, 제자리에서 다시 나타난다 (amount: 내려가는 높이, 그림 높이 비율).
    * 내려가는 동안 좌우로 살랑이며 살짝 돈다
    */
-  | 'fall';
+  | 'fall'
+  /**
+   * 나비 날개처럼 몸통(pivot)을 가운데 두고 날개를 접었다 폈다 하며 팔랑이고, 살짝 떠다닌다
+   * (amount: 날개를 접는 비율, 0~1)
+   */
+  | 'flutter'
+  /**
+   * 해초나 꼬리처럼 밑동(pivot)에서 위로 갈수록 크게, 물결이 타고 올라가듯 좌우로 살랑인다.
+   * 밑동보다 아래는 움직이지 않는다 (amount: 밑동에서 그림 높이만큼 위의 자리가 오가는 폭, 그림 너비 비율)
+   */
+  | 'wave'
+  /**
+   * 헤엄치는 물고기처럼 머리(pivot)에서 꼬리로 물결이 지나가며 몸이 위아래로 굽이치고, 몸 전체가 살짝 오르내린다
+   * (amount: 머리에서 그림 너비만큼 떨어진 자리가 오르내리는 폭, 그림 높이 비율)
+   */
+  | 'swim';
 
 export interface AliveLayer {
   /** 이 네모 안에 통째로 들어가는 칸들이 한 층이다 (그림 좌표 0~1: 왼쪽, 위, 오른쪽, 아래) */
@@ -170,6 +185,111 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       { box: [0.68, 0.695, 0.92, 0.87], numbers: [8, 13], motion: 'sway', amount: 5, pivot: [0.73, 0.855], speed: 0.68, phase: 0.8 },
     ],
   },
+  // BEGIN-LION-BIRDHOUSE
+  // 구름 셋이 둥실둥실 일렁이고, 사자가 발밑을 딛고 천천히 숨 쉬며, 꼬리를 살랑인다.
+  // 사자에 맞닿은 물총·호스·물줄기는 사자와 똑같이 움직여야 맞닿은 선이 어긋나지 않는다 (같은 축, 같은 박자의 숨쉬기)
+  'water-lion': {
+    layers: [
+      // 사자 (갈기·꼬리털 3, 몸·얼굴·귀·팔 2, 귓속 16, 눈 17, 코 21, 입가 5, 입 23, 혀 24, 가슴·배 10, 뒷다리 14, 손에 쥔 물총 13·18·25)
+      { box: [0.18, 0.24, 0.8, 0.96], numbers: [2, 3, 5, 10, 13, 14, 16, 17, 18, 21, 23, 24, 25], motion: 'breathe', amount: 0.012, pivot: [0.62, 0.95], speed: 0.6, halo: 0.006 },
+      // 귀에 닿은 호스와 물총, 뿜는 물
+      { box: [0.07, 0.2, 0.3, 0.45], motion: 'breathe', amount: 0.012, pivot: [0.62, 0.95], speed: 0.6 },
+      // 손에 쥔 물총이 뿜는 물
+      { box: [0.04, 0.54, 0.225, 0.69], motion: 'breathe', amount: 0.012, pivot: [0.62, 0.95], speed: 0.6 },
+      // 구름 셋
+      { box: [0.03, 0.04, 0.43, 0.21], numbers: [5], motion: 'float', amount: 0.02, speed: 0.8 },
+      { box: [0.46, 0.025, 0.69, 0.12], numbers: [5], motion: 'float', amount: 0.016, phase: 0.4, speed: 0.7 },
+      { box: [0.8, 0.26, 1, 0.39], numbers: [5], motion: 'float', amount: 0.014, phase: 0.75, speed: 0.75 },
+      // 꼬리 (털 3, 꼬리 2). 몸(2)과 맞닿은 곳은 붙어 있다
+      { box: [0.75, 0.48, 0.97, 0.74], numbers: [2, 3], motion: 'sway', amount: 5, pivot: [0.79, 0.72], speed: 0.9, halo: 0.01, stick: 0.06, stickTo: { numbers: [2], box: [0.48, 0.66, 0.8, 0.96] } },
+    ],
+  },
+  // 꽃 다섯 송이가 꽃대 쪽을 축으로 천천히 흔들리고, 칠한 꽃잎 색의 꽃잎이 바람에 흩날리며,
+  // 새가 가지를 딛고 조금씩 몸을 움직인다. 꽃잎과 꽃술의 물감 번호만 가져가서 맞닿은 잎사귀와 지붕은 그대로 둔다
+  'flower-birdhouse': {
+    petals: {
+      from: [
+        [0.13, 0.17],
+        [0.13, 0.77],
+        [0.53, 0.72],
+        [0.76, 0.735],
+        [0.88, 0.775],
+      ],
+      amount: 1,
+    },
+    layers: [
+      // 왼쪽 위 큰 분홍 꽃 (꽃잎 2·3·31, 꽃술 33)
+      { box: [0.02, 0.08, 0.37, 0.34], numbers: [2, 3, 31, 33], motion: 'sway', amount: 2.5, pivot: [0.16, 0.32], speed: 0.5 },
+      // 왼쪽 아래 큰 빨강 꽃 (꽃잎 2·3, 꽃술 25·32·33)
+      { box: [0.04, 0.6, 0.47, 0.925], numbers: [2, 3, 25, 32, 33], motion: 'sway', amount: 2, pivot: [0.25, 0.91], speed: 0.45, phase: 0.55 },
+      // 가운데 노랑 꽃 (꽃잎 7, 꽃술 21)
+      { box: [0.475, 0.64, 0.705, 0.815], numbers: [7, 21], motion: 'sway', amount: 3.5, pivot: [0.545, 0.805], speed: 0.6, phase: 0.2 },
+      // 오른쪽 보라·주황 꽃 (꽃잎 11·13, 꽃술 21)
+      { box: [0.69, 0.67, 0.945, 0.86], numbers: [11, 13, 21], motion: 'sway', amount: 3.5, pivot: [0.76, 0.85], speed: 0.55, phase: 0.8 },
+      // 위쪽 꽃봉오리 (2·3)
+      { box: [0.29, 0.02, 0.42, 0.12], numbers: [2, 3], motion: 'sway', amount: 4, pivot: [0.31, 0.11], speed: 0.65, phase: 0.35 },
+      // 새 (머리·꼬리 20, 배 19, 날개·꼬리·부리 21, 깃 34·35·1, 다리 14): 가지를 딛고 몸을 까딱인다
+      { box: [0.7, 0.335, 0.955, 0.585], numbers: [1, 14, 19, 20, 21, 34, 35], motion: 'sway', amount: 2.5, pivot: [0.78, 0.53], speed: 0.9, phase: 0.1 },
+    ],
+  },
+  // END-LION-BIRDHOUSE
+  // 나비 둘이 팔랑이고, 고양이가 고개를 살짝살짝 움직이며(목은 리본과 몸에 붙어 있다), 꼬리를 살랑인다.
+  // 나비를 먼저 가져가야 고양이 머리 네모 안에 든 나비 더듬이 끝이 머리에 딸려 가지 않는다
+  'garden-kitten': {
+    layers: [
+      // 왼쪽 위 주황 나비 (날개 11, 무늬·몸통·더듬이 끝 13). 더듬이 선까지 함께 팔랑인다
+      { box: [0.08, 0.095, 0.24, 0.285], numbers: [11, 13], motion: 'flutter', amount: 0.42, pivot: [0.162, 0.22], speed: 1.1, halo: 0.025 },
+      // 오른쪽 분홍 나비 (날개 12, 무늬·몸통·더듬이 끝 14)
+      { box: [0.825, 0.18, 0.965, 0.36], numbers: [12, 14], motion: 'flutter', amount: 0.42, pivot: [0.89, 0.288], speed: 1.25, phase: 0.4, halo: 0.025 },
+      // 머리 (귀, 눈, 볼, 코, 입). 수염 선까지 함께 움직인다
+      {
+        box: [0.2, 0, 0.8, 0.535],
+        motion: 'sway',
+        amount: 2,
+        pivot: [0.5, 0.52],
+        speed: 0.6,
+        halo: 0.04,
+        stick: 0.12,
+        stickTo: { numbers: [2, 5, 7], box: [0.25, 0.44, 0.78, 0.7] },
+      },
+      // 꼬리 (엉덩이와 한 칸이라 밑동 아래는 그대로 두고 위만 살랑인다. 몸과 맞닿은 곳은 붙어 있다)
+      {
+        box: [0.62, 0.525, 0.77, 0.87],
+        numbers: [2],
+        motion: 'wave',
+        amount: 0.16,
+        pivot: [0.7, 0.7],
+        speed: 1.2,
+        stick: 0.04,
+        stickTo: { numbers: [2], box: [0.4, 0.5, 0.7, 0.9] },
+      },
+    ],
+  },
+  // 물방울(2)이 무리마다 박자를 달리해 떠오르고, 어룡이 머리에서 꼬리로 굽이치며 헤엄치고, 해초 넷이 살랑인다.
+  // 물방울을 먼저 가져가야 어룡 네모 안의 물방울(어룡 배와 같은 물감)이 어룡에 딸려 가지 않는다
+  'ocean-ichthyosaur': {
+    layers: [
+      { box: [0.8, 0.12, 0.94, 0.3], numbers: [2, 15], motion: 'rise', amount: 0.06, speed: 0.8 },
+      // 올리브색 해초에 맞닿은 물방울은 테두리가 해초와 나뉘어 있어 떠오르면 테두리가 끊기므로 그대로 둔다
+      { box: [0.84, 0.43, 0.93, 0.56], numbers: [2, 15], motion: 'rise', amount: 0.07, phase: 0.45, speed: 0.75 },
+      { box: [0.78, 0.65, 0.94, 0.91], numbers: [2, 15], motion: 'rise', amount: 0.08, phase: 0.8, speed: 0.7 },
+      // 어룡: 몸, 등지느러미, 꼬리, 지느러미, 눈 (머리 쪽 주둥이 끝을 축으로). 해초 끝(9·13)과 물보라(1)는 빼고
+      {
+        box: [0.06, 0.06, 0.94, 0.5],
+        numbers: [2, 3, 5, 8, 10, 12, 19, 21, 23, 25, 27, 28],
+        motion: 'swim',
+        amount: 0.024,
+        pivot: [0.9, 0.32],
+        speed: 0.8,
+      },
+      // 왼쪽 연두 해초, 가운데 짙은 초록 해초 둘, 오른쪽 올리브색 해초 (밑동은 산호 뒤). 줄기 선까지 함께 살랑인다.
+      // 잎 사이에 갇힌 물(1)도 함께 가져가야 그 물과 바다를 가르는 줄기가 찢어지지 않는다
+      { box: [0.03, 0.32, 0.24, 0.66], numbers: [9, 26, 1], motion: 'wave', amount: 0.06, pivot: [0.15, 0.65], speed: 0.7, halo: 0.012 },
+      { box: [0.22, 0.38, 0.4, 0.76], numbers: [13], motion: 'wave', amount: 0.06, pivot: [0.3, 0.76], speed: 0.65, phase: 0.3, halo: 0.012 },
+      { box: [0.32, 0.48, 0.6, 0.81], numbers: [7, 1], motion: 'wave', amount: 0.06, pivot: [0.38, 0.8], speed: 0.6, phase: 0.6, halo: 0.012 },
+      { box: [0.59, 0.54, 0.87, 0.88], numbers: [6, 26], motion: 'wave', amount: 0.055, pivot: [0.75, 0.88], speed: 0.68, phase: 0.15, halo: 0.012 },
+    ],
+  },
 };
 
 export function aliveRecipe(paintingId: string): AliveRecipe | null {
@@ -197,9 +317,9 @@ const MAX_LAYERS = 8;
 /** 층 지도의 값: 층 번호 × 이 값 (가까운 값으로 읽는다) */
 const LAYER_STEP = 16;
 
-const MOTION_KIND: Record<AliveMotion, number> = { float: 0, sway: 1, breathe: 2, wiggle: 3, leap: 4, rise: 5, fall: 6 };
-/** 붙어 있는 층(stick)은 움직임 종류에 이 값을 더해 셰이더에 알린다 */
-const STICK_FLAG = 8;
+const MOTION_KIND: Record<AliveMotion, number> = { float: 0, sway: 1, breathe: 2, wiggle: 3, leap: 4, rise: 5, fall: 6, flutter: 7, wave: 8, swim: 9 };
+/** 붙어 있는 층(stick)은 움직임 종류에 이 값을 더해 셰이더에 알린다 (움직임 종류보다 커야 한다) */
+const STICK_FLAG = 16;
 
 /** 층 지도와 층마다의 움직임 */
 export interface AliveLayers {
@@ -385,7 +505,11 @@ export function layerIdsFor(
   }
 
   // 둘레로 넓힌다: 층이 없는 자리로만, 가장 가까운 층이 가져간다 (선의 바깥 반쪽과 햇살 같은 둘레의 선)
-  const reach = layers.slice(0, MAX_LAYERS).map((layer) => Math.round((LAYER_GROW * w) / MASK_SIZE) + Math.round((layer.halo ?? 0) * w));
+  const grow = Math.round((LAYER_GROW * w) / MASK_SIZE);
+  const reach = layers.slice(0, MAX_LAYERS).map((layer) => grow + Math.round((layer.halo ?? 0) * w));
+  // halo 는 수염·더듬이처럼 바탕에 그린 선을 가져가려는 것이다. 움직이지 않는 다른 칸(꽃, 잎)의 테두리 선까지
+  // 가져가면 그 선만 움직여 찢어지므로, halo 로 넓힐 때는 그런 테두리 가까이에서 멈춘다
+  const blocked = reach.some((r) => r > grow) ? nearStillEdges(cells, owner, w, h, grow) : null;
   const dist = new Int32Array(w * h).fill(-1);
   let queue: number[] = [];
   for (let i = 0; i < ids.length; i++) {
@@ -408,6 +532,7 @@ export function layerIdsFor(
           if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
           const j = ny * w + nx;
           if (dist[j] >= 0) continue;
+          if (step > grow && blocked?.[j]) continue;
           dist[j] = step;
           ids[j] = layer;
           next.push(j);
@@ -418,6 +543,29 @@ export function layerIdsFor(
   }
   const numberAt = (i: number) => numberOf.get(cells[i]) ?? -1;
   return { ids, weight: stickWeights(ids, w, h, layers, numberAt), width: w, height: h };
+}
+
+/**
+ * 움직이지 않는 칸끼리 맞닿은 테두리에서 within 안쪽인 자리 (그 테두리 선이 그려진 자리).
+ * 층의 칸과 맞닿은 테두리는 치지 않는다 (그 선은 층과 함께 움직여야 한다)
+ */
+function nearStillEdges(cells: Uint16Array, owner: Uint8Array, w: number, h: number, within: number): Uint8Array {
+  const still = (i: number) => !owner[cells[i]];
+  const edge = (i: number) => {
+    const x = i % w;
+    const c = cells[i];
+    if (!still(i)) return false;
+    return (
+      (x > 0 && cells[i - 1] !== c && still(i - 1)) ||
+      (x < w - 1 && cells[i + 1] !== c && still(i + 1)) ||
+      (i >= w && cells[i - w] !== c && still(i - w)) ||
+      (i < w * (h - 1) && cells[i + w] !== c && still(i + w))
+    );
+  };
+  const dist = distanceFrom(edge, w, h, within + 1);
+  const out = new Uint8Array(w * h);
+  for (let i = 0; i < out.length; i++) out[i] = dist[i] <= within ? 1 : 0;
+  return out;
 }
 
 /** 거리 지도: from 인 자리에서 몇 칸 떨어졌는가 (limit 까지만 잰다. 그보다 멀면 limit) */
@@ -691,7 +839,7 @@ export function animatePicture(
       .replace('#include <map_fragment>', ALIVE_MAP_FRAGMENT);
   };
   // 살아 있는 그림끼리는 같은 셰이더를 쓰고 (층 수 같은 차이는 defines 가 가른다), 보통 그림과는 다른 셰이더를 쓴다
-  material.customProgramCacheKey = () => 'alive-picture-v3';
+  material.customProgramCacheKey = () => 'alive-picture-v4';
   material.needsUpdate = true;
   return trash;
 }
@@ -827,7 +975,26 @@ vec2 aliveSource(vec2 uv, vec4 move, vec2 pivot, float t, float weight, out floa
   float w = t * move.z + move.w + uAliveSeed * 1.7;
   // 가로세로 비율을 맞춰 돌린다
   vec2 d = (uv - pivot) * vec2(uAliveAspect, 1.0);
-  if (kind > 5.5) {
+  if (kind > 8.5) {
+    // 헤엄치기: 머리에서 멀어질수록 크게, 머리에서 꼬리로 물결이 지나가며 위아래로 굽이친다. 몸 전체도 살짝 오르내린다
+    float far = abs(uv.x - pivot.x);
+    float wag = amount * pow(far, 1.3) * sin(w * 1.3 - far * 6.0);
+    float bob = amount * 0.25 * sin(w * 0.55 + 0.8);
+    return uv - vec2(0.0, wag + bob);
+  } else if (kind > 7.5) {
+    // 살랑이기: 밑동에서 위로 갈수록 크게, 물결이 위로 타고 올라가며 좌우로 오간다 (밑동 아래는 그대로)
+    float up = max(0.0, uv.y - pivot.y);
+    float bend = amount * pow(up, 1.3) * (sin(w * 0.9 - up * 9.0) + 0.3 * sin(w * 1.7 - up * 17.0 + 1.1));
+    return uv - vec2(bend, 0.0);
+  } else if (kind > 6.5) {
+    // 팔랑이기: 몸통을 가운데 두고 날개를 접었다 편다 (빨리 접고 천천히 편다). 날갯짓에 맞춰 살짝 오르내리고 천천히 떠다닌다
+    float beat = 0.5 + 0.5 * sin(w * 4.2);
+    beat = beat * beat;
+    float fold = 1.0 - amount * beat;
+    vec2 drift = vec2(0.008 * sin(w * 0.37), 0.006 * sin(w * 0.61 + 0.7) + 0.004 * beat);
+    vec2 q = (uv - drift - pivot) * vec2(uAliveAspect, 1.0);
+    return pivot + vec2(q.x / fold, q.y) / vec2(uAliveAspect, 1.0);
+  } else if (kind > 5.5) {
     // 내려앉기: 한 번 내려가는 동안 p 가 0 에서 1 로. 좌우로 살랑이며 살짝 돌고, 처음엔 나타나고 끝엔 녹듯이 사라진다
     float p = fract(w * 0.14);
     alpha = smoothstep(0.0, 0.15, p) * (1.0 - smoothstep(0.6, 1.0, p));

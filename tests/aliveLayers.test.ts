@@ -47,6 +47,21 @@ describe('살아 있는 그림의 층', () => {
     expect(far).toBeGreaterThan(near + 150);
   });
 
+  it('halo 는 바탕의 선을 가져가되, 움직이지 않는 다른 칸의 테두리 앞에서 멈춘다', () => {
+    // 2 는 움직이는 칸(나비), 5 는 옆의 움직이지 않는 칸(꽃). 둘 사이는 바탕(1)
+    const near = regionMap(100, 100, [
+      { id: 2, x: [10, 19], y: [10, 19] },
+      { id: 5, x: [26, 35], y: [10, 19] },
+    ]);
+    const r = layerIdsFor(near, [{ box: [0, 0, 0.2, 0.2], motion: 'flutter', amount: 0.4, halo: 0.12 }]);
+    // 바탕은 멀리까지 가져간다 (수염, 더듬이)
+    expect(at(r, 23, 15).id).toBe(1);
+    expect(at(r, 15, 28).id).toBe(1);
+    // 꽃의 테두리와 꽃 안은 가져가지 않는다
+    expect(at(r, 25.8, 15).id).toBe(0);
+    expect(at(r, 30, 15).id).toBe(0);
+  });
+
   it('움직임을 정해 둔 그림은 모두 있는 그림이고, 층은 8개까지', () => {
     const ids = new Set(BUILTIN_PAINTINGS.map((p) => p.id));
     for (const [id, recipe] of Object.entries(ALIVE_RECIPES)) {
@@ -54,6 +69,8 @@ describe('살아 있는 그림의 층', () => {
       expect(recipe.layers?.length ?? 0).toBeLessThanOrEqual(8);
     }
     expect(ALIVE_RECIPES['goldfish-bowl']).toBeDefined();
+    expect(ALIVE_RECIPES['garden-kitten']).toBeDefined();
+    expect(ALIVE_RECIPES['ocean-ichthyosaur']).toBeDefined();
   });
 
   it('흩날리는 꽃잎은 색을 가져올 자리를 텍스처 uv(아래가 0)로 바꾸고, 자리가 없으면 날리지 않는다', () => {
