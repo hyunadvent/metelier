@@ -585,9 +585,9 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
     rain: 1,
     lightning: 1,
   },
-  // 웅크린 산토끼가 가만히 숨을 쉰다 (흰 바탕은 그대로)
+  // 웅크린 산토끼가 위아래로 숨을 쉰다. 수염이 흰 바탕 칸 위의 선이라, 바탕까지 그림 전체를 함께 움직인다 (수염이 잘리지 않게)
   'young-hare': {
-    layers: [{ box: [0.02, 0.03, 0.98, 0.97], motion: 'breathe', amount: 0.012, pivot: [0.5, 0.9], speed: 0.8, halo: 0.008 }],
+    layers: [{ box: [0, 0, 1, 1], motion: 'breathe', amount: 0.03, pivot: [0.5, 0.92], speed: 0.8 }],
   },
   'sunny-turtle': {
     billow: [3],
