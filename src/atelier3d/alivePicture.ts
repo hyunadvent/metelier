@@ -288,6 +288,168 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       { box: [0.59, 0.54, 0.87, 0.88], numbers: [6, 26], motion: 'wave', amount: 0.055, pivot: [0.75, 0.88], speed: 0.68, phase: 0.15, halo: 0.012 },
     ],
   },
+  // 함박눈이 내리고, 하늘에 그려 둔 눈송이(14)가 무리마다 박자를 달리해 내려앉으며, 강물(3)과 얼음 연못(13)에 빛이 일렁인다
+  'winter-cabin': {
+    snow: 0.8,
+    billow: [3, 13],
+    layers: [
+      { box: [0, 0, 0.26, 0.21], numbers: [14], motion: 'fall', amount: 0.05, speed: 0.55 },
+      { box: [0.26, 0, 0.52, 0.21], numbers: [14], motion: 'fall', amount: 0.05, phase: 0.5, speed: 0.6 },
+      { box: [0.52, 0, 0.76, 0.21], numbers: [14], motion: 'fall', amount: 0.05, phase: 0.25, speed: 0.5 },
+      { box: [0.76, 0, 1, 0.21], numbers: [14], motion: 'fall', amount: 0.05, phase: 0.75, speed: 0.58 },
+    ],
+  },
+  // 칠한 꽃잎 색의 꽃잎이 바람에 흩날리고, 둘레의 작은 별(25·27) 여덟이 박자를 달리해 반짝반짝 갸웃거린다.
+  // 모란은 잎사귀와 빈틈없이 맞닿아 있어 송이째 움직이지 않는다 (움직이면 맞닿은 선이 벌어진다)
+  'rose-peony': {
+    petals: {
+      from: [
+        [0.465, 0.26],
+        [0.445, 0.38],
+        [0.63, 0.56],
+        [0.505, 0.68],
+        [0.265, 0.875],
+      ],
+      amount: 1,
+    },
+    layers: [
+      { box: [0.17, 0.01, 0.235, 0.07], numbers: [25, 27], motion: 'wiggle', amount: 14, speed: 1.1, halo: 0.004 },
+      { box: [0.955, 0.245, 1, 0.3], numbers: [25, 27], motion: 'wiggle', amount: 14, speed: 0.9, phase: 0.3, halo: 0.004 },
+      { box: [0.095, 0.365, 0.14, 0.415], numbers: [25, 27], motion: 'wiggle', amount: 14, speed: 1.2, phase: 0.6, halo: 0.004 },
+      { box: [0.955, 0.4, 0.995, 0.445], numbers: [25, 27], motion: 'wiggle', amount: 14, speed: 1, phase: 0.85, halo: 0.004 },
+      { box: [0.02, 0.55, 0.06, 0.6], numbers: [25, 27], motion: 'wiggle', amount: 14, speed: 0.95, phase: 0.15, halo: 0.004 },
+      { box: [0.955, 0.775, 1, 0.82], numbers: [25, 27], motion: 'wiggle', amount: 14, speed: 1.15, phase: 0.45, halo: 0.004 },
+      { box: [0.015, 0.89, 0.06, 0.94], numbers: [25, 27], motion: 'wiggle', amount: 14, speed: 1.05, phase: 0.7, halo: 0.004 },
+      { box: [0.315, 0.945, 0.36, 0.99], numbers: [25, 27], motion: 'wiggle', amount: 14, speed: 0.85, phase: 0.95, halo: 0.004 },
+    ],
+  },
+  // 소용돌이치는 하늘(1·2·4·5·6·8·22·28)과 밀밭(3·7·17)이 바람에 일렁이고,
+  // 사이프러스(짙은 초록·남색)가 밑동을 딛고 불꽃처럼 살랑인다
+  'cypress-wheat': {
+    billow: [1, 2, 4, 5, 6, 8, 22, 28, 3, 7, 17],
+    layers: [
+      {
+        box: [0.69, 0, 0.99, 0.62],
+        numbers: [10, 12, 13, 15, 16, 19, 21, 25, 27, 31],
+        motion: 'wave',
+        amount: 0.012,
+        pivot: [0.84, 0.6],
+        speed: 0.6,
+        halo: 0.004,
+      },
+    ],
+  },
+  // 음표 둘이 박자를 달리해 까딱까딱 오르내리고, 하마가 발밑을 딛고 숨을 크게 쉬며 노래한다.
+  // 음표를 먼저 가져가야 하마 네모 안에 걸친 오른쪽 음표가 하마에 딸려 가지 않는다
+  'singing-hippo': {
+    layers: [
+      { box: [0.03, 0.2, 0.155, 0.345], numbers: [11], motion: 'leap', amount: 0.014, speed: 1.3, halo: 0.012 },
+      { box: [0.8, 0.185, 0.955, 0.345], numbers: [10, 13], motion: 'leap', amount: 0.014, speed: 1.2, phase: 0.5, halo: 0.012 },
+      // 하마 (몸, 귀, 입속, 혀, 이, 팔다리, 발톱, 꼬리)
+      { box: [0.16, 0.04, 0.9, 0.99], motion: 'breathe', amount: 0.014, pivot: [0.45, 0.97], speed: 0.8, halo: 0.006 },
+    ],
+  },
+  // 범고래가 물 위로 솟았다 내려앉고(눈의 반짝임까지 함께), 물방울이 무리마다 박자를 달리해 떠오르며,
+  // 하트가 갸웃거리고, 눈꽃 셋이 천천히 돈다. 바닷물(2·7)에는 빛이 일렁인다.
+  // 범고래를 먼저 가져가야 몸의 무늬(10)가 물방울에 딸려 가지 않는다
+  'baby-orca': {
+    billow: [2, 7],
+    layers: [
+      { box: [0.23, 0.255, 0.9, 0.68], numbers: [3, 4, 10], motion: 'leap', amount: 0.014, pivot: [0.56, 0.47], speed: 0.8, halo: 0.006 },
+      { box: [0.26, 0.41, 0.45, 0.48], numbers: [1], motion: 'leap', amount: 0.014, pivot: [0.56, 0.47], speed: 0.8 },
+      { box: [0.1, 0.15, 0.5, 0.52], numbers: [2, 3, 5, 10, 11, 12], motion: 'rise', amount: 0.05, speed: 0.75 },
+      { box: [0.5, 0.15, 0.95, 0.52], numbers: [2, 3, 5, 10, 11, 12], motion: 'rise', amount: 0.05, phase: 0.5, speed: 0.7 },
+      { box: [0.49, 0.145, 0.58, 0.235], numbers: [9], motion: 'wiggle', amount: 7, speed: 1.1 },
+      { box: [0.31, 0.15, 0.42, 0.265], numbers: [1], motion: 'wiggle', amount: 10, speed: 0.5 },
+      { box: [0.755, 0.2, 0.87, 0.315], numbers: [1], motion: 'wiggle', amount: 10, speed: 0.45, phase: 0.4 },
+      { box: [0.17, 0.245, 0.265, 0.35], numbers: [1], motion: 'wiggle', amount: 10, speed: 0.55, phase: 0.7 },
+    ],
+  },
+  // 칠한 꽃잎 색의 꽃잎이 흩날리고, 바구니 속 꽃 넷과 땅에 놓인 꽃 둘이 가운데를 축으로 살짝살짝 갸웃거리며,
+  // 오른쪽 튤립이 꽃대를 축으로 흔들린다. 꽃잎의 물감 번호만 가져가서 맞닿은 잎사귀와 과일은 그대로 둔다
+  'fruit-flower-basket': {
+    petals: {
+      from: [
+        [0.32, 0.284],
+        [0.49, 0.46],
+        [0.19, 0.47],
+        [0.14, 0.86],
+        [0.715, 0.885],
+      ],
+      amount: 1,
+    },
+    layers: [
+      // 분홍 꽃 (꽃잎 14)
+      { box: [0.26, 0.22, 0.5, 0.4], numbers: [14], motion: 'wiggle', amount: 1.5, pivot: [0.375, 0.31], speed: 0.6 },
+      // 보라 꽃 (꽃잎 13)
+      { box: [0.12, 0.42, 0.34, 0.6], numbers: [13], motion: 'wiggle', amount: 1.5, pivot: [0.235, 0.515], speed: 0.55, phase: 0.3 },
+      // 가운데 노랑 꽃 (꽃잎 4, 꽃술 12)
+      { box: [0.27, 0.37, 0.57, 0.595], numbers: [4, 12], motion: 'wiggle', amount: 1.5, pivot: [0.42, 0.48], speed: 0.5, phase: 0.65 },
+      // 주황 꽃 (꽃잎 17)
+      { box: [0.6, 0.3, 0.82, 0.48], numbers: [17], motion: 'wiggle', amount: 1.5, pivot: [0.71, 0.385], speed: 0.6, phase: 0.85 },
+      // 왼쪽 아래 노랑·주황 꽃 (꽃잎 4·15, 꽃술 32)
+      { box: [0.07, 0.72, 0.35, 0.94], numbers: [4, 15, 32], motion: 'wiggle', amount: 3, pivot: [0.21, 0.84], speed: 0.7, phase: 0.2 },
+      // 오른쪽 아래 주황·분홍 꽃 (꽃잎 16·21)
+      { box: [0.65, 0.75, 0.9, 0.95], numbers: [16, 21], motion: 'wiggle', amount: 3, pivot: [0.765, 0.855], speed: 0.65, phase: 0.55 },
+      // 오른쪽 튤립 (4·15·16)
+      { box: [0.85, 0.62, 0.96, 0.73], numbers: [4, 15, 16, 27], motion: 'sway', amount: 4, pivot: [0.9, 0.725], speed: 0.8, phase: 0.4 },
+    ],
+  },
+  // 따로 떨어져 핀 꽃 여덟 송이가 박자를 달리해 가운데(꽃술 13)를 축으로 천천히 갸웃거리고, 칠한 꽃잎 색의 꽃잎이 조금씩 흩날린다
+  'pastel-flowers': {
+    petals: {
+      from: [
+        [0.663, 0.198],
+        [0.266, 0.132],
+        [0.684, 0.325],
+        [0.508, 0.625],
+        [0.456, 0.75],
+      ],
+      amount: 0.7,
+    },
+    layers: [
+      { box: [0.525, 0.13, 0.71, 0.265], numbers: [3, 13], motion: 'wiggle', amount: 4, pivot: [0.618, 0.198], speed: 0.5 },
+      { box: [0.13, 0.07, 0.31, 0.2], numbers: [5, 13], motion: 'wiggle', amount: 4, pivot: [0.221, 0.132], speed: 0.45, phase: 0.3 },
+      { box: [0.555, 0.265, 0.725, 0.385], numbers: [6, 13], motion: 'wiggle', amount: 4, pivot: [0.639, 0.325], speed: 0.55, phase: 0.6 },
+      { box: [0.37, 0.56, 0.555, 0.69], numbers: [9, 13], motion: 'wiggle', amount: 4, pivot: [0.463, 0.625], speed: 0.5, phase: 0.15 },
+      { box: [0.32, 0.685, 0.5, 0.81], numbers: [5, 13], motion: 'wiggle', amount: 4, pivot: [0.411, 0.75], speed: 0.48, phase: 0.8 },
+      { box: [0.565, 0.62, 0.745, 0.745], numbers: [9, 13], motion: 'wiggle', amount: 4, pivot: [0.656, 0.681], speed: 0.52, phase: 0.45 },
+      { box: [0.145, 0.24, 0.33, 0.365], numbers: [5, 13], motion: 'wiggle', amount: 4, pivot: [0.235, 0.303], speed: 0.46, phase: 0.7 },
+      { box: [0.485, 0.435, 0.67, 0.565], numbers: [6, 13], motion: 'wiggle', amount: 4, pivot: [0.577, 0.5], speed: 0.54, phase: 0.95 },
+    ],
+  },
+  // 구름 넷(8)이 둥실둥실 떠다니고, 냇물(2)과 햇살(9)에 빛이 일렁이며, 앞쪽 들꽃 넷이 꽃대를 축으로 흔들린다
+  'mountain-village': {
+    billow: [2, 9],
+    layers: [
+      { box: [0.09, 0.035, 0.24, 0.135], numbers: [8], motion: 'float', amount: 0.014, speed: 0.8 },
+      { box: [0.26, 0.025, 0.48, 0.18], numbers: [8], motion: 'float', amount: 0.012, phase: 0.35, speed: 0.7 },
+      { box: [0.535, 0.015, 0.73, 0.125], numbers: [8], motion: 'float', amount: 0.014, phase: 0.6, speed: 0.75 },
+      { box: [0.76, 0, 1, 0.13], numbers: [8], motion: 'float', amount: 0.012, phase: 0.85, speed: 0.65 },
+      // 오른쪽 빨강 꽃, 오른쪽 아래 노랑 꽃, 왼쪽 빨강 꽃, 왼쪽 노랑 꽃
+      { box: [0.91, 0.75, 0.995, 0.87], numbers: [9, 20, 23, 24, 28], motion: 'sway', amount: 3, pivot: [0.955, 0.87], speed: 0.7 },
+      { box: [0.9, 0.885, 0.975, 0.975], numbers: [9, 20, 22, 28], motion: 'sway', amount: 3, pivot: [0.94, 0.975], speed: 0.65, phase: 0.4 },
+      { box: [0.19, 0.865, 0.245, 0.94], numbers: [22, 23, 24, 28], motion: 'sway', amount: 3.5, pivot: [0.22, 0.94], speed: 0.75, phase: 0.2 },
+      { box: [0.32, 0.845, 0.38, 0.915], numbers: [9, 20, 22, 28], motion: 'sway', amount: 3.5, pivot: [0.35, 0.915], speed: 0.7, phase: 0.7 },
+    ],
+  },
+  // 밤하늘의 소용돌이(파랑·청록)가 일렁이고, 별 일곱과 달이 박자를 달리해 숨 쉬듯 커졌다 작아지며 빛난다.
+  // 별은 별빛 물감 번호만 가져가서 둘레의 하늘 붓자국은 그대로 둔다.
+  // 사이프러스는 별과 맞닿아 있어 흔들면 별빛이 번지므로 그대로 둔다
+  'starry-night': {
+    billow: [1, 2, 3, 4, 5, 8, 9, 10, 15, 19],
+    layers: [
+      { box: [0.05, 0, 0.145, 0.1], numbers: [23, 26, 35], motion: 'breathe', amount: 0.07, pivot: [0.098, 0.04], speed: 1.1 },
+      { box: [0.295, 0, 0.38, 0.08], numbers: [23, 25], motion: 'breathe', amount: 0.07, pivot: [0.338, 0.03], speed: 0.9, phase: 0.3 },
+      { box: [0.565, 0, 0.665, 0.13], numbers: [23, 26, 35], motion: 'breathe', amount: 0.07, pivot: [0.616, 0.06], speed: 1, phase: 0.6 },
+      { box: [0.665, 0.145, 0.76, 0.285], numbers: [23, 24, 26], motion: 'breathe', amount: 0.07, pivot: [0.712, 0.215], speed: 0.95, phase: 0.15 },
+      { box: [0.285, 0.275, 0.345, 0.36], numbers: [12, 34], motion: 'breathe', amount: 0.07, pivot: [0.316, 0.317], speed: 1.15, phase: 0.8 },
+      { box: [0.275, 0.44, 0.405, 0.62], numbers: [11, 39], motion: 'breathe', amount: 0.05, pivot: [0.34, 0.531], speed: 0.8, phase: 0.45 },
+      // 달무리(12), 달빛(11), 초승달(31)
+      { box: [0.795, 0, 1, 0.335], numbers: [11, 12, 31], motion: 'breathe', amount: 0.025, pivot: [0.905, 0.165], speed: 0.6, phase: 0.2 },
+      { box: [0.38, 0.01, 0.435, 0.085], numbers: [23, 24], motion: 'breathe', amount: 0.07, pivot: [0.407, 0.047], speed: 1.05, phase: 0.9 },
+    ],
+  },
 };
 
 export function aliveRecipe(paintingId: string): AliveRecipe | null {
@@ -305,6 +467,9 @@ const LAYER_SIZE = 1024;
 const BACK_SIZE = 512;
 /** 일렁이는 칸의 테두리에서 움직임이 잦아드는 폭 (움직임 지도 픽셀) */
 const MASK_SOFTEN = 6;
+/** 그림 가장자리에서 이만큼(그림 너비 비율)은 일렁이지 않고, 그 안쪽으로 EDGE_SOFTEN 만큼에 걸쳐 움직임이 살아난다 */
+const EDGE_STILL = 0.01;
+const EDGE_SOFTEN = 0.03;
 /**
  * 층을 칸 둘레로 넓히는 폭 (움직임 지도 픽셀).
  * 칸 지도는 테두리 선을 이웃한 두 칸이 반씩 나눠 가지므로, 선 전체가 층과 함께 움직이게 바깥 반쪽까지 가져간다.
@@ -439,7 +604,11 @@ function buildFlow(map: RegionMap, recipe: AliveRecipe, meta: PaintingMeta | nul
   for (let k = 0; k < out.length; k += 4) {
     // 안쪽은 1 에 가깝고 테두리는 0.5 쯤: 0.5 아래를 잘라 테두리에서 0 이 되게 한다
     const inner = Math.max(0, (blurred[k] / 255 - 0.5) * 2);
-    out[k] = out[k] ? Math.round(inner * 255) : 0;
+    // 그림 가장자리는 움직이지 않는다: 그림을 두른 테두리 선이 휘거나, 그림 밖을 읽어 가장자리가 번지지 않게
+    const p = k >> 2;
+    const toEdge = Math.min(p % w, w - 1 - (p % w), Math.floor(p / w), h - 1 - Math.floor(p / w)) / w;
+    const away = Math.max(0, Math.min(1, (toEdge - EDGE_STILL) / EDGE_SOFTEN));
+    out[k] = out[k] ? Math.round(inner * away * 255) : 0;
   }
   rctx.putImageData(img, 0, 0);
 
