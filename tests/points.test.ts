@@ -7,7 +7,7 @@ describe('색칠 포인트', () => {
   it('초급 10, 중급 20, 고급 40. 사진 그림은 0', () => {
     expect(LEVEL_POINTS).toEqual({ easy: 10, normal: 20, hard: 40 });
     expect(pointsFor('sunny-kitten')).toBe(10);
-    expect(pointsFor('garden-kitten')).toBe(20);
+    expect(pointsFor('flower-birdhouse')).toBe(20);
     expect(pointsFor('cypress-wheat')).toBe(40);
     expect(pointsFor('photo-abc')).toBe(0);
     // 파일까지 지운 그림은 포인트도 없다 (그 기록은 들어올 때 치워진다)

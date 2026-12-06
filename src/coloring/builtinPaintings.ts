@@ -17,10 +17,10 @@ export interface BuiltinPainting {
   level: PaintingLevel;
 }
 
-/** 칸 수로 난이도를 정한다: 100 이하 초급, 300 이하 중급, 그보다 많으면 고급 (전문가 난이도는 일단 뺐다) */
+/** 칸 수로 난이도를 정한다: 150 이하 초급, 400 이하 중급, 그보다 많으면 고급 (전문가 난이도는 일단 뺐다) */
 export function levelFor(cells: number): PaintingLevel {
-  if (cells <= 100) return 'easy';
-  if (cells <= 300) return 'normal';
+  if (cells <= 150) return 'easy';
+  if (cells <= 400) return 'normal';
   return 'hard';
 }
 

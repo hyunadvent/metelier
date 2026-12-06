@@ -26,8 +26,8 @@ describe('처음부터 들어 있는 그림', () => {
     expect(BUILTIN_PAINTINGS.some((p) => p.level === 'easy')).toBe(true);
   });
 
-  it('칸 수로 난이도를 가른다: 100 이하 초급, 300 이하 중급, 그 위는 고급', () => {
-    expect([levelFor(1), levelFor(100), levelFor(101), levelFor(300), levelFor(301), levelFor(5000)])
+  it('칸 수로 난이도를 가른다: 150 이하 초급, 400 이하 중급, 그 위는 고급', () => {
+    expect([levelFor(1), levelFor(150), levelFor(151), levelFor(400), levelFor(401), levelFor(5000)])
       .toEqual(['easy', 'easy', 'normal', 'normal', 'hard', 'hard']);
   });
 });
