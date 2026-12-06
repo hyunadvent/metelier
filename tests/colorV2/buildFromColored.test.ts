@@ -16,7 +16,7 @@ function image(width: number, height: number, paint: (x: number, y: number) => R
 
 /** 시험 그림은 작으므로 크기에 맞춰 줄이지 않은 값을 쓴다: 긴 쪽을 2048 로 본다 */
 const settings = { ...DEFAULT_COLOR_BUILD };
-const build = (data: Uint8ClampedArray, w: number, h: number) => buildFromColored(data, w, h, { ...settings, minArea: 60 * (2048 / Math.max(w, h)) ** 2, minHalfWidth: 1.5 * (2048 / Math.max(w, h)), labelScreen: 360 * (Math.max(w, h) / 2048) });
+const build = (data: Uint8ClampedArray, w: number, h: number) => buildFromColored(data, w, h, { ...settings, minArea: 60 * (2048 / Math.max(w, h)) ** 2, speckArea: 16 * (2048 / Math.max(w, h)) ** 2, minHalfWidth: 1.5 * (2048 / Math.max(w, h)), labelScreen: 360 * (Math.max(w, h) / 2048) });
 
 describe('색칠본 한 장으로 그림 만들기', () => {
   it('테두리가 없어도 색이 다르면 칸을 나누고 그 경계에 얇은 선을 긋는다', () => {
@@ -137,6 +137,25 @@ describe('색칠본 한 장으로 그림 만들기', () => {
     const p = r.painting;
     const dot = p.palette.find((e) => e.number === p.assignment[p.seg.ids[60 * w + 120] - 1])!.color;
     expect(dot).toBe('#3C6EDC');
+  });
+
+  it('테두리에 갇힌 작은 조각은 옆 칸에 딸려 가지 않고 제 색의 칸이 된다 (보이지 않는 점은 선이 된다)', () => {
+    const w = 300;
+    const h = 200;
+    const YELLOW: Rgb = [240, 210, 120];
+    const inBox = (x: number, y: number, x0: number, y0: number, size: number) => x >= x0 && x < x0 + size && y >= y0 && y < y0 + size;
+    // 초록 바탕에 검은 틀(굵기 3)로 둘러싸인 노란 창유리(6x6), 그리고 검은 덩어리 속의 노란 점(3x3)
+    const r = build(
+      image(w, h, (x, y) => (inBox(x, y, 100, 100, 6) || inBox(x, y, 204, 44, 3) ? YELLOW : inBox(x, y, 97, 97, 12) || inBox(x, y, 200, 40, 11) ? INK : GREEN)),
+      w,
+      h,
+    );
+    const p = r.painting;
+    expect(r.cells).toBe(2);
+    expect(p.seg.ids[102 * w + 102]).not.toBe(p.seg.ids[20 * w + 20]);
+    expect(p.palette.find((e) => e.number === p.assignment[p.seg.ids[102 * w + 102] - 1])!.color).toBe('#F0D278');
+    expect(p.darkness[102 * w + 102]).toBe(0);
+    expect(p.darkness[45 * w + 205]).toBeGreaterThanOrEqual(110);
   });
 
   it('잡티(아주 작은 점)는 칸이 되지 않는다', () => {

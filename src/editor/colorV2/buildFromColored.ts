@@ -40,6 +40,11 @@ export interface ColorBuildSettings {
   smoothRadius: number;
   /** 이보다 작은 색 덩어리는 잡티로 보고 둘레에 흡수시킨다 (넓이) */
   minArea: number;
+  /**
+   * 선에 갇힌 덩어리가 이보다 작으면 (넓이) 눈에 보이지도 눌리지도 않는 점이다: 칸으로 삼지 않고 선으로 채운다.
+   * 그보다 크면 작아도 제 색의 칸이 된다 (옆 칸에 딸려 들어가 다른 색으로 칠해지지 않는다)
+   */
+  speckArea: number;
   /** 폭(반지름)이 이보다 좁은 색 덩어리는 두 색 사이의 번진 띠로 보고 둘레에 흡수시킨다 (길이) */
   minHalfWidth: number;
   /**
@@ -80,6 +85,7 @@ export const DEFAULT_COLOR_BUILD: ColorBuildSettings = {
   colors: 48,
   smoothRadius: 1,
   minArea: 60,
+  speckArea: 16,
   minHalfWidth: 1.5,
   sameDeltaE: 10,
   joinDistance: 16,
@@ -164,6 +170,7 @@ export function scaledColorSettings(settings: ColorBuildSettings, width: number,
     borderSmooth: Math.max(1, Math.round(settings.borderSmooth * k)),
     smoothRadius: Math.max(1, Math.round(settings.smoothRadius * k)),
     minArea: Math.max(1, Math.round(settings.minArea * k * k)),
+    speckArea: Math.max(1, Math.round(settings.speckArea * k * k)),
     minHalfWidth: settings.minHalfWidth * k,
     lineWidth: Math.max(1, Math.round(settings.lineWidth * k)),
   };
@@ -567,9 +574,28 @@ export function buildFromColored(colored: Uint8ClampedArray | Uint8Array, width:
     owner[i] = !c ? (blur[i] ? 0 : -1) : size[c] < s.minArea || halfWidth[c] < s.minHalfWidth ? 0 : c;
   }
   spread(owner, width);
-  // 선에 갇혀 흡수해 줄 이웃이 없는 덩어리: 잡티만큼 작으면 칸으로 삼지 않고 (선 아래 픽셀처럼 가까운 칸에 들어간다),
-  // 그보다 크면 좁아도 그대로 칸이 된다 (규칙 4: 작아도 제 색을 가진 칸)
-  for (let i = 0; i < n; i++) if (owner[i] === 0) owner[i] = size[first.comp[i]] < s.minArea ? -1 : first.comp[i];
+  // 선에 갇혀 흡수해 줄 이웃이 없는 덩어리는 작고 좁아도 그대로 칸이 된다 (규칙 4: 작아도 제 색을 가진 칸).
+  // 칸으로 삼지 않으면 선 아래 픽셀처럼 가장 가까운 칸에 딸려 들어가, 창유리나 돌벽 조각이 옆 칸의 색으로 칠해진다.
+  // 보이지 않을 만큼 작은 점(speckArea 미만)만 선으로 채운다
+  let trapped = false;
+  for (let i = 0; i < n; i++) {
+    const c = first.comp[i];
+    if (owner[i] !== 0 || !c) continue;
+    if (size[c] >= s.speckArea) {
+      owner[i] = c;
+      trapped = true;
+    } else {
+      owner[i] = -1;
+      line[i] = 1;
+    }
+  }
+  // 갇힌 칸 둘레의 번진 자리는 그 칸이 갖는다. 그래도 어느 칸에도 닿지 않는 번진 자리는 테두리의 일부다
+  if (trapped) spread(owner, width);
+  for (let i = 0; i < n; i++) {
+    if (owner[i] !== 0) continue;
+    owner[i] = -1;
+    line[i] = 1;
+  }
 
   // 4. 맞닿은 덩어리의 색이 눈으로 거의 같으면 한 칸으로 합친다 (가까운 쌍부터, 합친 뒤의 평균 색으로 다시 본다)
   // 덩어리의 색은 테두리에서 떨어진 픽셀로 잰다 (그런 픽셀이 있는 덩어리만): 테두리 둘레에는 테두리 색이 옅게 번져 있어,
