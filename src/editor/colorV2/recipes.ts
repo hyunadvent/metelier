@@ -40,6 +40,7 @@ export const COLOR_RECIPES: ColorRecipe[] = [
   { id: 'the-scream', colored: 'docs/samples/the-scream-colored.webp', lineart: 'docs/samples/the-scream-lineart.webp' },
   { id: 'great-wave', colored: 'docs/samples/great-wave-colored.webp', lineart: 'docs/samples/great-wave-lineart.webp' },
   { id: 'lakeside-village', colored: 'docs/samples/lakeside-village-colored.webp', lineart: 'docs/samples/lakeside-village-lineart.webp' },
+  { id: 'autumn-alyscamps', colored: 'docs/samples/autumn-alyscamps-colored.webp', lineart: 'docs/samples/autumn-alyscamps-lineart.webp' },
   // 거북이의 선화는 채색본과 그림 비율·선이 달라 겹치면 선이 두 겹이 되므로, 선이 또렷한 채색본만으로 만든다
   { id: 'sunny-turtle', colored: 'docs/samples/sunny-turtle-colored.webp' },
 ];

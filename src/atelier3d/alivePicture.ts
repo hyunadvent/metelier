@@ -519,6 +519,21 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
   'lakeside-village': {
     billow: [2, 3, 4, 5, 8, 15, 18, 37, 38, 43, 47],
   },
+  // 가을 하늘의 결이 일렁이고, 길 위로 낙엽이 흩날린다 (나무, 돌길, 사람은 그대로)
+  'autumn-alyscamps': {
+    billow: [4, 6, 8, 11, 12, 25],
+    petals: {
+      from: [
+        [0.2551, 0.1348],
+        [0.2799, 0.2158],
+        [0.5049, 0.4199],
+        [0.554, 0.8662],
+        [0.4957, 0.5498],
+      ],
+      amount: 1,
+      many: 1.5,
+    },
+  },
   'sunny-turtle': {
     billow: [3],
     layers: [{ box: [0.03, 0.32, 1, 0.99], motion: 'leap', amount: 0.012, pivot: [0.5, 0.66], speed: 0.9, halo: 0.008 }],
