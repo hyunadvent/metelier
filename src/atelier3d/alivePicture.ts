@@ -582,8 +582,8 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
   },
   // 정글에 비가 쏟아지고, 가끔 번개가 번쩍인다 (일렁이는 것은 없다)
   'tiger-storm': {
-    rain: 0.9,
-    lightning: 0.9,
+    rain: 1,
+    lightning: 1,
   },
   'sunny-turtle': {
     billow: [3],
@@ -1272,7 +1272,7 @@ float aliveRainLayer(vec2 uv, float columns, float rows, float speed, float t, f
   vec2 f = fract(p);
   float h = aliveRainHash(cell + columns);
   if (h > density) return 0.0;
-  float across = 1.0 - smoothstep(0.1, 0.24, abs(f.x - 0.5));
+  float across = 1.0 - smoothstep(0.025, 0.075, abs(f.x - 0.5));
   // 빗금: 아래쪽(앞머리)이 진하고 위로 갈수록 옅어진다
   float len = 0.45 + 0.4 * aliveRainHash(cell + 5.1);
   float along = smoothstep(0.0, 0.08, f.y) * (1.0 - smoothstep(len * 0.3, len, f.y));
@@ -1507,7 +1507,7 @@ const ALIVE_MAP_FRAGMENT = /* glsl */ `
   #ifdef ALIVE_LIGHTNING
     // 번개가 치면 그림이 위쪽부터 잠깐 환해진다
     float flash = aliveLightning(aliveT) * uAliveLightning;
-    sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(1.0, 1.0, 0.9), flash * (0.22 + 0.3 * aliveUv.y));
+    sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(1.0, 1.0, 0.9), flash * (0.5 + 0.4 * aliveUv.y));
   #endif
 
   #ifdef ALIVE_PETALS
