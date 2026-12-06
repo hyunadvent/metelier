@@ -264,7 +264,8 @@ export function OutfitDialog({ outfit, onChange, unlocks, points, onBuy, onClose
           다 했어요
         </button>
         <button className="button" data-testid="outfit-buy" disabled={toBuy.length === 0} onClick={() => setBuying(true)}>
-          🛒 구매{toBuy.length ? ` (${toBuy.length})` : ''}
+          {/* 입어 보는 의상이 있으면 몇 개를 몇 포인트에 사는지 버튼에 바로 보인다 */}
+          🛒 구매{toBuy.length ? ` (${toBuy.length}개 · 🎨 ${total}포인트)` : ''}
         </button>
       </div>
       {buying && (
