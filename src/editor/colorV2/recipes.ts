@@ -24,4 +24,8 @@ export const COLOR_RECIPES: ColorRecipe[] = [
   { id: 'flower-teapot', colored: 'docs/samples/flower-teapot-colored.webp' },
   { id: 'water-lion', colored: 'docs/samples/water-lion-colored.webp' },
   { id: 'flower-birdhouse', colored: 'docs/samples/flower-birdhouse-colored.webp' },
+  { id: 'singing-hippo', colored: 'docs/samples/singing-hippo-colored.webp' },
+  { id: 'baby-orca', colored: 'docs/samples/baby-orca-colored.webp' },
+  { id: 'fruit-flower-basket', colored: 'docs/samples/fruit-flower-basket-colored.webp' },
+  { id: 'pastel-flowers', colored: 'docs/samples/pastel-flowers-colored.webp' },
 ];
