@@ -544,6 +544,20 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       shape: 'maple',
     },
   },
+  // 함박눈이 내리고 하늘만 일렁인다 (건물, 나무, 마차, 사람은 그대로)
+  // 하늘의 물감이 건물 벽에도 쓰여서, 지붕 위쪽 하늘 자리 안에서만 일렁이게 한다
+  'winter-boulevard': {
+    snow: 0.8,
+    billow: [2, 3, 5, 8, 9, 16, 22, 23],
+    billowIn: [
+      [0, 0, 1, 0.1],
+      [0.08, 0.1, 1, 0.19],
+      [0.22, 0.19, 1, 0.26],
+      [0.45, 0.26, 1, 0.33],
+      [0.6, 0.33, 1, 0.4],
+      [0.66, 0.4, 1, 0.5],
+    ],
+  },
   'sunny-turtle': {
     billow: [3],
     layers: [{ box: [0.03, 0.32, 1, 0.99], motion: 'leap', amount: 0.012, pivot: [0.5, 0.66], speed: 0.9, halo: 0.008 }],

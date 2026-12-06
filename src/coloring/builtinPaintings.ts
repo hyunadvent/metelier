@@ -58,6 +58,7 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('great-wave', '가나가와 해변의 큰 파도', 348),
   painting('lakeside-village', '호숫가 마을', 583),
   painting('autumn-alyscamps', '가을 낙엽 길', 637),
+  painting('winter-boulevard', '눈 내린 파리의 큰길', 749),
 ];
 
 /**
