@@ -24,6 +24,11 @@ export interface AliveRecipe {
   layers?: AliveLayer[];
   /** 그림 위로 함박눈이 내린다 (짙기 0~1). 없으면 내리지 않는다 */
   snow?: number;
+  /**
+   * 그림 위로 꽃잎이 바람에 흩날린다. from 은 꽃잎 색을 가져올 자리(그림 좌표, 꽃잎 칸 안)로,
+   * 아이가 칠한 꽃잎 색 그대로 날린다. amount 는 짙기 (0~1)
+   */
+  petals?: { from: [number, number][]; amount: number };
 }
 
 /** 움직이는 모양 */
@@ -139,6 +144,32 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       { box: [0.475, 0.895, 0.72, 0.93], numbers: [1], motion: 'fall', amount: 0.03, phase: 0.4, speed: 0.6 },
     ],
   },
+  // 꽃 다섯 송이가 꽃대(꽃 아래)를 축으로 하늘하늘 흔들리고, 칠한 꽃잎 색의 꽃잎이 바람에 조금씩 흩날린다.
+  // 꽃잎과 꽃술의 물감 번호만 가져가서 맞닿은 잎사귀는 그대로 둔다
+  'flower-teapot': {
+    petals: {
+      from: [
+        [0.184, 0.07],
+        [0.815, 0.07],
+        [0.155, 0.72],
+        [0.79, 0.735],
+        [0.49, 0.8],
+      ],
+      amount: 1,
+    },
+    layers: [
+      // 왼쪽 위 분홍 꽃 (꽃잎 4, 꽃술 13)
+      { box: [0.03, 0.02, 0.34, 0.235], numbers: [4, 13], motion: 'sway', amount: 4, pivot: [0.172, 0.222], speed: 0.65 },
+      // 오른쪽 위 보라 꽃 (꽃잎 3, 꽃술 19)
+      { box: [0.66, 0.02, 0.97, 0.235], numbers: [3, 19], motion: 'sway', amount: 4, pivot: [0.826, 0.222], speed: 0.7, phase: 0.35 },
+      // 왼쪽 아래 보라 꽃 (꽃잎 3, 꽃술 13)
+      { box: [0.03, 0.68, 0.29, 0.87], numbers: [3, 13], motion: 'sway', amount: 5, pivot: [0.25, 0.83], speed: 0.6, phase: 0.6 },
+      // 가운데 아래 노랑 꽃 (꽃잎 9, 꽃술 15)
+      { box: [0.37, 0.77, 0.61, 0.935], numbers: [9, 15], motion: 'sway', amount: 4, pivot: [0.49, 0.93], speed: 0.75, phase: 0.15 },
+      // 오른쪽 아래 주황 꽃 (꽃잎 8, 꽃술 13)
+      { box: [0.68, 0.695, 0.92, 0.87], numbers: [8, 13], motion: 'sway', amount: 5, pivot: [0.73, 0.855], speed: 0.68, phase: 0.8 },
+    ],
+  },
 };
 
 export function aliveRecipe(paintingId: string): AliveRecipe | null {
@@ -192,6 +223,8 @@ export interface AliveMaps {
   aspect: number;
   /** 그림 위로 내리는 함박눈의 짙기 (0 이면 내리지 않는다) */
   snow: number;
+  /** 흩날리는 꽃잎: 색을 가져올 자리 (텍스처 uv: 아래가 0) 와 짙기. 없으면 날리지 않는다 */
+  petals: { from: THREE.Vector2[]; amount: number } | null;
 }
 
 interface RegionMap {
@@ -235,7 +268,20 @@ export async function buildAliveMaps(paintingId: string, recipe: AliveRecipe): P
   const [map, meta] = await Promise.all([loadRegions(base), needsMeta ? (fetch(`${base}meta.json`).then((r) => r.json()) as Promise<PaintingMeta>) : null]);
   const flow = recipe.billow?.length || recipe.mistFrom !== undefined ? buildFlow(map, recipe, meta) : null;
   const layers = recipe.layers?.length ? buildLayers(map, recipe.layers, meta) : null;
-  return { flow, layers, aspect: map.width / map.height, snow: Math.max(0, Math.min(1, recipe.snow ?? 0)) };
+  return {
+    flow,
+    layers,
+    aspect: map.width / map.height,
+    snow: Math.max(0, Math.min(1, recipe.snow ?? 0)),
+    petals: alivePetals(recipe),
+  };
+}
+
+/** 흩날릴 꽃잎 (색을 가져올 자리를 텍스처 uv 로 바꾼다) */
+export function alivePetals(recipe: AliveRecipe): AliveMaps['petals'] {
+  const p = recipe.petals;
+  if (!p?.from.length || p.amount <= 0) return null;
+  return { from: p.from.map(([x, y]) => new THREE.Vector2(x, 1 - y)), amount: Math.min(1, p.amount) };
 }
 
 function buildFlow(map: RegionMap, recipe: AliveRecipe, meta: PaintingMeta | null): THREE.Texture {
@@ -622,12 +668,17 @@ export function animatePicture(
   if (maps.flow) defines.ALIVE_FLOW = '';
   if (maps.layers) defines.ALIVE_LAYERS = String(maps.layers.move.length);
   if (maps.snow > 0) defines.ALIVE_SNOW = '';
+  if (maps.petals) defines.ALIVE_PETALS = String(maps.petals.from.length);
   material.defines = { ...material.defines, ...defines };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uAliveTime = clock;
     shader.uniforms.uAliveSeed = { value: seed };
     shader.uniforms.uAliveAspect = { value: maps.aspect };
     if (maps.snow > 0) shader.uniforms.uAliveSnow = { value: maps.snow };
+    if (maps.petals) {
+      shader.uniforms.uAlivePetals = { value: maps.petals.amount };
+      shader.uniforms.uAlivePetalFrom = { value: maps.petals.from };
+    }
     if (maps.flow) shader.uniforms.uAliveMask = { value: maps.flow };
     if (maps.layers && back) {
       shader.uniforms.uAliveLayers = { value: maps.layers.texture };
@@ -705,6 +756,45 @@ vec2 aliveSnowLayer(vec2 uv, float scale, float speed, float t, float size, floa
   float core = 1.0 - smoothstep(r * 0.6, r, d);
   float ring = smoothstep(r * 0.6, r, d) * (1.0 - smoothstep(r, r * 1.45, d));
   return vec2(core, ring);
+}
+#endif
+
+#ifdef ALIVE_PETALS
+uniform float uAlivePetals;
+uniform vec2 uAlivePetalFrom[ALIVE_PETALS];
+
+float alivePetalHash(vec2 p) {
+  return fract(sin(dot(p, vec2(269.5, 183.3))) * 43758.5453);
+}
+
+/**
+ * 흩날리는 꽃잎 한 겹: 그림을 정사각 칸으로 나눠 칸마다 꽃잎 하나를 둘지 정하고, 칸째로 바람에 실어 오른쪽 아래로 흘린다.
+ * 꽃잎은 빙글 돌고, 뒤집히듯 가늘어졌다 넓어지며, 하나씩 천천히 나타났다 사라진다.
+ * x = 꽃잎 속, y = 꽃잎 테두리 (그림의 선처럼 진한 색), z = 어느 꽃의 꽃잎인가 (0~1)
+ */
+vec3 alivePetalLayer(vec2 uv, float scale, float speed, float t, float size, float density) {
+  vec2 p = vec2(uv.x * uAliveAspect, uv.y) * scale + vec2(-0.55, 1.0) * t * speed;
+  vec2 cell = floor(p);
+  vec2 f = fract(p);
+  float h = alivePetalHash(cell + scale);
+  if (h > density) return vec3(0.0);
+  float show = smoothstep(-0.1, 0.6, sin(t * 0.32 + h * 61.0));
+  if (show <= 0.0) return vec3(0.0);
+  vec2 c = vec2(0.32 + 0.36 * alivePetalHash(cell + 3.1), 0.32 + 0.36 * alivePetalHash(cell + 7.7));
+  c += vec2(sin(t * 0.8 + h * 40.0), 0.5 * cos(t * 0.6 + h * 23.0)) * 0.1;
+  float turn = (alivePetalHash(cell + 2.9) > 0.5 ? 1.0 : -1.0) * (0.5 + 0.7 * alivePetalHash(cell + 1.3));
+  float a = t * turn + h * 6.283;
+  vec2 d = f - c;
+  vec2 q = vec2(cos(a) * d.x + sin(a) * d.y, -sin(a) * d.x + cos(a) * d.y);
+  float flip = 0.55 + 0.45 * abs(cos(t * (0.9 + h) + h * 17.0));
+  float r = size * (0.8 + 0.4 * alivePetalHash(cell + 5.3)) * (0.75 + 0.25 * show);
+  // 둥근 꽃잎의 한쪽 끝(꽃에 붙어 있던 쪽)을 좁힌다
+  vec2 e = q / vec2(r, r * 0.6 * flip);
+  e.y *= 1.0 + 0.6 * max(e.x, 0.0);
+  float dist = length(e);
+  float body = 1.0 - smoothstep(0.74, 0.84, dist);
+  float edge = (1.0 - smoothstep(0.92, 1.02, dist)) - body;
+  return vec3(body, max(edge, 0.0), fract(h * 13.7)) * vec3(show, show, 1.0);
 }
 #endif
 
@@ -827,6 +917,26 @@ const ALIVE_MAP_FRAGMENT = /* glsl */ `
     vec2 snowAll = max(snowNear, snowFar) * uAliveSnow;
     sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(0.62, 0.74, 0.88), snowAll.y * 0.45);
     sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(1.0), snowAll.x);
+  #endif
+
+  #ifdef ALIVE_PETALS
+    // 큰 꽃잎은 천천히, 작은 꽃잎은 조금 빨리. 겹치면 더 진한 쪽을 그린다
+    vec3 petalNear = alivePetalLayer(aliveUv, 4.0, 0.14, aliveT, 0.16, 0.22);
+    vec3 petalFar = alivePetalLayer(aliveUv, 6.5, 0.2, aliveT + 31.0, 0.14, 0.16);
+    vec3 petal = petalNear.x + petalNear.y >= petalFar.x + petalFar.y ? petalNear : petalFar;
+    float petalCover = min(1.0, petal.x + petal.y) * uAlivePetals;
+    if (petalCover > 0.0) {
+      int petalFrom = int(min(floor(petal.z * float(ALIVE_PETALS)), float(ALIVE_PETALS - 1)));
+      vec2 petalAt = uAlivePetalFrom[0];
+      for (int i = 0; i < ALIVE_PETALS; i++) {
+        if (i == petalFrom) petalAt = uAlivePetalFrom[i];
+      }
+      // 아이가 칠한 꽃잎 색으로 칠하고, 테두리는 그림의 선처럼 진하게
+      vec3 petalColor = texture2D(map, petalAt).rgb;
+      vec3 petalInk = mix(vec3(0.13, 0.11, 0.1), petalColor, 0.15);
+      vec3 petalRgb = mix(petalInk, petalColor, petal.x / max(petal.x + petal.y, 0.0001));
+      sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, petalRgb, petalCover);
+    }
   #endif
 
   #ifdef DECODE_VIDEO_TEXTURE

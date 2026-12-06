@@ -21,4 +21,5 @@ export const COLOR_RECIPES: ColorRecipe[] = [
   { id: 'winter-cabin', colored: 'docs/samples/winter-cabin-colored-v3.webp' },
   { id: 'rose-peony', colored: 'docs/samples/rose-peony-colored-v3.webp' },
   { id: 'cypress-wheat', colored: 'docs/samples/cypress-wheat-colored-v3.webp' },
+  { id: 'flower-teapot', colored: 'docs/samples/flower-teapot-colored.webp' },
 ];

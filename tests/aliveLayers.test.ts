@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALIVE_RECIPES, layerIdsFor } from '../src/atelier3d/alivePicture';
+import { ALIVE_RECIPES, alivePetals, layerIdsFor } from '../src/atelier3d/alivePicture';
 import { BUILTIN_PAINTINGS } from '../src/coloring/builtinPaintings';
 
 /** 칸 지도: 칸 ID 를 R(아래 8비트)·G(위 8비트)에 적는다 */
@@ -54,5 +54,15 @@ describe('살아 있는 그림의 층', () => {
       expect(recipe.layers?.length ?? 0).toBeLessThanOrEqual(8);
     }
     expect(ALIVE_RECIPES['goldfish-bowl']).toBeDefined();
+  });
+
+  it('흩날리는 꽃잎은 색을 가져올 자리를 텍스처 uv(아래가 0)로 바꾸고, 자리가 없으면 날리지 않는다', () => {
+    const p = alivePetals({ petals: { from: [[0.2, 0.1]], amount: 2 } });
+    expect(p?.from[0].x).toBeCloseTo(0.2);
+    expect(p?.from[0].y).toBeCloseTo(0.9);
+    expect(p?.amount).toBe(1);
+    expect(alivePetals({ petals: { from: [], amount: 1 } })).toBeNull();
+    expect(alivePetals({})).toBeNull();
+    expect(ALIVE_RECIPES['flower-teapot']?.petals?.from.length).toBe(5);
   });
 });

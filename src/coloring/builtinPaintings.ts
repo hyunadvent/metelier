@@ -42,6 +42,7 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('winter-cabin', '눈 내리는 산장', 355),
   painting('rose-peony', '장미모란', 806),
   painting('cypress-wheat', '사이프러스가 있는 밀밭', 609),
+  painting('flower-teapot', '꽃밭의 찻주전자', 155),
 ];
 
 /**
