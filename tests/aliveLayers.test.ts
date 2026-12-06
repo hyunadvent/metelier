@@ -93,6 +93,10 @@ describe('살아 있는 그림의 층', () => {
     expect(p?.many).toBe(1);
     expect(alivePetals({ petals: { from: [[0.2, 0.1]], amount: 1, many: 2 } })?.many).toBe(2);
     expect(alivePetals({ petals: { from: [[0.2, 0.1]], amount: 1, many: 9 } })?.many).toBe(3);
+    // 날리는 자리: 그림 좌표의 네모(왼쪽, 위, 오른쪽, 아래)를 텍스처 uv(왼쪽, 아래, 오른쪽, 위)로 바꾼다
+    const w = alivePetals({ petals: { from: [[0.2, 0.1]], amount: 1, within: [[0.1, 0.2, 0.5, 0.6]] } })?.within[0];
+    expect([w?.x, w?.y, w?.z, w?.w]).toEqual([0.1, 0.4, 0.5, 0.8]);
+    expect(p?.within).toEqual([]);
     expect(alivePetals({})).toBeNull();
     expect(ALIVE_RECIPES['flower-teapot']?.petals?.from.length).toBe(5);
   });

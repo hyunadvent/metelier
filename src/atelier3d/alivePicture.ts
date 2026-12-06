@@ -18,6 +18,8 @@ import type { PaintingMeta } from '../coloring/painting';
 export interface AliveRecipe {
   /** 구름처럼 일렁이는 칸의 물감 번호 (그림 패키지 meta.json 의 번호) */
   billow?: number[];
+  /** 주면 이 네모들(그림 좌표 0~1: 왼쪽, 위, 오른쪽, 아래) 안에서만 일렁인다. 다리나 꽃에 가린 강처럼, 같은 칸의 한쪽만 일렁이게 할 때 쓴다 */
+  billowIn?: [number, number, number, number][];
   /** 그림 위로 흐르는 안개. 그림의 위에서부터 이 높이(0~1)보다 아래쪽에 낀다. 없으면 안개가 없다. */
   mistFrom?: number;
   /** 칸 묶음째 움직이는 것들. 앞의 층이 칸을 먼저 가져가고, 뒤의 층이 위에 그려진다. */
@@ -27,9 +29,10 @@ export interface AliveRecipe {
   /**
    * 그림 위로 꽃잎이 바람에 흩날린다. from 은 꽃잎 색을 가져올 자리(그림 좌표, 꽃잎 칸 안)로,
    * 아이가 칠한 꽃잎 색 그대로 날린다. amount 는 짙기 (0~1),
-   * many 는 꽃잎의 수 (1 이 보통, 2 면 두 배쯤. 없으면 1)
+   * many 는 꽃잎의 수 (1 이 보통, 2 면 두 배쯤. 없으면 1).
+   * within 을 주면 이 네모들(그림 좌표) 안에서만 날린다 (꽃이 핀 자리에서만 날릴 때)
    */
-  petals?: { from: [number, number][]; amount: number; many?: number };
+  petals?: { from: [number, number][]; amount: number; many?: number; within?: [number, number, number, number][] };
 }
 
 /** 움직이는 모양 */
@@ -68,7 +71,9 @@ export type AliveMotion =
    * 헤엄치는 물고기처럼 머리(pivot)에서 꼬리로 물결이 지나가며 몸이 위아래로 굽이치고, 몸 전체가 살짝 오르내린다
    * (amount: 머리에서 그림 너비만큼 떨어진 자리가 오르내리는 폭, 그림 높이 비율)
    */
-  | 'swim';
+  | 'swim'
+  /** 별이나 바람개비처럼 가운데(pivot)를 축으로 한 방향으로 천천히 돈다 (amount: 1초에 도는 각, 도. 음수면 반대로) */
+  | 'spin';
 
 export interface AliveLayer {
   /** 이 네모 안에 통째로 들어가는 칸들이 한 층이다 (그림 좌표 0~1: 왼쪽, 위, 오른쪽, 아래) */
@@ -298,18 +303,19 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       { box: [0.76, 0, 1, 0.21], numbers: [14], motion: 'fall', amount: 0.05, phase: 0.75, speed: 0.58 },
     ],
   },
-  // 칠한 꽃잎 색의 꽃잎이 바람에 흩날리고, 둘레의 작은 별(25·27) 여덟이 박자를 달리해 반짝반짝 갸웃거린다.
+  // 칠한 꽃잎 색의 꽃잎이 여느 그림의 두 배쯤 바람에 흩날리고, 둘레의 작은 별(25·27) 여덟이 박자를 달리해 반짝반짝 갸웃거린다.
   // 모란은 잎사귀와 빈틈없이 맞닿아 있어 송이째 움직이지 않는다 (움직이면 맞닿은 선이 벌어진다)
   'rose-peony': {
     petals: {
       from: [
-        [0.465, 0.26],
+        [0.4663, 0.2612],
         [0.445, 0.38],
         [0.63, 0.56],
-        [0.505, 0.68],
-        [0.265, 0.875],
+        [0.5068, 0.6782],
+        [0.2676, 0.8726],
       ],
       amount: 1,
+      many: 2,
     },
     layers: [
       { box: [0.17, 0.01, 0.235, 0.07], numbers: [25, 27], motion: 'wiggle', amount: 14, speed: 1.1, halo: 0.004 },
@@ -369,8 +375,8 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
   'fruit-flower-basket': {
     petals: {
       from: [
-        [0.32, 0.284],
-        [0.49, 0.46],
+        [0.3231, 0.2808],
+        [0.4879, 0.4585],
         [0.19, 0.47],
         [0.14, 0.86],
         [0.715, 0.885],
@@ -395,59 +401,66 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       { box: [0.85, 0.62, 0.96, 0.73], numbers: [4, 15, 16, 27], motion: 'sway', amount: 4, pivot: [0.9, 0.725], speed: 0.8, phase: 0.4 },
     ],
   },
-  // 따로 떨어져 핀 꽃 여덟 송이가 박자를 달리해 가운데(꽃술 13)를 축으로 천천히 갸웃거리고, 칠한 꽃잎 색의 꽃잎이 조금씩 흩날린다
+  // 꽃과 잎이 모두 바람에 일렁이고(바탕 1 과 꽃술 13 은 그대로), 칠한 꽃잎 색의 꽃잎이 여느 그림의 두 배쯤 흩날린다
   'pastel-flowers': {
+    billow: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14],
     petals: {
       from: [
-        [0.663, 0.198],
-        [0.266, 0.132],
-        [0.684, 0.325],
-        [0.508, 0.625],
+        [0.6644, 0.1943],
+        [0.2645, 0.1328],
+        [0.6775, 0.3291],
+        [0.5097, 0.6216],
         [0.456, 0.75],
       ],
-      amount: 0.7,
+      amount: 1,
+      many: 2,
     },
-    layers: [
-      { box: [0.525, 0.13, 0.71, 0.265], numbers: [3, 13], motion: 'wiggle', amount: 4, pivot: [0.618, 0.198], speed: 0.5 },
-      { box: [0.13, 0.07, 0.31, 0.2], numbers: [5, 13], motion: 'wiggle', amount: 4, pivot: [0.221, 0.132], speed: 0.45, phase: 0.3 },
-      { box: [0.555, 0.265, 0.725, 0.385], numbers: [6, 13], motion: 'wiggle', amount: 4, pivot: [0.639, 0.325], speed: 0.55, phase: 0.6 },
-      { box: [0.37, 0.56, 0.555, 0.69], numbers: [9, 13], motion: 'wiggle', amount: 4, pivot: [0.463, 0.625], speed: 0.5, phase: 0.15 },
-      { box: [0.32, 0.685, 0.5, 0.81], numbers: [5, 13], motion: 'wiggle', amount: 4, pivot: [0.411, 0.75], speed: 0.48, phase: 0.8 },
-      { box: [0.565, 0.62, 0.745, 0.745], numbers: [9, 13], motion: 'wiggle', amount: 4, pivot: [0.656, 0.681], speed: 0.52, phase: 0.45 },
-      { box: [0.145, 0.24, 0.33, 0.365], numbers: [5, 13], motion: 'wiggle', amount: 4, pivot: [0.235, 0.303], speed: 0.46, phase: 0.7 },
-      { box: [0.485, 0.435, 0.67, 0.565], numbers: [6, 13], motion: 'wiggle', amount: 4, pivot: [0.577, 0.5], speed: 0.54, phase: 0.95 },
-    ],
   },
-  // 구름 넷(8)이 둥실둥실 떠다니고, 냇물(2)과 햇살(9)에 빛이 일렁이며, 앞쪽 들꽃 넷이 꽃대를 축으로 흔들린다
+  // 냇물(2)이 다리와 꽃에 가리지 않은 곳에서만 일렁이고, 들꽃이 핀 자리(앞쪽 양 끝과 왼쪽 가장자리)에서만
+  // 칠한 꽃잎 색의 꽃잎이 조금 흩날린다. 구름·산·마을은 움직이지 않는다
   'mountain-village': {
-    billow: [2, 9],
-    layers: [
-      { box: [0.09, 0.035, 0.24, 0.135], numbers: [8], motion: 'float', amount: 0.014, speed: 0.8 },
-      { box: [0.26, 0.025, 0.48, 0.18], numbers: [8], motion: 'float', amount: 0.012, phase: 0.35, speed: 0.7 },
-      { box: [0.535, 0.015, 0.73, 0.125], numbers: [8], motion: 'float', amount: 0.014, phase: 0.6, speed: 0.75 },
-      { box: [0.76, 0, 1, 0.13], numbers: [8], motion: 'float', amount: 0.012, phase: 0.85, speed: 0.65 },
-      // 오른쪽 빨강 꽃, 오른쪽 아래 노랑 꽃, 왼쪽 빨강 꽃, 왼쪽 노랑 꽃
-      { box: [0.91, 0.75, 0.995, 0.87], numbers: [9, 20, 23, 24, 28], motion: 'sway', amount: 3, pivot: [0.955, 0.87], speed: 0.7 },
-      { box: [0.9, 0.885, 0.975, 0.975], numbers: [9, 20, 22, 28], motion: 'sway', amount: 3, pivot: [0.94, 0.975], speed: 0.65, phase: 0.4 },
-      { box: [0.19, 0.865, 0.245, 0.94], numbers: [22, 23, 24, 28], motion: 'sway', amount: 3.5, pivot: [0.22, 0.94], speed: 0.75, phase: 0.2 },
-      { box: [0.32, 0.845, 0.38, 0.915], numbers: [9, 20, 22, 28], motion: 'sway', amount: 3.5, pivot: [0.35, 0.915], speed: 0.7, phase: 0.7 },
+    billow: [2],
+    billowIn: [
+      // 멀리 굽이도는 물, 다리 왼쪽의 물
+      [0.06, 0.5, 0.47, 0.57],
+      [0.06, 0.57, 0.2, 0.68],
+      // 다리 오른쪽의 물, 다리 아래쪽의 물
+      [0.6, 0.72, 0.9, 0.83],
+      [0.47, 0.8, 0.74, 1],
     ],
+    petals: {
+      from: [
+        [0.9478, 0.8364],
+        [0.9038, 0.874],
+        [0.9292, 0.916],
+        [0.2183, 0.916],
+        [0.3516, 0.8723],
+      ],
+      amount: 1,
+      many: 1.5,
+      within: [
+        [0.72, 0.72, 1, 1],
+        [0.12, 0.8, 0.45, 1],
+        [0, 0.58, 0.1, 0.78],
+      ],
+    },
   },
-  // 밤하늘의 소용돌이(파랑·청록)가 일렁이고, 별 일곱과 달이 박자를 달리해 숨 쉬듯 커졌다 작아지며 빛난다.
-  // 별은 별빛 물감 번호만 가져가서 둘레의 하늘 붓자국은 그대로 둔다.
+  // 밤하늘의 소용돌이(파랑·청록)가 일렁이고, 온전한 동그라미로 그려진 별 일곱이 저마다 다른 빠르기로 천천히 돌며,
+  // 달은 숨 쉬듯 커졌다 작아진다. 별은 별빛 물감 번호만 가져가서 둘레의 하늘 붓자국은 그대로 둔다.
+  // 그림 위쪽 끝에 걸려 잘린 별은 돌리면 잘린 자리가 함께 돌아 보이므로 그대로 두고,
   // 사이프러스는 별과 맞닿아 있어 흔들면 별빛이 번지므로 그대로 둔다
   'starry-night': {
     billow: [1, 2, 3, 4, 5, 8, 9, 10, 15, 19],
     layers: [
-      { box: [0.05, 0, 0.145, 0.1], numbers: [23, 26, 35], motion: 'breathe', amount: 0.07, pivot: [0.098, 0.04], speed: 1.1 },
-      { box: [0.295, 0, 0.38, 0.08], numbers: [23, 25], motion: 'breathe', amount: 0.07, pivot: [0.338, 0.03], speed: 0.9, phase: 0.3 },
-      { box: [0.565, 0, 0.665, 0.13], numbers: [23, 26, 35], motion: 'breathe', amount: 0.07, pivot: [0.616, 0.06], speed: 1, phase: 0.6 },
-      { box: [0.665, 0.145, 0.76, 0.285], numbers: [23, 24, 26], motion: 'breathe', amount: 0.07, pivot: [0.712, 0.215], speed: 0.95, phase: 0.15 },
-      { box: [0.285, 0.275, 0.345, 0.36], numbers: [12, 34], motion: 'breathe', amount: 0.07, pivot: [0.316, 0.317], speed: 1.15, phase: 0.8 },
-      { box: [0.275, 0.44, 0.405, 0.62], numbers: [11, 39], motion: 'breathe', amount: 0.05, pivot: [0.34, 0.531], speed: 0.8, phase: 0.45 },
+      { box: [0.38, 0.01, 0.435, 0.085], numbers: [23, 24], motion: 'spin', amount: 22, pivot: [0.407, 0.047], phase: 0.9 },
+      { box: [0.19, 0.1, 0.265, 0.215], numbers: [25, 34], motion: 'spin', amount: -18, pivot: [0.227, 0.158], phase: 0.2 },
+      { box: [0.665, 0.145, 0.76, 0.285], numbers: [23, 24, 26], motion: 'spin', amount: 16, pivot: [0.712, 0.215], phase: 0.15 },
+      { box: [0.285, 0.275, 0.345, 0.36], numbers: [12, 34], motion: 'spin', amount: -22, pivot: [0.316, 0.317], phase: 0.8 },
+      { box: [0.275, 0.44, 0.405, 0.62], numbers: [11, 39], motion: 'spin', amount: 12, pivot: [0.3395, 0.531], phase: 0.45 },
+      { box: [0.09, 0.425, 0.16, 0.53], numbers: [23, 24], motion: 'spin', amount: 20, pivot: [0.126, 0.4765], phase: 0.6 },
+      { box: [0.012, 0.408, 0.064, 0.487], numbers: [23, 48], motion: 'spin', amount: -20, pivot: [0.038, 0.4475], phase: 0.3 },
       // 달무리(12), 달빛(11), 초승달(31)
       { box: [0.795, 0, 1, 0.335], numbers: [11, 12, 31], motion: 'breathe', amount: 0.025, pivot: [0.905, 0.165], speed: 0.6, phase: 0.2 },
-      { box: [0.38, 0.01, 0.435, 0.085], numbers: [23, 24], motion: 'breathe', amount: 0.07, pivot: [0.407, 0.047], speed: 1.05, phase: 0.9 },
     ],
   },
 };
@@ -480,7 +493,7 @@ const MAX_LAYERS = 8;
 /** 층 지도의 값: 층 번호 × 이 값 (가까운 값으로 읽는다) */
 const LAYER_STEP = 16;
 
-const MOTION_KIND: Record<AliveMotion, number> = { float: 0, sway: 1, breathe: 2, wiggle: 3, leap: 4, rise: 5, fall: 6, flutter: 7, wave: 8, swim: 9 };
+const MOTION_KIND: Record<AliveMotion, number> = { float: 0, sway: 1, breathe: 2, wiggle: 3, leap: 4, rise: 5, fall: 6, flutter: 7, wave: 8, swim: 9, spin: 10 };
 /** 붙어 있는 층(stick)은 움직임 종류에 이 값을 더해 셰이더에 알린다 (움직임 종류보다 커야 한다) */
 const STICK_FLAG = 16;
 
@@ -507,7 +520,7 @@ export interface AliveMaps {
   /** 그림 위로 내리는 함박눈의 짙기 (0 이면 내리지 않는다) */
   snow: number;
   /** 흩날리는 꽃잎: 색을 가져올 자리 (텍스처 uv: 아래가 0) 와 짙기. 없으면 날리지 않는다 */
-  petals: { from: THREE.Vector2[]; amount: number; many: number } | null;
+  petals: { from: THREE.Vector2[]; amount: number; many: number; within: THREE.Vector4[] } | null;
 }
 
 interface RegionMap {
@@ -571,6 +584,8 @@ export function alivePetals(recipe: AliveRecipe): AliveMaps['petals'] {
     from: p.from.map(([x, y]) => new THREE.Vector2(x, 1 - y)),
     amount: Math.min(1, p.amount),
     many: Math.max(0, Math.min(PETALS_MANY_MAX, p.many ?? 1)),
+    // 네모도 텍스처 uv 로: (왼쪽, 아래, 오른쪽, 위)
+    within: (p.within ?? []).map(([l, t, r, b]) => new THREE.Vector4(l, 1 - b, r, 1 - t)),
   };
 }
 
@@ -586,12 +601,14 @@ function buildFlow(map: RegionMap, recipe: AliveRecipe, meta: PaintingMeta | nul
   const rctx = raw.getContext('2d')!;
   const img = rctx.createImageData(w, h);
   const mistFrom = recipe.mistFrom ?? 2;
+  const within = recipe.billowIn?.length ? recipe.billowIn : null;
   for (let y = 0; y < h; y++) {
     // 안개: 정한 높이부터 조금씩 짙어진다
     const mist = Math.max(0, Math.min(1, (y / h - mistFrom) / 0.18));
     for (let x = 0; x < w; x++) {
       const k = (y * w + x) * 4;
-      img.data[k] = moving.has(sampleCell(map, x, y, scale)) ? 255 : 0;
+      const here = !within || within.some(([l, t, r, b]) => x / w >= l && x / w <= r && y / h >= t && y / h <= b);
+      img.data[k] = here && moving.has(sampleCell(map, x, y, scale)) ? 255 : 0;
       img.data[k + 1] = Math.round(mist * 255);
       img.data[k + 3] = 255;
     }
@@ -829,7 +846,7 @@ function buildLayers(map: RegionMap, layers: AliveLayer[], meta: PaintingMeta | 
     height,
     texture,
     // 붙어 있는 층은 종류에 STICK_FLAG 를 더해 알린다
-    move: used.map((l) => new THREE.Vector4(MOTION_KIND[l.motion] + (l.stick ? STICK_FLAG : 0), l.motion === 'sway' || l.motion === 'wiggle' ? THREE.MathUtils.degToRad(l.amount) : l.amount, l.speed ?? 1, (l.phase ?? 0) * Math.PI * 2)),
+    move: used.map((l) => new THREE.Vector4(MOTION_KIND[l.motion] + (l.stick ? STICK_FLAG : 0), l.motion === 'sway' || l.motion === 'wiggle' || l.motion === 'spin' ? THREE.MathUtils.degToRad(l.amount) : l.amount, l.speed ?? 1, (l.phase ?? 0) * Math.PI * 2)),
     pivot: used.map((l) => {
       const [x, y] = l.pivot ?? [(l.box[0] + l.box[2]) / 2, (l.box[1] + l.box[3]) / 2];
       return new THREE.Vector2(x, 1 - y);
@@ -991,6 +1008,7 @@ export function animatePicture(
   if (maps.layers) defines.ALIVE_LAYERS = String(maps.layers.move.length);
   if (maps.snow > 0) defines.ALIVE_SNOW = '';
   if (maps.petals) defines.ALIVE_PETALS = String(maps.petals.from.length);
+  if (maps.petals?.within.length) defines.ALIVE_PETAL_IN = String(maps.petals.within.length);
   material.defines = { ...material.defines, ...defines };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uAliveTime = clock;
@@ -1000,6 +1018,7 @@ export function animatePicture(
     if (maps.petals) {
       shader.uniforms.uAlivePetals = { value: maps.petals.amount };
       shader.uniforms.uAlivePetalMany = { value: maps.petals.many };
+      if (maps.petals.within.length) shader.uniforms.uAlivePetalIn = { value: maps.petals.within };
       shader.uniforms.uAlivePetalFrom = { value: maps.petals.from };
     }
     if (maps.flow) shader.uniforms.uAliveMask = { value: maps.flow };
@@ -1085,6 +1104,9 @@ vec2 aliveSnowLayer(vec2 uv, float scale, float speed, float t, float size, floa
 #ifdef ALIVE_PETALS
 uniform float uAlivePetals;
 uniform float uAlivePetalMany;
+#ifdef ALIVE_PETAL_IN
+uniform vec4 uAlivePetalIn[ALIVE_PETAL_IN];
+#endif
 uniform vec2 uAlivePetalFrom[ALIVE_PETALS];
 
 float alivePetalHash(vec2 p) {
@@ -1151,7 +1173,10 @@ vec2 aliveSource(vec2 uv, vec4 move, vec2 pivot, float t, float weight, out floa
   float w = t * move.z + move.w + uAliveSeed * 1.7;
   // 가로세로 비율을 맞춰 돌린다
   vec2 d = (uv - pivot) * vec2(uAliveAspect, 1.0);
-  if (kind > 8.5) {
+  if (kind > 9.5) {
+    // 돌기: 가운데를 축으로 한 방향으로 돈다
+    return pivot + aliveRotate(d, -move.y * w) / vec2(uAliveAspect, 1.0);
+  } else if (kind > 8.5) {
     // 헤엄치기: 머리에서 멀어질수록 크게, 머리에서 꼬리로 물결이 지나가며 위아래로 굽이친다. 몸 전체도 살짝 오르내린다
     float far = abs(uv.x - pivot.x);
     float wag = amount * pow(far, 1.3) * sin(w * 1.3 - far * 6.0);
@@ -1268,6 +1293,16 @@ const ALIVE_MAP_FRAGMENT = /* glsl */ `
     vec3 petalFar = alivePetalLayer(aliveUv, 6.5, 0.2, aliveT + 31.0, 0.14, 0.16 * uAlivePetalMany);
     vec3 petal = petalNear.x + petalNear.y >= petalFar.x + petalFar.y ? petalNear : petalFar;
     float petalCover = min(1.0, petal.x + petal.y) * uAlivePetals;
+    #ifdef ALIVE_PETAL_IN
+      // 정한 네모 안에서만 날린다 (네모 가장자리에서는 옅어지며 사라진다)
+      float petalIn = 0.0;
+      for (int i = 0; i < ALIVE_PETAL_IN; i++) {
+        vec4 b = uAlivePetalIn[i];
+        vec2 nearEdge = min(aliveUv - b.xy, b.zw - aliveUv);
+        petalIn = max(petalIn, smoothstep(0.0, 0.04, min(nearEdge.x, nearEdge.y)));
+      }
+      petalCover *= petalIn;
+    #endif
     if (petalCover > 0.0) {
       int petalFrom = int(min(floor(petal.z * float(ALIVE_PETALS)), float(ALIVE_PETALS - 1)));
       vec2 petalAt = uAlivePetalFrom[0];
