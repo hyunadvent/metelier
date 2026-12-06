@@ -585,6 +585,10 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
     rain: 1,
     lightning: 1,
   },
+  // 웅크린 산토끼가 가만히 숨을 쉰다 (흰 바탕은 그대로)
+  'young-hare': {
+    layers: [{ box: [0.02, 0.03, 0.98, 0.97], motion: 'breathe', amount: 0.012, pivot: [0.5, 0.9], speed: 0.8, halo: 0.008 }],
+  },
   'sunny-turtle': {
     billow: [3],
     layers: [{ box: [0.03, 0.32, 1, 0.99], motion: 'leap', amount: 0.012, pivot: [0.5, 0.66], speed: 0.9, halo: 0.008 }],

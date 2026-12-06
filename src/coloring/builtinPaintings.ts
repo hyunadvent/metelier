@@ -61,6 +61,7 @@ export const BUILTIN_PAINTINGS: BuiltinPainting[] = [
   painting('winter-boulevard', '카퓌신 대로', 749),
   painting('wheat-field-road', '메지 극장의 밀밭', 502),
   painting('tiger-storm', '정글 속 호랑이', 690),
+  painting('young-hare', '어린 산토끼', 553),
 ];
 
 /**
