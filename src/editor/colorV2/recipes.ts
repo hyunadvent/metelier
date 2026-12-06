@@ -33,4 +33,6 @@ export const COLOR_RECIPES: ColorRecipe[] = [
   { id: 'baby-orca', colored: 'docs/samples/baby-orca-colored.webp' },
   { id: 'fruit-flower-basket', colored: 'docs/samples/fruit-flower-basket-colored.webp' },
   { id: 'pastel-flowers', colored: 'docs/samples/pastel-flowers-colored.webp', lineart: 'docs/samples/pastel-flowers-lineart.jpg' },
+  { id: 'mountain-village', colored: 'docs/samples/mountain-village-colored.webp', lineart: 'docs/samples/mountain-village-lineart.webp' },
+  { id: 'starry-night', colored: 'docs/samples/starry-night-colored.webp', lineart: 'docs/samples/starry-night-lineart.webp' },
 ];
