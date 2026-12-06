@@ -473,7 +473,7 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
   // 연못의 물(파랑·청록)이 일렁이고, 다리 근처(그림 위쪽 절반)에서만 버드나무와 수풀 색의 작은 나뭇잎이 흩날린다.
   // 수련과 수련 잎은 그대로 떠 있다
   'water-lily-bridge': {
-    billow: [1, 2, 10, 13, 21, 27, 35],
+    billow: [1, 2, 9, 15, 22, 28, 33, 37],
     petals: {
       from: [
         [0.3018, 0.1531],
@@ -499,7 +499,7 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
   },
   // 불타는 하늘(4·6·9·10·13·19·20)이 일렁이고, 절규하는 사람(옷 7·12, 얼굴과 손 21·23·39)도 함께 일렁인다
   'the-scream': {
-    billow: [4, 6, 10, 8, 14, 18, 19, 9, 11, 21, 23, 39],
+    billow: [4, 6, 9, 10, 13, 19, 20, 7, 12, 21, 23, 39],
   },
   // 거북이가 살짝씩 위아래로 오르내리고(눈의 반짝임까지 통째로), 해(3)가 일렁인다
   'sunny-turtle': {
