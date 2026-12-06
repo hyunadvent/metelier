@@ -56,6 +56,7 @@ export const COLOR_RECIPES: ColorRecipe[] = [
     settings: { softInk: false, smallDeltaE: 8, rimDeltaE: 12 },
   },
   { id: 'young-hare', colored: 'docs/samples/young-hare-colored.webp', lineart: 'docs/samples/young-hare-lineart.webp' },
+  { id: 'sunflowers', colored: 'docs/samples/sunflowers-colored.webp', lineart: 'docs/samples/sunflowers-lineart.webp' },
   // 거북이의 선화는 채색본과 그림 비율·선이 달라 겹치면 선이 두 겹이 되므로, 선이 또렷한 채색본만으로 만든다
   { id: 'sunny-turtle', colored: 'docs/samples/sunny-turtle-colored.webp' },
 ];

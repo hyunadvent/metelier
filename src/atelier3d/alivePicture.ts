@@ -32,6 +32,8 @@ export interface AliveRecipe {
   rain?: number;
   /** 가끔 번개가 번쩍여 그림이 잠깐 환해진다 (밝기 0~1). 없으면 치지 않는다 */
   lightning?: number;
+  /** 뜨거운 볕의 아지랑이처럼 그림 전체가 잘게 이글거린다 (세기 0~1). 없으면 이글거리지 않는다 */
+  shimmer?: number;
   /**
    * 그림 위로 꽃잎이 바람에 흩날린다. from 은 꽃잎 색을 가져올 자리(그림 좌표, 꽃잎 칸 안)로,
    * 아이가 칠한 꽃잎 색 그대로 날린다. amount 는 짙기 (0~1),
@@ -589,6 +591,8 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
   'young-hare': {
     layers: [{ box: [0, 0, 1, 1], motion: 'breathe', amount: 0.03, pivot: [0.5, 0.92], speed: 0.8 }],
   },
+  // 뜨거운 볕 아래의 해바라기: 그림 전체가 아지랑이처럼 이글거린다
+  sunflowers: { shimmer: 1 },
   'sunny-turtle': {
     billow: [3],
     layers: [{ box: [0.03, 0.32, 1, 0.99], motion: 'leap', amount: 0.012, pivot: [0.5, 0.66], speed: 0.9, halo: 0.008 }],
@@ -657,6 +661,8 @@ export interface AliveMaps {
   rain: number;
   /** 번개가 번쩍일 때의 밝기 (0 이면 치지 않는다) */
   lightning: number;
+  /** 아지랑이처럼 이글거리는 세기 (0 이면 이글거리지 않는다) */
+  shimmer: number;
   /** 흩날리는 꽃잎: 색을 가져올 자리 (텍스처 uv: 아래가 0) 와 짙기. 없으면 날리지 않는다 */
   petals: { from: THREE.Vector2[]; amount: number; many: number; maple: boolean; within: THREE.Vector4[] } | null;
 }
@@ -710,6 +716,7 @@ export async function buildAliveMaps(paintingId: string, recipe: AliveRecipe): P
     snow: Math.max(0, Math.min(1, recipe.snow ?? 0)),
     rain: Math.max(0, Math.min(1, recipe.rain ?? 0)),
     lightning: Math.max(0, Math.min(1, recipe.lightning ?? 0)),
+    shimmer: Math.max(0, Math.min(1, recipe.shimmer ?? 0)),
     petals: alivePetals(recipe),
   };
 }
@@ -1155,6 +1162,7 @@ export function animatePicture(
   if (maps.snow > 0) defines.ALIVE_SNOW = '';
   if (maps.rain > 0) defines.ALIVE_RAIN = '';
   if (maps.lightning > 0) defines.ALIVE_LIGHTNING = '';
+  if (maps.shimmer > 0) defines.ALIVE_SHIMMER = '';
   if (maps.petals) defines.ALIVE_PETALS = String(maps.petals.from.length);
   if (maps.petals?.maple) defines.ALIVE_PETAL_MAPLE = '';
   if (maps.petals?.within.length) defines.ALIVE_PETAL_IN = String(maps.petals.within.length);
@@ -1166,6 +1174,7 @@ export function animatePicture(
     if (maps.snow > 0) shader.uniforms.uAliveSnow = { value: maps.snow };
     if (maps.rain > 0) shader.uniforms.uAliveRain = { value: maps.rain };
     if (maps.lightning > 0) shader.uniforms.uAliveLightning = { value: maps.lightning };
+    if (maps.shimmer > 0) shader.uniforms.uAliveShimmer = { value: maps.shimmer };
     if (maps.petals) {
       shader.uniforms.uAlivePetals = { value: maps.petals.amount };
       shader.uniforms.uAlivePetalMany = { value: maps.petals.many };
@@ -1298,6 +1307,10 @@ float aliveLightning(float t) {
   float second = at > 0.24 ? 0.65 * exp(-(at - 0.24) * 8.0) : 0.0;
   return min(1.0, first + second);
 }
+#endif
+
+#ifdef ALIVE_SHIMMER
+uniform float uAliveShimmer;
 #endif
 
 #ifdef ALIVE_PETALS
@@ -1449,6 +1462,17 @@ const ALIVE_MAP_FRAGMENT = /* glsl */ `
 #ifdef USE_MAP
   vec2 aliveUv = vMapUv;
   float aliveT = uAliveTime + uAliveSeed * 37.0;
+  #ifdef ALIVE_SHIMMER
+    // 아지랑이: 잘고 빠른 물결이 아래에서 위로 피어올라 그림 전체가 이글거린다. 그림 가장자리에서는 잦아들어 그림이 잘리지 않는다
+    float shimmerEdge = smoothstep(0.0, 0.05, aliveUv.x) * smoothstep(0.0, 0.05, 1.0 - aliveUv.x)
+      * smoothstep(0.0, 0.05, aliveUv.y) * smoothstep(0.0, 0.05, 1.0 - aliveUv.y);
+    float shimmerGust = 0.65 + 0.35 * sin(aliveUv.x * 4.0 + aliveT * 0.6 + aliveUv.y * 2.0);
+    aliveUv += vec2(
+      sin(aliveUv.y * 46.0 - aliveT * 3.2 + sin(aliveUv.x * 9.0 + aliveT * 0.8) * 1.8)
+        + 0.5 * sin(aliveUv.y * 83.0 - aliveT * 5.1 + aliveUv.x * 13.0),
+      0.4 * sin(aliveUv.x * 31.0 + aliveT * 2.3 + aliveUv.y * 11.0)
+    ) * 0.004 * uAliveShimmer * shimmerEdge * shimmerGust;
+  #endif
   vec2 aliveRead = aliveUv;
 
   #ifdef ALIVE_FLOW
@@ -1489,6 +1513,11 @@ const ALIVE_MAP_FRAGMENT = /* glsl */ `
     fog = smoothstep(0.42, 0.85, fog);
     float mist = fog * mistBand * (0.22 + 0.18 * billow);
     sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, vec3(1.0), mist);
+  #endif
+
+  #ifdef ALIVE_SHIMMER
+    // 볕이 일렁이며 살짝 밝아졌다 돌아온다
+    sampledDiffuseColor.rgb *= 1.0 + uAliveShimmer * 0.05 * sin(aliveUv.y * 9.0 - aliveT * 1.7 + aliveUv.x * 3.0);
   #endif
 
   #ifdef ALIVE_SNOW
