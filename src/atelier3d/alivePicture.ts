@@ -560,6 +560,22 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
       [0.66, 0.4, 1, 0.5],
     ],
   },
+  // 밀밭이 바람에 일렁이고, 오른쪽 나무 둘레로 나뭇잎이 흩날린다 (하늘, 집, 길, 사람은 그대로)
+  'wheat-field-road': {
+    billow: [2, 8, 20],
+    petals: {
+      from: [
+        [0.724, 0.0972],
+        [0.6115, 0.1807],
+        [0.5775, 0.332],
+        [0.8051, 0.2959],
+        [0.8437, 0.8179],
+      ],
+      amount: 1,
+      many: 1.5,
+      within: [[0.45, 0.02, 1, 0.95]],
+    },
+  },
   'sunny-turtle': {
     billow: [3],
     layers: [{ box: [0.03, 0.32, 1, 0.99], motion: 'leap', amount: 0.012, pivot: [0.5, 0.66], speed: 0.9, halo: 0.008 }],
