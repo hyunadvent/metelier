@@ -592,7 +592,7 @@ export const ALIVE_RECIPES: Readonly<Record<string, AliveRecipe>> = {
     layers: [{ box: [0, 0, 1, 1], motion: 'breathe', amount: 0.03, pivot: [0.5, 0.92], speed: 0.8 }],
   },
   // 뜨거운 볕 아래의 해바라기: 그림 전체가 아지랑이처럼 이글거린다
-  sunflowers: { shimmer: 1 },
+  sunflowers: { shimmer: 0.7 },
   'sunny-turtle': {
     billow: [3],
     layers: [{ box: [0.03, 0.32, 1, 0.99], motion: 'leap', amount: 0.012, pivot: [0.5, 0.66], speed: 0.9, halo: 0.008 }],
