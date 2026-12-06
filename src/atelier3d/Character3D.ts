@@ -492,14 +492,76 @@ export class Character3D {
       'santa-suit': 0xd8282f,
     };
     this.dressMat.color.setHex(dressColor[body] ?? 0xf7b6c8);
+    // 우비는 비에 젖은 듯 반들반들하게
+    this.dressMat.roughness = body === 'raincoat' ? 0.22 : 0.8;
     const onDress = (y: number, a: number, r: number, material: THREE.Material) => {
       const R = dressRadius(y) + r * 0.25;
       return ball(r, material, this.upper, Math.sin(a) * R, y, Math.cos(a) * R);
     };
     if (body === 'raincoat') {
-      // 앞섶의 흰 단추 셋과 모자 끈
-      const white = mat(0xffffff, { roughness: 0.3 });
-      for (const y of [0.56, 0.69, 0.82]) onDress(y, 0, 0.028, white).scale.set(1, 1, 0.5);
+      // 노란 우비: 반들반들한 노란 비옷에 등 뒤로 넘긴 둥근 모자(안감이 보인다), 뾰족한 깃, 앞섶을 여미는 띠와 남색 떡볶이 단추,
+      // 덮개 달린 주머니 둘, 소맷부리와 밑단의 진한 노란 띠, 깃 아래로 늘어진 흰 모자 끈
+      const coat = mat(0xffd54f, { roughness: 0.22 });
+      const trim = mat(0xf2b51f, { roughness: 0.3 });
+      const lining = mat(0xfff3c4, { roughness: 0.6 });
+      const toggle = mat(0x2b3a5c, { roughness: 0.35 });
+      const cord = mat(0xffffff, { roughness: 0.5 });
+      // 앞섶: 목에서 밑단까지 원피스 겉을 따라 내려오는 진한 띠
+      for (let y = 0.47; y <= 0.93; y += 0.04) {
+        const strip = part(new THREE.BoxGeometry(0.05, 0.05, 0.016), trim, this.upper, 0.02, y, dressRadius(y) + 0.004);
+        // 위로 갈수록 몸이 좁아지며 앞으로 기운다
+        strip.rotation.x = -Math.atan2(dressRadius(y + 0.02) - dressRadius(y - 0.02), 0.04);
+      }
+      // 떡볶이 단추: 가로로 누운 남색 막대와 그것을 거는 고리
+      for (const y of [0.56, 0.69, 0.82]) {
+        const R = dressRadius(y) + 0.02;
+        const peg = part(new THREE.CapsuleGeometry(0.014, 0.05, 4, 8), toggle, this.upper, 0.02, y, R);
+        peg.rotation.z = Math.PI / 2;
+        const loop = part(new THREE.TorusGeometry(0.018, 0.005, 6, 12), toggle, this.upper, -0.035, y, R - 0.004);
+        loop.scale.set(1.6, 0.8, 1);
+      }
+      // 덮개 달린 주머니 둘
+      for (const side of [-1, 1]) {
+        const a = side * 0.75;
+        const y = 0.54;
+        const R = dressRadius(y) + 0.006;
+        const pocket = part(new THREE.BoxGeometry(0.12, 0.1, 0.014), coat, this.upper, Math.sin(a) * R, y, Math.cos(a) * R);
+        pocket.rotation.set(-0.12, a, 0);
+        const flap = part(new THREE.BoxGeometry(0.13, 0.035, 0.02), trim, this.upper, Math.sin(a) * (R + 0.008), y + 0.055, Math.cos(a) * (R + 0.008));
+        flap.rotation.set(-0.12, a, 0);
+      }
+      // 밑단의 진한 띠 (원피스의 흰 단을 덮는다)
+      const hemBand = part(new THREE.TorusGeometry(0.3, 0.036, 10, 32), trim, this.upper, 0, 0.44, 0);
+      hemBand.rotation.x = Math.PI / 2;
+      // 뾰족한 깃 둘
+      for (const side of [-1, 1]) {
+        const lapel = ball(0.075, coat, this.upper, side * 0.085, 0.93, 0.16);
+        lapel.scale.set(1.1, 0.5, 0.35);
+        lapel.rotation.set(-0.5, 0, side * -0.55);
+      }
+      // 등 뒤로 넘긴 둥근 모자: 바깥은 노랗고, 위로 열린 쪽에 연한 안감이 보인다
+      const hood = ball(0.21, coat, this.upper, 0, 0.97, -0.2);
+      hood.scale.set(1.15, 0.72, 0.8);
+      hood.rotation.x = -0.35;
+      const inside = ball(0.17, lining, this.upper, 0, 1.03, -0.18);
+      inside.scale.set(1.05, 0.35, 0.7);
+      inside.rotation.x = -0.35;
+      const rim = part(new THREE.TorusGeometry(0.19, 0.022, 8, 28), trim, this.upper, 0, 1.03, -0.18);
+      rim.scale.set(1.05, 0.7, 1);
+      rim.rotation.x = Math.PI / 2 - 0.35;
+      // 모자 끈: 깃 아래로 늘어진 흰 끈과 끝의 작은 매듭
+      for (const side of [-1, 1]) {
+        const x = side * 0.05;
+        const string = part(new THREE.CylinderGeometry(0.006, 0.006, 0.12, 6), cord, this.upper, x, 0.86, dressRadius(0.86) + 0.03);
+        string.rotation.x = -0.2;
+        ball(0.013, cord, this.upper, x, 0.8, dressRadius(0.8) + 0.035);
+      }
+      // 긴소매와 소맷부리의 진한 띠 (팔과 함께 움직인다)
+      for (const arm of this.arms) {
+        part(new THREE.CylinderGeometry(0.078, 0.07, 0.22, 16), coat, arm, 0, -0.12, 0);
+        const cuff = part(new THREE.TorusGeometry(0.074, 0.017, 8, 20), trim, arm, 0, -0.235, 0);
+        cuff.rotation.x = Math.PI / 2;
+      }
     } else if (body === 'sailor') {
       // 흰 세일러 깃과 빨간 스카프
       const white = mat(0xffffff, { roughness: 0.5 });
