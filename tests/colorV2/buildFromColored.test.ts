@@ -247,4 +247,15 @@ describe('물감 묶기', () => {
     expect(groupOf[0]).toBe(groupOf[1]);
     expect(groupOf[2]).not.toBe(groupOf[0]);
   });
+
+  it('묶고 나서 두 물감의 색이 5 안으로 가까워지면 한 물감으로 합친다', () => {
+    const dark = [100, 100, 100];
+    const light = [116, 116, 116];
+    const between = [108, 108, 108];
+    expect(deltaE(toLab(dark), toLab(light))).toBeGreaterThan(5);
+    const { palette, groupOf } = groupPaints([dark, light, between], [1000, 900, 800], 5);
+    for (let a = 0; a < palette.length; a++) for (let b = a + 1; b < palette.length; b++) expect(deltaE(toLab(palette[a]), toLab(palette[b]))).toBeGreaterThan(5);
+    expect(palette.length).toBe(1);
+    expect(groupOf).toEqual([0, 0, 0]);
+  });
 });

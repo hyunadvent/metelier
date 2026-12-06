@@ -1077,9 +1077,41 @@ export function groupPaints(colors: number[][], areas: number[], distance: numbe
     });
     if (!moved) break;
   }
+  // 평균 색으로 옮기다 보면 두 물감이 서로 가까워질 수 있다:
+  // 가장 가까운 두 물감부터, 눈으로 보는 차이가 기준 안이면 (넓이로 잰 평균 색의) 한 물감으로 합친다
+  area.fill(0);
+  colors.forEach((_, i) => (area[groupOf[i]] += Math.max(1, areas[i])));
+  const alive = palette.map((_, g) => area[g] > 0);
+  for (;;) {
+    const paletteLab = palette.map((q) => toLab(q));
+    let a = -1;
+    let b = -1;
+    let bestD = distance;
+    for (let g = 0; g < palette.length; g++) {
+      if (!alive[g]) continue;
+      for (let h = g + 1; h < palette.length; h++) {
+        if (!alive[h]) continue;
+        const d = deltaE(paletteLab[g], paletteLab[h]);
+        if (d <= bestD) {
+          a = g;
+          b = h;
+          bestD = d;
+        }
+      }
+    }
+    if (a < 0) break;
+    const total = area[a] + area[b];
+    palette[a] = palette[a].map((v, k) => Math.round((v * area[a] + palette[b][k] * area[b]) / total));
+    area[a] = total;
+    alive[b] = false;
+    for (let i = 0; i < groupOf.length; i++) if (groupOf[i] === b) groupOf[i] = a;
+  }
   area.fill(0);
   colors.forEach((_, i) => (area[groupOf[i]] += areas[i]));
-  const rank = palette.map((_, g) => g).sort((a, b) => area[b] - area[a]);
+  const rank = palette
+    .map((_, g) => g)
+    .filter((g) => alive[g])
+    .sort((a, b) => area[b] - area[a]);
   const newIndex = new Array<number>(palette.length);
   rank.forEach((g, r) => (newIndex[g] = r));
   return { palette: rank.map((g) => palette[g]), groupOf: groupOf.map((g) => newIndex[g]) };
