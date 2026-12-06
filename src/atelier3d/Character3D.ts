@@ -71,6 +71,8 @@ export class Character3D {
   /** 의상에 따라 색이 바뀌는 원피스와, 기본 원피스에만 있는 앞치마 */
   private dressMat!: THREE.MeshStandardMaterial;
   private readonly apronParts: THREE.Object3D[] = [];
+  /** 목의 분홍 리본 (우비를 입으면 깃에 가려 숨긴다) */
+  private readonly neckBow: THREE.Object3D[] = [];
   /** 원피스 몸통과 치맛단 (바지 의상을 입으면 숨긴다) */
   private readonly dressParts: THREE.Object3D[] = [];
   private readonly feet: THREE.Mesh[] = [];
@@ -146,8 +148,11 @@ export class Character3D {
       const bow = mesh(new THREE.SphereGeometry(0.07, 12, 8), pink, this.upper);
       bow.position.set(side * 0.075, 0.97, 0.19);
       bow.scale.set(1.15, 0.8, 0.45);
+      this.neckBow.push(bow);
     }
-    mesh(new THREE.SphereGeometry(0.035, 10, 8), mat(0xe5709a), this.upper).position.set(0, 0.97, 0.21);
+    const knot = mesh(new THREE.SphereGeometry(0.035, 10, 8), mat(0xe5709a), this.upper);
+    knot.position.set(0, 0.97, 0.21);
+    this.neckBow.push(knot);
 
     // 팔과 손: 어깨를 축으로 흔든다
     for (const x of [-0.27, 0.27]) {
@@ -479,6 +484,7 @@ export class Character3D {
     // ── 몸 ──
     const body = outfit.body ?? 'apron';
     this.apronParts.forEach((p) => (p.visible = body === 'apron'));
+    this.neckBow.forEach((p) => (p.visible = body !== 'raincoat'));
     // 바지 의상은 원피스 몸통을 숨기고 바지·윗옷을 따로 입힌다
     this.dressParts.forEach((p) => (p.visible = body !== 'overalls'));
     const dressColor: Record<string, number> = {
